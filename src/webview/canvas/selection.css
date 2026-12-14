@@ -1,0 +1,39 @@
+.react-flow__resize-control.line::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.selection-resizer {
+  position: absolute;
+  border: 1px solid var(--vscode-focusBorder, #6cbcff);
+  pointer-events: none;
+  z-index: 2147483647;
+  box-sizing: border-box;
+}
+.selection-resize-handle {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  transform: translate(-50%, -50%);
+  background: var(--vscode-focusBorder, #6cbcff);
+  border: 1px solid var(--vscode-editor-background, #1e1e1e);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: ns-resize;
+}
+.selection-resize-handle.left,
+.selection-resize-handle.right {
+  cursor: ew-resize;
+}
+.selection-resize-handle.top.left,
+.selection-resize-handle.bottom.right {
+  cursor: nwse-resize;
+}
+.selection-resize-handle.top.right,
+.selection-resize-handle.bottom.left {
+  cursor: nesw-resize;
+}
+/* Keep React Flow's box-selection drag surface below our canvas resize handles. */
+.react-flow__nodesselection {
+  z-index: 1;
+}

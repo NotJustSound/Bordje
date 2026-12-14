@@ -1,0 +1,159 @@
+.react-flow__handle.relationship-handle {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  opacity: 0;
+  z-index: 2;
+}
+.react-flow__handle.relationship-handle.active {
+  opacity: 1;
+}
+.relationship-handle::before {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--vscode-focusBorder, #77bdff);
+  border: 1px solid var(--vscode-editor-background, #181b22);
+  box-shadow: 0 0 0 1px var(--vscode-focusBorder, #77bdff);
+  transition: transform 150ms ease;
+}
+.relationship-handle span {
+  position: relative;
+  color: var(--vscode-editor-background, #181b22);
+  font-size: 16px;
+  font-weight: bold;
+  line-height: 1;
+  opacity: 0.45;
+  transform: scale(0.6);
+  transition:
+    opacity 150ms ease,
+    transform 150ms ease;
+  pointer-events: none;
+}
+.relationship-handle.active:hover::before,
+.relationship-handle.active:focus-visible::before {
+  transform: scale(2.15);
+}
+.relationship-handle.active:hover span,
+.relationship-handle.active:focus-visible span {
+  opacity: 1;
+  transform: scale(1);
+}
+.react-flow__handle.relationship-handle.react-flow__handle-top {
+  top: -24px;
+}
+.react-flow__handle.relationship-handle.react-flow__handle-right {
+  right: -24px;
+}
+.react-flow__handle.relationship-handle.react-flow__handle-bottom {
+  bottom: -24px;
+}
+.react-flow__handle.relationship-handle.react-flow__handle-left {
+  left: -24px;
+}
+.create-connection-preview {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  opacity: 0.7;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .relationship-handle::before,
+  .relationship-handle span,
+  .object-shape *,
+  .react-flow__edge-path {
+    transition: none;
+  }
+}
+.react-flow__connection {
+  opacity: 0.7;
+}
+.react-flow__edge-path {
+  stroke: var(--vscode-foreground, #b8c5d8);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  transition: stroke-width 150ms ease;
+}
+.react-flow__edge.connection-hovered .react-flow__edge-path {
+  stroke-width: calc(var(--connection-width, 2px) * 1.5) !important;
+}
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke: var(--vscode-focusBorder, #77bdff);
+  stroke-width: 3;
+}
+.connection-label-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+.react-flow__edge-text {
+  fill: var(--vscode-foreground, #eee);
+  font-size: 12px;
+}
+.react-flow__edge-textbg {
+  fill: var(--vscode-editor-background, #181b22);
+}
+.connection-text-editor {
+  position: absolute;
+  width: 200px;
+  display: flex;
+  font-size: 12px;
+  pointer-events: all;
+  color: var(--vscode-foreground, #eee);
+}
+.relationship-handle.sibling-handle {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  z-index: 2;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+}
+.relationship-handle.sibling-handle::before {
+  border-radius: 3px;
+}
+.sibling-left {
+  left: 0;
+  top: 50%;
+}
+.sibling-right {
+  left: 100%;
+  top: 50%;
+}
+.sibling-top {
+  top: 0;
+  left: 50%;
+}
+.sibling-bottom {
+  top: 100%;
+  left: 50%;
+}
+/* Connector handles stay above labels, including other selected connectors. */
+.connector-controls-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2147483647;
+}

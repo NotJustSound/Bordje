@@ -1,0 +1,105 @@
+.bulk-type-label {
+  width: 8em;
+}
+.selection-tabs-row {
+  position: relative;
+  grid-area: 1 / 1;
+  width: max-content;
+  height: 0;
+  overflow: visible;
+}
+.selection-tabs {
+  position: absolute;
+  left: -5px;
+  bottom: 4px;
+  display: flex;
+  width: max-content;
+}
+.object-toolbar:has(> .selection-tabs-row) {
+  display: grid;
+  grid-template-columns: max-content;
+  align-items: start;
+  width: max-content;
+  isolation: isolate;
+}
+.selection-toolbar-controls {
+  position: relative;
+  z-index: 2;
+  grid-area: 1 / 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100vw - 34px);
+}
+.object-toolbar:not(:has(> .selection-tabs-row)) > .selection-toolbar-controls {
+  display: contents;
+}
+.object-toolbar:has(> .selection-tabs-row)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 1px solid var(--vscode-panel-border, #444);
+  border-radius: var(--vscode-cornerRadius-large, 4px);
+  pointer-events: none;
+}
+.selection-tabs button {
+  position: relative;
+  z-index: 1;
+  background: var(--vscode-editor-background, #1e1e1e);
+  color: var(--vscode-tab-inactiveForeground);
+  border: 1px solid var(--vscode-panel-border, #444);
+  border-radius: 4px 4px 0 0;
+  padding: 4px 10px;
+}
+.selection-tabs button[aria-selected='true'] {
+  z-index: 3;
+  background: var(--vscode-editor-background, #1e1e1e);
+  color: var(--vscode-tab-activeForeground);
+  border-bottom-color: var(--vscode-editor-background, #1e1e1e);
+}
+.object-toolbar
+  :is(
+    [data-mixed='true'],
+    [aria-pressed='mixed'],
+    button:has(> .mixed-colour)
+  ) {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(
+        var(--vscode-editor-background, #1e1e1e),
+        var(--vscode-editor-background, #1e1e1e)
+      )
+      padding-box,
+    var(--selection-rainbow) border-box;
+}
+.object-toolbar {
+  --selection-rainbow: linear-gradient(
+    110deg,
+    #ed686b,
+    #edae54,
+    #8abd55,
+    #50a6dd,
+    #ad78d4
+  );
+}
+.floating-editor-row .shape-picker-preview {
+  width: var(--bordje-action-size);
+  height: var(--bordje-action-size);
+  margin: 0;
+  padding: 4px;
+}
+.floating-editor-row button.shape-picker-preview.shape-locked {
+  outline: 1px solid var(--vscode-inputValidation-errorBorder, #f14c4c);
+}
+.object-toolbar .shape-picker-preview > svg {
+  color: var(--vscode-descriptionForeground, #8c939d);
+  stroke-width: 6;
+}
+.floating-editor-row .shape-picker-preview:has(.shape-picker-varied) {
+  width: auto;
+}
+.mixed-colour {
+  background: var(--selection-rainbow) !important;
+}

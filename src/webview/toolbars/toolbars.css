@@ -1,0 +1,263 @@
+.linked-path {
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+.file-attachment-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.object-toolbar {
+  position: fixed;
+  z-index: 12;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  padding: 4px;
+  border: 1px solid var(--bordje-widget-border);
+  border-radius: var(--vscode-cornerRadius-large, 4px);
+  background: var(--vscode-editor-background, #1e1e1e);
+  color: var(--vscode-foreground, #e4e4e7);
+  box-shadow: 0 2px 8px var(--bordje-widget-shadow);
+}
+.object-toolbar > button,
+.object-toolbar > select,
+.object-toolbar > .selection-toolbar-controls > button,
+.object-toolbar > .selection-toolbar-controls > select {
+  height: var(--bordje-action-size);
+  min-width: var(--bordje-action-size);
+  margin: 0;
+  padding: 4px;
+}
+.object-toolbar > button,
+.object-toolbar > .selection-toolbar-controls > button {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.object-toolbar > select,
+.object-toolbar > .selection-toolbar-controls > select {
+  width: auto;
+  max-width: 130px;
+}
+.object-toolbar > .shape-picker-preview,
+.object-toolbar > .selection-toolbar-controls > .shape-picker-preview {
+  width: var(--bordje-action-size);
+  min-height: 0;
+  padding: 4px;
+}
+.object-toolbar > .shape-picker-preview > .object-shape,
+.object-toolbar
+  > .selection-toolbar-controls
+  > .shape-picker-preview
+  > .object-shape {
+  position: static;
+  width: var(--bordje-icon-size);
+  height: var(--bordje-icon-size);
+  flex-shrink: 0;
+}
+.object-toolbar button svg {
+  width: var(--bordje-icon-size);
+  height: var(--bordje-icon-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.object-toolbar-colour span {
+  display: block;
+  width: var(--bordje-icon-size);
+  height: var(--bordje-icon-size);
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.object-toolbar button small {
+  display: block;
+  font-size: 8px;
+  line-height: 8px;
+}
+.object-toolbar-divider {
+  height: 16px;
+  border-left: 1px solid var(--vscode-panel-border, #444);
+  margin: 0 2px;
+}
+.object-toolbar > .object-comment-button,
+.object-toolbar > .selection-toolbar-controls > .object-comment-button {
+  position: static;
+  display: grid;
+  width: var(--bordje-action-size);
+}
+.object-toolbar
+  > button:is(.text-format-bold, .text-format-italic, .text-format-underline) {
+  font-size: var(--bordje-icon-size);
+}
+.object-toolbar-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 280px;
+  max-width: calc(100vw - 24px);
+  max-height: min(420px, 50vh);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--bordje-widget-border);
+  border-radius: var(--vscode-cornerRadius-large, 4px);
+  background: var(--vscode-editor-background, #1e1e1e);
+  box-shadow: 0 2px 8px var(--bordje-widget-shadow);
+}
+.object-toolbar-popover-title {
+  margin: 0 0 8px;
+  font-size: inherit;
+  font-weight: normal;
+}
+.object-links,
+.object-links form,
+.object-links label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.object-links input {
+  min-width: 0;
+}
+
+.relationship-toolbar .object-toolbar-popover {
+  width: 380px;
+}
+.relationship-toolbar {
+  width: max-content;
+}
+.relationship-options {
+  display: flex;
+  gap: 6px;
+}
+.relationship-options button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 4px;
+  font-size: 11px;
+}
+.relationship-options button svg {
+  width: 40px;
+  height: 24px;
+}
+.relationship-thickness {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.relationship-thickness input[type='range'] {
+  flex: 1;
+  min-width: 0;
+}
+.relationship-thickness input[type='number'] {
+  width: 56px;
+}
+
+.object-toolbar-popover input[type='text'] {
+  width: 100%;
+}
+
+.object-type-combo {
+  position: relative;
+  display: flex;
+  width: calc(118px + var(--bordje-action-size));
+  height: var(--bordje-action-size);
+}
+.object-type-combo input {
+  width: 118px;
+  min-width: 0;
+  margin: 0;
+  border-radius: var(--vscode-cornerRadius-small, 2px) 0 0
+    var(--vscode-cornerRadius-small, 2px);
+}
+.object-type-combo::after {
+  content: '▾';
+  position: absolute;
+  right: calc(var(--bordje-action-size) / 2);
+  top: 50%;
+  transform: translate(50%, -50%);
+  pointer-events: none;
+}
+.object-type-combo select {
+  appearance: none;
+  width: var(--bordje-action-size);
+  margin: 0;
+  padding: 0;
+  color: transparent;
+  border-left: 0;
+  border-radius: 0 var(--vscode-cornerRadius-small, 2px)
+    var(--vscode-cornerRadius-small, 2px) 0;
+}
+.object-type-combo select option {
+  color: var(--vscode-dropdown-foreground, #cccccc);
+  background: var(--vscode-dropdown-background, #3c3c3c);
+}
+.dimension-settings {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+.dimension-settings label {
+  flex: 1;
+  min-width: 0;
+}
+.dimension-settings input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.group-appearance-fields {
+  display: grid;
+  gap: 6px;
+}
+.group-appearance-fields > .object-toolbar-popover {
+  left: 0;
+  right: auto;
+}
+.group-fill-swatch {
+  background: currentColor;
+}
+.object-toolbar-colour .group-outline-swatch {
+  border: 3px solid currentColor;
+  background: transparent;
+}
+.object-toolbar-colour [data-empty] {
+  position: relative;
+  color: var(--vscode-descriptionForeground, #909090);
+  background: transparent;
+}
+.object-toolbar-colour [data-empty]::after {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px solid currentColor;
+  transform: rotate(-45deg);
+}
+.group-appearance-fields .colour-palette {
+  gap: 4px;
+}
+.group-paint-choice {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--vscode-descriptionForeground, #909090);
+}
+.object-toolbar .group-paint-choice svg {
+  width: 18px;
+  height: 18px;
+}
+.group-paint-choice[aria-disabled='true'] {
+  color: var(--vscode-errorForeground, #f48771);
+  cursor: default;
+}

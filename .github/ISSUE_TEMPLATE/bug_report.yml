@@ -1,0 +1,35 @@
+name: Bug report
+description: Report a reproducible problem with Bordje.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For vulnerabilities, follow SECURITY.md instead of opening a public issue.
+        Use synthetic board data and remove credentials and personal file paths.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions and operating system
+      description: Include Bordje version, VS Code version, and operating system.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include a minimal synthetic board example if useful.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include relevant errors or screenshots with private data removed.
+    validations:
+      required: true

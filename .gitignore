@@ -1,0 +1,32 @@
+node_modules/
+dist/
+builds/
+out/
+.vscode-test/
+coverage/
+*.vsix
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+*.local
+playwright-report/
+test-results/
+
+# Local editor state and generated agent configurations
+/.vscode/
+/.agents/
+
+/.cursor/skills/
+/.cursor/mcp.json
+/.github/skills/
+
+/.claude/skills/
+/.continue/skills/
+/.continue/rules/bordje.md
+/.mcp.json
+
+# Private test files
+.local/

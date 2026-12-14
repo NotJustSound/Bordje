@@ -1,0 +1,852 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Bordje",
+  "description": "General brainstorming objects and explicit relationships, separate from canvas presentation.",
+  "type": "object",
+  "required": ["schemaVersion", "id", "name", "nodes", "edges", "layout"],
+  "properties": {
+    "schemaVersion": {
+      "enum": [2, 3]
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "name": {
+      "$ref": "#/$defs/name"
+    },
+    "comment": {
+      "type": "string"
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/object"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/connector"
+      }
+    },
+    "layout": {
+      "type": "object",
+      "required": ["objects", "connectors"],
+      "properties": {
+        "objects": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/objectVisual"
+          }
+        },
+        "connectors": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/connectorVisual"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "legend": {
+      "type": "object",
+      "required": ["schemaVersion", "types"],
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "types": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "description", "style"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]{1,80}$",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]{1,80}$",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "displayName": {
+                "type": "boolean",
+                "default": true,
+                "description": "Show the type name on canvas objects. Omitted values display the name."
+              },
+              "description": {
+                "type": "string"
+              },
+              "style": {
+                "type": "object",
+                "required": ["shape", "fill", "width", "height"],
+                "properties": {
+                  "shape": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "rectangle",
+                          "rounded",
+                          "group",
+                          "ellipse",
+                          "diamond",
+                          "cylinder",
+                          "sticky",
+                          "text",
+                          "start-end",
+                          "process",
+                          "document",
+                          "multiple-documents",
+                          "decision",
+                          "input-output",
+                          "manual-input",
+                          "preparation",
+                          "connector",
+                          "or",
+                          "summing-junction",
+                          "merge",
+                          "collate",
+                          "sort",
+                          "subroutine",
+                          "manual-loop",
+                          "loop-limit",
+                          "delay",
+                          "stored-data",
+                          "database",
+                          "internal-storage",
+                          "display",
+                          "off-page"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^custom:[a-f0-9]{64}$"
+                      }
+                    ]
+                  },
+                  "fill": {
+                    "$ref": "#/properties/legend/$defs/color"
+                  },
+                  "widthMode": {
+                    "enum": ["fixed", "auto"],
+                    "description": "Auto fits object text above its configured minimum; omitted modes inherit from the type or use fixed sizing."
+                  },
+                  "heightMode": {
+                    "enum": ["fixed", "auto"],
+                    "description": "Auto fits object text above its configured minimum; omitted modes inherit from the type or use fixed sizing."
+                  },
+                  "width": {
+                    "type": "number",
+                    "minimum": 40
+                  },
+                  "height": {
+                    "type": "number",
+                    "minimum": 40
+                  },
+                  "textSize": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      { "enum": ["small", "medium", "large", "extra-large"] }
+                    ],
+                    "description": "Text size in pixels; defaults to 16. Named sizes are accepted for existing boards and types."
+                  },
+                  "textAlign": {
+                    "enum": ["left", "center", "right"]
+                  },
+                  "bold": {
+                    "type": "boolean"
+                  },
+                  "italic": {
+                    "type": "boolean"
+                  },
+                  "underline": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": true
+              },
+              "icon": {
+                "type": "string",
+                "maxLength": 32,
+                "pattern": "^[^\\u0000-\\u001f\\u007f]*$",
+                "description": "Optional emoji or symbol shown at the top left of typed objects. Empty or omitted values show no icon."
+              },
+              "group": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "allOf": [
+                  {
+                    "pattern": "\\S"
+                  },
+                  {
+                    "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+                  }
+                ],
+                "description": "Optional Legend group name. Related types share the same name; omit for ungrouped types. Groups organize the Legend without changing canvas objects."
+              }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "$defs": {
+        "legendEntry": {
+          "type": "string",
+          "pattern": "^(type|template):.+$"
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|(function|type|string|keyword|variable|constant|comment|number|enum|chart1|chart2|chart3)(100|[1-9]?[0-9])?)$"
+        }
+      },
+      "additionalProperties": true,
+      "description": "Field constraints for Legend catalogs. Bordje additionally validates normalized name uniqueness, new/renamed IDs, rename mappings and custom-shape availability."
+    },
+    "legendOrder": {
+      "type": "array",
+      "description": "Board-local ordering of ordinary types, templates and Legend sections.",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/legendEntry" },
+          {
+            "type": "object",
+            "required": ["id", "name", "entries"],
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string", "maxLength": 80 },
+              "entries": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "$ref": "#/$defs/legendEntry" }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "templates": {
+      "type": "array",
+      "maxItems": 200,
+      "description": "Board-local group snapshots. Placement creates independent copies with fresh identities.",
+      "items": {
+        "$ref": "#/$defs/template"
+      }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!.*[\\\\:\\u0000-\\u001f])(?!\\s)(?!.*\\s$)(?!.*(?:^|/)\\.{1,2}(?:/|$))[^/]+(?:/[^/]+)*$"
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^(#[0-9a-fA-F]{6}|(function|type|string|keyword|variable|constant|comment|number|enum|chart1|chart2|chart3)(100|[1-9]?[0-9])?)$"
+    },
+    "object": {
+      "type": "object",
+      "required": ["id", "text"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "text": {
+          "type": "string"
+        },
+        "groupId": {
+          "$ref": "#/$defs/id",
+          "description": "Objects sharing this identity form a linked group independent of canvas Groups."
+        },
+        "comment": {
+          "type": "string",
+          "description": "Optional non-visible notes about the object."
+        },
+        "objectType": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 8192,
+          "pattern": "^([hH][tT][tT][pP][sS]?://[^\\s]+|)$",
+          "description": "Optional web link, independent of the workspace file link."
+        },
+        "file": {
+          "$ref": "#/$defs/path"
+        },
+        "templateId": {
+          "$ref": "#/$defs/id",
+          "description": "Shared group type identity; geometry, comments and children remain local."
+        },
+        "typeId": {
+          "type": "string",
+          "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]{1,80}$",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "kind": {
+          "enum": ["group"]
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/object"
+          },
+          "description": "Objects belonging to this Group. Groups may contain nested Groups."
+        },
+        "image": {
+          "type": "string",
+          "pattern": "^bordje\\.assets/images/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp)$(?![\\s\\S])",
+          "description": "Portable managed image asset, independent of the optional code file link."
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "required": ["templateId"]
+          },
+          "then": {
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "const": "group"
+              }
+            },
+            "not": {
+              "required": ["typeId"]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["image"]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["kind"]
+                },
+                {
+                  "required": ["typeId"]
+                },
+                {
+                  "required": ["templateId"]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "not": {
+            "required": ["collapsed"]
+          }
+        },
+        {
+          "if": {
+            "required": ["entries"]
+          },
+          "then": {
+            "required": ["kind"]
+          }
+        }
+      ]
+    },
+    "connector": {
+      "type": "object",
+      "required": ["id", "source", "target", "label", "direction"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "source": {
+          "$ref": "#/$defs/id"
+        },
+        "target": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string"
+        },
+        "direction": {
+          "enum": ["none", "forward", "both"]
+        }
+      },
+      "additionalProperties": true
+    },
+    "objectVisual": {
+      "type": "object",
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "zIndex": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "Rendering rank within the frame or ordinary-object layer; larger values render in front. Omitted values use zero."
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "minWidth": {
+          "type": "number",
+          "minimum": 40,
+          "description": "Configured minimum width for automatic text fitting."
+        },
+        "minHeight": {
+          "type": "number",
+          "minimum": 40,
+          "description": "Configured minimum height for automatic text fitting."
+        },
+        "widthMode": {
+          "enum": ["fixed", "auto"],
+          "description": "Auto fits object text above its configured minimum; omitted modes inherit from the type or use fixed sizing."
+        },
+        "heightMode": {
+          "enum": ["fixed", "auto"],
+          "description": "Auto fits object text above its configured minimum; omitted modes inherit from the type or use fixed sizing."
+        },
+        "width": {
+          "type": "number",
+          "minimum": 40
+        },
+        "height": {
+          "type": "number",
+          "minimum": 40
+        },
+        "shape": {
+          "anyOf": [
+            {
+              "enum": [
+                "rectangle",
+                "rounded",
+                "group",
+                "ellipse",
+                "diamond",
+                "cylinder",
+                "sticky",
+                "text",
+                "start-end",
+                "process",
+                "document",
+                "multiple-documents",
+                "decision",
+                "input-output",
+                "manual-input",
+                "preparation",
+                "connector",
+                "or",
+                "summing-junction",
+                "merge",
+                "collate",
+                "sort",
+                "subroutine",
+                "manual-loop",
+                "loop-limit",
+                "delay",
+                "stored-data",
+                "database",
+                "internal-storage",
+                "display",
+                "off-page"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^custom:[a-f0-9]{64}$"
+            }
+          ]
+        },
+        "fill": {
+          "$ref": "#/$defs/color"
+        },
+        "border": {
+          "$ref": "#/$defs/color"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "textSize": {
+          "anyOf": [
+            { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+            { "enum": ["small", "medium", "large", "extra-large"] }
+          ],
+          "description": "Text size in pixels; defaults to 16. Named sizes are accepted for existing boards and types."
+        },
+        "textAlign": {
+          "enum": ["left", "center", "right"]
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "italic": {
+          "type": "boolean"
+        },
+        "underline": {
+          "type": "boolean"
+        },
+        "drawing": {
+          "type": "object",
+          "required": ["points", "strokeWidth"],
+          "properties": {
+            "strokeWidth": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 20
+            },
+            "points": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 10000,
+              "items": {
+                "type": "object",
+                "required": ["x", "y"],
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "groupFill": {
+          "type": "boolean"
+        },
+        "groupOutline": {
+          "type": "boolean"
+        },
+        "displayName": {
+          "type": "boolean",
+          "description": "Local override of the type name display default."
+        },
+        "widthOverride": {
+          "type": "boolean",
+          "description": "False inherits the type width; omitted preserves existing geometry."
+        },
+        "icon": {
+          "type": ["string", "null"],
+          "maxLength": 32,
+          "pattern": "^[^\\u0000-\\u001f\\u007f]*$",
+          "description": "Local icon. Empty text hides the inherited icon."
+        },
+        "heightOverride": {
+          "type": "boolean",
+          "description": "False inherits the type height; omitted preserves existing geometry."
+        },
+        "groupOverrides": {
+          "type": "object",
+          "properties": {
+            "fill": {
+              "$ref": "#/$defs/color"
+            },
+            "groupOutline": {
+              "type": "boolean"
+            },
+            "groupFill": {
+              "type": "boolean"
+            },
+            "displayName": {
+              "type": "boolean",
+              "description": "Local override of the type name display default."
+            },
+            "textSize": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                { "enum": ["small", "medium", "large", "extra-large"] }
+              ],
+              "description": "Text size in pixels; defaults to 16. Named sizes are accepted for existing boards and types."
+            },
+            "textAlign": {
+              "enum": ["left", "center", "right"]
+            },
+            "bold": {
+              "type": "boolean"
+            },
+            "italic": {
+              "type": "boolean"
+            },
+            "underline": {
+              "type": "boolean"
+            },
+            "groupFillColour": {
+              "$ref": "#/$defs/color"
+            },
+            "groupOutlineColour": {
+              "$ref": "#/$defs/color"
+            },
+            "groupFillOpacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "groupOutlineOpacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "groupAutoColour": { "enum": ["none", "fill", "outline"] },
+            "groupOutlineStyle": {
+              "enum": ["solid", "striped", "dotted"]
+            }
+          },
+          "additionalProperties": false
+        },
+        "groupFillColour": {
+          "$ref": "#/$defs/color"
+        },
+        "groupOutlineColour": {
+          "$ref": "#/$defs/color"
+        },
+        "groupFillOpacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "groupOutlineOpacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "groupAutoColour": { "enum": ["none", "fill", "outline"] },
+        "groupOutlineStyle": {
+          "enum": ["solid", "striped", "dotted"]
+        }
+      },
+      "additionalProperties": true
+    },
+    "side": {
+      "enum": ["top", "right", "bottom", "left"]
+    },
+    "connectorVisual": {
+      "type": "object",
+      "required": ["routing", "sourceSide", "targetSide"],
+      "properties": {
+        "routing": {
+          "enum": ["straight", "elbow"]
+        },
+        "labelPosition": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Label distance along the connector route from source to target."
+        },
+        "labelOffset": {
+          "type": "object",
+          "required": ["x", "y"],
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "description": "Label displacement from its route anchor in canvas coordinates."
+        },
+        "labelOrientation": {
+          "enum": ["horizontal", "vertical"]
+        },
+        "bendOrigin": {
+          "enum": ["automatic"]
+        },
+        "bendPoints": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "required": ["x", "y"],
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "lineStyle": {
+          "enum": ["solid", "striped", "dotted"]
+        },
+        "sourceSide": {
+          "$ref": "#/$defs/side"
+        },
+        "targetSide": {
+          "$ref": "#/$defs/side"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "startMarker": {
+          "enum": [
+            "none",
+            "arrow",
+            "triangle",
+            "diamond-open",
+            "diamond-filled"
+          ]
+        },
+        "endMarker": {
+          "enum": [
+            "none",
+            "arrow",
+            "triangle",
+            "diamond-open",
+            "diamond-filled"
+          ]
+        },
+        "strokeWidth": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "colourMode": {
+          "enum": ["custom", "source", "target"]
+        }
+      },
+      "additionalProperties": true
+    },
+    "templateObject": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/object"
+        },
+        {
+          "not": {
+            "required": ["file"]
+          },
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/templateObject"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "template": {
+      "type": "object",
+      "required": ["id", "name", "root", "edges", "layout"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]{1,80}$",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]+$"
+        },
+        "icon": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+        },
+        "displayName": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+        },
+        "root": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/templateObject"
+            },
+            {
+              "required": ["kind"],
+              "properties": {
+                "kind": {
+                  "const": "group"
+                }
+              }
+            }
+          ]
+        },
+        "edges": {
+          "$ref": "#/properties/edges"
+        },
+        "layout": {
+          "$ref": "#/properties/layout"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schemaVersion": {
+            "const": 2
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "not": {
+                "required": ["typeId"]
+              }
+            }
+          },
+          "layout": {
+            "properties": {
+              "objects": {
+                "additionalProperties": {
+                  "required": ["shape", "fill", "border", "color"]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

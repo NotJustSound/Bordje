@@ -1,0 +1,161 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Bordje project legend",
+  "type": "object",
+  "required": ["schemaVersion", "types"],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "types": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "description", "style"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]{1,80}$",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]{1,80}$",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "displayName": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show the type name on canvas objects. Omitted values display the name."
+          },
+          "description": {
+            "type": "string"
+          },
+          "style": {
+            "type": "object",
+            "required": ["shape", "fill", "width", "height"],
+            "properties": {
+              "shape": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "rectangle",
+                      "rounded",
+                      "group",
+                      "ellipse",
+                      "diamond",
+                      "cylinder",
+                      "sticky",
+                      "text",
+                      "start-end",
+                      "process",
+                      "document",
+                      "multiple-documents",
+                      "decision",
+                      "input-output",
+                      "manual-input",
+                      "preparation",
+                      "connector",
+                      "or",
+                      "summing-junction",
+                      "merge",
+                      "collate",
+                      "sort",
+                      "subroutine",
+                      "manual-loop",
+                      "loop-limit",
+                      "delay",
+                      "stored-data",
+                      "database",
+                      "internal-storage",
+                      "display",
+                      "off-page"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^custom:[a-f0-9]{64}$"
+                  }
+                ]
+              },
+              "fill": {
+                "$ref": "#/$defs/color"
+              },
+              "widthMode": {
+                "enum": ["fixed", "auto"],
+                "description": "Auto fits object text using the configured dimension as its minimum; omitted means fixed."
+              },
+              "heightMode": {
+                "enum": ["fixed", "auto"],
+                "description": "Auto fits object text using the configured dimension as its minimum; omitted means fixed."
+              },
+              "width": {
+                "type": "number",
+                "minimum": 40
+              },
+              "height": {
+                "type": "number",
+                "minimum": 40
+              },
+              "textSize": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  { "enum": ["small", "medium", "large", "extra-large"] }
+                ],
+                "description": "Text size in pixels; defaults to 16. Named sizes are accepted for existing boards and types."
+              },
+              "textAlign": {
+                "enum": ["left", "center", "right"]
+              },
+              "bold": {
+                "type": "boolean"
+              },
+              "italic": {
+                "type": "boolean"
+              },
+              "underline": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": true
+          },
+          "icon": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[^\\u0000-\\u001f\\u007f]*$",
+            "description": "Optional emoji or symbol shown at the top left of typed objects. Empty or omitted values show no icon."
+          },
+          "group": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "allOf": [
+              {
+                "pattern": "\\S"
+              },
+              {
+                "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+              }
+            ],
+            "description": "Optional Legend group name. Related types share the same name; omit for ungrouped types. Groups organize the Legend without changing canvas objects."
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "$defs": {
+    "color": {
+      "type": "string",
+      "pattern": "^(#[0-9a-fA-F]{6}|(function|type|string|keyword|variable|constant|comment|number|enum|chart1|chart2|chart3)(100|[1-9]?[0-9])?)$"
+    }
+  },
+  "additionalProperties": true,
+  "description": "Field constraints for Legend catalogs. Bordje additionally validates normalized name uniqueness, new/renamed IDs, rename mappings and custom-shape availability."
+}

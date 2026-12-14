@@ -1,0 +1,315 @@
+{
+  "name": "bordje",
+  "displayName": "Bordje",
+  "icon": "docs/images/icon.png",
+  "description": "A general brainstorming canvas with shapes, labeled relationships, and an editable JSON backend.",
+  "version": "1.0.0",
+  "publisher": "NotJustSound",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NotJustSound/Bordje.git"
+  },
+  "homepage": "https://github.com/NotJustSound/Bordje#readme",
+  "bugs": {
+    "url": "https://github.com/NotJustSound/Bordje/issues"
+  },
+  "private": true,
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.82.0",
+    "node": ">=22.14.0 <23"
+  },
+  "categories": [
+    "Visualization"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Bordje",
+      "properties": {
+        "bordje.saveOnEdit": {
+          "type": "boolean",
+          "scope": "resource",
+          "default": true,
+          "description": "Save completed canvas edits and undo/redo immediately so external board file edits can refresh the open canvas. Turn off to use manual saving or VS Code auto-save."
+        },
+        "bordje.showLegend": {
+          "type": "boolean",
+          "scope": "window",
+          "default": true,
+          "description": "Show the floating Legend on the canvas."
+        },
+        "bordje.bundleConnections": {
+          "type": "boolean",
+          "scope": "window",
+          "default": true,
+          "description": "Align overlapping connection routes and display shared sections as adjacent colour bands. Turn off to draw each connection independently."
+        },
+        "bordje.gridWidth": {
+          "type": "integer",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 200,
+          "scope": "window",
+          "description": "Grid width in board units. Controls background dot spacing and movement/resize snapping when the magnet is enabled."
+        },
+        "bordje.toolbarShapes": {
+          "type": "array",
+          "scope": "window",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true,
+          "default": [
+            "rectangle",
+            "rounded",
+            "group",
+            "ellipse",
+            "diamond",
+            "cylinder",
+            "sticky",
+            "text"
+          ],
+          "description": "Shape IDs shown in the drawing toolbar, in display order. Use the Settings gear in a board to select shapes or apply the Basic and Flowchart presets."
+        },
+        "bordje.hotkeys": {
+          "type": "object",
+          "scope": "window",
+          "default": {},
+          "additionalProperties": false,
+          "properties": {
+            "copy": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "copySelection": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "paste": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "toggleGroup": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "undo": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "redo": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "duplicate": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "selectAll": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "delete": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "editText": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "cancel": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "move.left": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "move.right": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "move.up": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "move.down": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "moveFast.left": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "moveFast.right": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "moveFast.up": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "moveFast.down": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "sibling.left": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "sibling.right": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "sibling.up": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "sibling.down": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "connected.left": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "connected.right": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "connected.up": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "connected.down": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "navigate.left": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "navigate.right": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "navigate.up": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "navigate.down": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "description": "Canvas hotkeys. Configure actions in the board Settings > Hotkeys tab. Use Mod for Ctrl/Cmd, + for modifiers, spaces for two-step sequences, commas for alternatives, and an empty string to disable an action. Omitted actions retain their defaults."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "bordje.showStatus",
+        "title": "Show Status",
+        "category": "Bordje"
+      },
+      {
+        "command": "bordje.newBoard",
+        "title": "New Board",
+        "category": "Bordje"
+      },
+      {
+        "command": "bordje.setupAiTools",
+        "title": "Set Up AI Tools",
+        "category": "Bordje"
+      },
+      {
+        "command": "bordje.copyCreateTypesPrompt",
+        "title": "Copy Create Types Prompt",
+        "category": "Bordje"
+      }
+    ],
+    "customEditors": [
+      {
+        "viewType": "bordje.boardEditor",
+        "displayName": "Bordje",
+        "selector": [
+          {
+            "filenamePattern": "*.bordje.json"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "jsonValidation": [
+      {
+        "fileMatch": "bordje.shapes.json",
+        "url": "./schemas/bordje-shapes.schema.json"
+      },
+      {
+        "fileMatch": "*.bordje.json",
+        "url": "./schemas/bordje.schema.json"
+      },
+      {
+        "fileMatch": "bordje.types.json",
+        "url": "./schemas/bordje-types.schema.json"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "npm run typecheck && node esbuild.mjs",
+    "build:production": "npm run typecheck && node esbuild.mjs --production",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.webview.json && tsc -p tsconfig.browser-tests.json",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run typecheck && npm run lint && npm run format:check",
+    "compile:tests": "tsc -p tsconfig.test.json",
+    "pretest": "node --test tools/*.test.mjs && npm run build && npm run compile:tests",
+    "test": "vscode-test",
+    "vscode:prepublish": "npm run check && node esbuild.mjs --production",
+    "prepackage": "node -e \"require('node:fs').mkdirSync('builds', { recursive: true })\"",
+    "package": "vsce package --out builds/ --no-dependencies --githubBranch main",
+    "test:browser": "npm run build && playwright test",
+    "test:browser:production": "npm run build:production && playwright test",
+    "layout": "node dist/layout.js",
+    "notices": "node esbuild.mjs --production --write-notices",
+    "perf:boards": "node tools/generate-performance-boards.mjs",
+    "test:performance": "npm run build && npm run perf:boards && playwright test --config playwright.performance.config.mjs",
+    "test:compatibility": "node --test tools/vscode-compatibility-search.test.mjs && node tools/test-vscode-compatibility.mjs"
+  },
+  "overrides": {
+    "mocha": {
+      "diff": "8.0.3",
+      "serialize-javascript": "7.1.2"
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.1",
+    "@types/mocha": "10.0.10",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/vscode": "1.82.0",
+    "@vscode/test-cli": "0.0.15",
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "eslint": "10.16.0",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "@xyflow/react": "12.12.0",
+    "elkjs": "0.12.2",
+    "emojibase-data": "17.0.0",
+    "jsonc-parser": "3.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  }
+}

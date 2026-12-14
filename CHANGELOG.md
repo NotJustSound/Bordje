@@ -1,0 +1,12 @@
+# Changelog
+
+## 1.0.0
+
+Initial public release, licensed under Apache License, Version 2.0.
+
+- Brainstorming canvas with shapes, text, sticky notes, images and nested Group frames.
+- Reusable Legend types, labelled connectors, file links and explicit layout commands.
+- Local JSON documents with native Undo/Redo and support for board schemas 2 and 3.
+- Context copying and external AI assistance through revision-checked MCP tools.
+- **Bordje: Set Up AI Tools** installs skills and configures supported AI clients.
+- Support for VS Code 1.82.0 and newer.

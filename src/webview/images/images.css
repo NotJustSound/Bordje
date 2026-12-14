@@ -1,0 +1,100 @@
+.image-artwork {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.object-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+}
+.image-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  background: var(--vscode-editor-background);
+  outline: 1px dashed var(--vscode-descriptionForeground);
+  color: var(--vscode-descriptionForeground);
+}
+.object.has-image .object-content {
+  inset: auto 0 0;
+  max-height: 45%;
+  background: var(--vscode-editor-background);
+  padding: 5px 8px;
+}
+.object.has-image .object-content:empty {
+  display: none;
+}
+.object.has-image .object-text {
+  color: var(--vscode-editor-foreground);
+}
+.image-export-dialog {
+  width: min(440px, calc(100vw - 48px));
+  padding: 0;
+  border: 1px solid var(--vscode-panel-border, #555);
+  border-radius: 12px;
+  background: var(--vscode-editor-background, #202020);
+  color: var(--vscode-editor-foreground, #eee);
+  box-shadow: 0 12px 40px #0005;
+}
+.image-export-dialog::backdrop {
+  background: #0005;
+}
+.image-export-dialog header,
+.image-export-dialog footer {
+  display: flex;
+  align-items: center;
+  padding: 16px 20px;
+  gap: 16px;
+}
+.image-export-dialog header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--vscode-panel-border, #555);
+}
+.image-export-dialog h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.image-export-dialog fieldset {
+  border: 0;
+  padding: 20px;
+  margin: 0;
+  display: grid;
+  gap: 16px;
+}
+.image-export-dialog label {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 16px;
+}
+.image-export-dialog select {
+  width: 100%;
+}
+.image-export-dialog footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--vscode-panel-border, #555);
+}
+.image-export-dimensions {
+  margin: 0;
+  opacity: 0.8;
+}
+.image-copy-notice {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 8px 14px;
+  border-radius: 6px;
+  color: var(--vscode-notifications-foreground, #eee);
+  background: var(--vscode-notifications-background, #333);
+  pointer-events: none;
+}

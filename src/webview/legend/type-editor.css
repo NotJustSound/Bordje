@@ -1,0 +1,112 @@
+.floating-type-editor.object-toolbar {
+  z-index: 13;
+  visibility: hidden;
+  display: grid;
+  width: 308px;
+  max-height: calc(100dvh - 16px);
+  align-content: start;
+  gap: 8px;
+  overflow: auto;
+  padding: 8px;
+}
+.floating-type-editor.group-type-editor {
+  width: min(380px, calc(100vw - 16px));
+}
+.floating-type-editor.object-toolbar
+  :is(.toolbar-button, .text-alignment-button, .shape-picker-preview):is(
+    [aria-pressed='true'],
+    [aria-expanded='true']
+  ) {
+  color: var(--vscode-icon-foreground, var(--vscode-foreground, #cccccc));
+  background: var(--vscode-toolbar-activeBackground, #80808040);
+  outline: 1px solid var(--vscode-contrastActiveBorder, transparent);
+  box-shadow: none;
+}
+.floating-type-editor .toolbar-button svg {
+  color: inherit;
+}
+.floating-type-editor
+  .toolbar-button:is(
+    .text-format-bold,
+    .text-format-italic,
+    .text-format-underline
+  ) {
+  font-size: var(--bordje-icon-size);
+}
+.floating-editor-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+}
+.floating-editor-row button {
+  min-height: var(--bordje-action-size);
+}
+.floating-type-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.floating-type-name {
+  flex: 1;
+  min-width: 0;
+}
+.floating-type-dimension input,
+.floating-type-field textarea {
+  width: 100%;
+  min-width: 0;
+}
+.floating-type-name,
+.floating-type-dimension input {
+  height: var(--bordje-action-size);
+}
+.floating-type-editor :is(input, select, textarea) {
+  font: inherit;
+}
+.floating-type-field textarea {
+  min-height: calc(2 * var(--bordje-action-size));
+  resize: vertical;
+}
+.floating-type-name[aria-invalid='true'],
+.shape-locked {
+  border-color: var(--vscode-inputValidation-errorBorder, #f14c4c);
+}
+.floating-type-formatting {
+  flex-wrap: wrap;
+}
+.floating-type-formatting > .floating-editor-row:last-child {
+  flex: 1;
+  min-width: min-content;
+}
+.floating-type-formatting .text-size-picker,
+.floating-type-formatting .text-size-picker input {
+  flex: 1;
+}
+.floating-type-formatting .text-size-picker input {
+  width: 0;
+  min-width: calc(3ch + 10px);
+}
+.floating-type-formatting .text-size-picker select {
+  flex-shrink: 0;
+}
+.floating-type-dimensions {
+  align-items: end;
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+.floating-type-dimension {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  flex: 1 1 94px;
+  gap: 4px;
+}
+.floating-type-dimension > label {
+  grid-column: 1 / -1;
+}
+.floating-type-dimension > .toolbar-button {
+  width: auto;
+  padding-inline: 8px;
+}
+.floating-type-actions {
+  justify-content: flex-end;
+}

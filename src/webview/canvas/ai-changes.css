@@ -1,0 +1,75 @@
+.ai-changes {
+  position: absolute;
+  z-index: 12;
+  bottom: 16px;
+  left: 16px;
+  max-width: min(480px, calc(100% - 32px));
+  max-height: 50%;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--vscode-focusBorder, #0088ff);
+  border-radius: var(--vscode-cornerRadius-large, 4px);
+  background: var(--vscode-editorWidget-background, #252526);
+  box-shadow: 0 3px 12px #0004;
+}
+.ai-changes p {
+  margin: 0 0 8px;
+}
+.ai-change-buttons {
+  display: flex;
+  gap: 8px;
+}
+.ai-change-buttons button {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  padding: 5px;
+}
+.ai-change-buttons svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.ai-changes dl {
+  margin: 6px 0 12px;
+}
+.ai-changes dt {
+  opacity: 0.7;
+  font-size: 11px;
+}
+.ai-changes dd {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.react-flow__node.ai-added {
+  outline: 2px solid var(--vscode-focusBorder, #0088ff);
+  animation: ai-arrival 220ms ease-out;
+}
+.react-flow__node.ai-updated {
+  outline: 2px solid #d8a62b;
+}
+.react-flow__edge.ai-added .react-flow__edge-path {
+  filter: drop-shadow(0 0 3px var(--vscode-focusBorder, #0088ff));
+}
+.react-flow__edge.ai-updated .react-flow__edge-path {
+  filter: drop-shadow(0 0 3px #d8a62b);
+}
+@keyframes ai-arrival {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .react-flow__node.ai-added {
+    animation: none;
+  }
+}

@@ -1,0 +1,204 @@
+.shape-manager {
+  position: absolute;
+  z-index: 20;
+  inset: 60px 12% 30px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--bordje-widget-border);
+  border-radius: var(--vscode-cornerRadius-large, 4px);
+  background: var(--vscode-editor-background, #1e1e1e);
+  box-shadow: 0 4px 16px var(--bordje-widget-shadow);
+}
+.settings-header,
+.settings-footer {
+  flex-shrink: 0;
+  padding: 12px 18px;
+  background: var(--vscode-editor-background, #1e1e1e);
+}
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--vscode-panel-border, #637082);
+}
+.settings-header h2 {
+  margin: 0;
+}
+.settings-content {
+  overflow: auto;
+  min-height: 0;
+  padding: 0 18px 18px;
+}
+.settings-footer {
+  border-top: 1px solid var(--vscode-panel-border, #637082);
+}
+.shape-preview {
+  display: inline-block;
+  width: 32px;
+  height: 24px;
+  flex-shrink: 0;
+}
+.shape-preview svg {
+  stroke-width: 5;
+}
+.shape-order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.shape-order li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--vscode-panel-border, #444);
+  padding: 5px;
+}
+.shape-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 8px;
+  margin: 16px 0;
+}
+fieldset.shape-group {
+  border: 1px solid var(--vscode-panel-border, #444);
+  margin: 16px 0;
+  padding: 8px 12px;
+}
+.shape-group-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.shape-choices label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.custom-shape-preview {
+  width: 200px;
+  height: 120px;
+}
+.shape-picker-preview {
+  display: block;
+  position: relative;
+  width: 120px;
+  height: 72px;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.shape-selection {
+  width: min(720px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 18px;
+  color: var(--vscode-foreground, #e4e4e7);
+  background: var(--vscode-editor-background, #1e1e1e);
+  border: 1px solid var(--bordje-widget-border);
+  border-radius: var(--vscode-cornerRadius-large, 4px);
+}
+.shape-selection::backdrop {
+  background: #0008;
+}
+.shape-selection-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.shape-selection-heading h2 {
+  margin: 0;
+}
+.shape-selection-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+}
+.shape-selection-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+}
+.shape-selection-artwork {
+  display: block;
+  width: 72px;
+  height: 44px;
+}
+.settings-section {
+  border-bottom: 1px solid var(--vscode-panel-border, #444);
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+}
+.settings-section label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+.settings-section input,
+.settings-section textarea {
+  box-sizing: border-box;
+  width: 100%;
+}
+.settings-tabs {
+  display: flex;
+  gap: 0;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--vscode-panel-border, #637082);
+  flex-shrink: 0;
+}
+.settings-tabs [role='tab'] {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 8px 12px;
+  color: var(
+    --vscode-tab-inactiveForeground,
+    var(--vscode-descriptionForeground, #969696)
+  );
+}
+.settings-tabs [role='tab']:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground, #80808026);
+}
+.settings-tabs [aria-selected='true'] {
+  color: var(--vscode-tab-activeForeground, var(--vscode-foreground, #cccccc));
+  border-bottom-color: var(
+    --vscode-tab-activeBorder,
+    var(--vscode-focusBorder, #007fd4)
+  );
+}
+.settings-tabs [role='tab']:focus-visible,
+.settings-content [role='tabpanel']:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, #80bfff);
+  outline-offset: -2px;
+}
+.settings-content [role='tabpanel'][hidden] {
+  display: none;
+}
+.settings-description,
+.ui-display-settings p {
+  color: var(--vscode-descriptionForeground, #a9b1bd);
+}
+.ui-display-settings label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ui-display-settings {
+  border-bottom: 1px solid var(--vscode-panel-border, #637082);
+  padding-bottom: 12px;
+}
+@media (max-width: 700px) {
+  .shape-manager {
+    inset: 48px 8px 12px;
+  }
+}

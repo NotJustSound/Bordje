@@ -1,0 +1,51 @@
+/** Public board model used by the host, CLI and canvas. */
+export { shapes, type Shape } from './rendering/shapes';
+export {
+  sides,
+  type Side,
+  type CanvasObject,
+  type Connector,
+  type Position,
+  type TextFormatting,
+  type Drawing,
+  type GroupAppearance,
+  type ObjectVisual,
+  type ObjectLayout,
+  type ConnectorVisual,
+  connectorMarkers,
+  type ConnectorMarker,
+  connectorMarker,
+  type Board,
+  type Operation,
+  type ConnectorPosition,
+  createBoard,
+  allObjects,
+  linkedSelectionIds,
+  selectionIds,
+  hasRenderingOrder,
+  orderedObjects,
+} from './model/document';
+export {
+  styledColors,
+  deriveVisual,
+  defaultVisual,
+  newObjectVisual,
+  siblingPosition,
+  hugsSide,
+} from './model/visual';
+export {
+  isWebLink,
+  invariant,
+  record,
+  isId,
+  isTypeId,
+  isPosition,
+  isRelativePath,
+  isIconText,
+  validateVisual,
+  validateBoard,
+  parseBoard,
+  serializeBoard,
+  validateOperation,
+} from './model/validation';
+export { applyOperation } from './model/operations';

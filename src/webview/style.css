@@ -1,0 +1,14 @@
+/* Shared workbench rules precede feature and floating-toolbar overrides. */
+@import './settings/settings.css';
+@import './canvas/workbench.css';
+@import './objects/objects.css';
+@import './connections/connections.css';
+@import './canvas/board-comment.css';
+@import './legend/legend.css';
+@import './controls/controls.css';
+@import './canvas/selection.css';
+@import './canvas/ai-changes.css';
+@import './images/images.css';
+@import './toolbars/toolbars.css';
+@import './legend/type-editor.css';
+@import './toolbars/selection-toolbar.css';

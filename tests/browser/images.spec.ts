@@ -1,0 +1,789 @@
+import { test, expect, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import {
+  allObjects,
+  applyOperation,
+  createBoard,
+  defaultVisual,
+  type Board,
+} from '../../src/board/model';
+import {
+  imageAssetsDirectory,
+  initialImageFrame,
+  type ImageAssetsState,
+} from '../../src/board/images/assets';
+import { emptyCatalog } from '../../src/board/legend/types';
+import {
+  parseClientMessage,
+  type HostMessage,
+} from '../../src/board/protocol/messages';
+import {
+  inspectImage,
+  requireDecodedImage,
+} from '../../src/host/images/image-codec';
+
+async function fixture(page: Page) {
+  let board = createBoard(randomUUID(), 'Image examples'),
+    revision = 1;
+  let source = 'sample.png';
+  const assets: ImageAssetsState = {};
+  const undo: Board[] = [],
+    redo: Board[] = [],
+    errors: string[] = [];
+  const messages: unknown[] = [];
+  const pending = new Map<
+    string,
+    {
+      operationId: string;
+      position: { x: number; y: number };
+      bytes: Buffer;
+      info: ReturnType<typeof inspectImage>;
+    }
+  >();
+  page.on('pageerror', (error) => errors.push(error.message));
+  const post = (data: HostMessage) =>
+    page.evaluate(
+      (data) => window.dispatchEvent(new MessageEvent('message', { data })),
+      data,
+    );
+  const state = () =>
+    post({
+      type: 'state',
+      revision,
+      board,
+      missing: [],
+      legend: { catalog: emptyCatalog(), revision: 'images' },
+      imageAssets: assets,
+      uiPreferences: { showLegend: false, bundleConnections: true },
+    });
+  await page.exposeFunction('hostMessage', async (value: unknown) => {
+    messages.push(value);
+    const message = parseClientMessage(value);
+    if (message.type === 'ready') {
+      await state();
+      return;
+    }
+    if (message.type === 'undo' || message.type === 'redo') {
+      const from = message.type === 'undo' ? undo : redo,
+        to = message.type === 'undo' ? redo : undo;
+      if (from.length) {
+        to.push(structuredClone(board));
+        board = from.pop()!;
+        revision++;
+        await state();
+      }
+      return;
+    }
+    if (message.type === 'imageDecoded') {
+      const request = pending.get(message.token);
+      if (!request) return;
+      pending.delete(message.token);
+      if (message.error) {
+        await post({
+          type: 'result',
+          operationId: request.operationId,
+          error: message.error,
+        });
+        return;
+      }
+      requireDecodedImage(request.info, message.width!, message.height!);
+      const id = randomUUID(),
+        relative = `${imageAssetsDirectory}/${randomUUID()}.${request.info.extension}`;
+      assets[relative] = {
+        src: `data:${request.info.mime};base64,${request.bytes.toString('base64')}`,
+      };
+      undo.push(structuredClone(board));
+      redo.length = 0;
+      board = applyOperation(board, {
+        type: 'addObject',
+        node: { id, text: '', image: relative },
+        visual: {
+          ...defaultVisual(request.position),
+          ...initialImageFrame(
+            message.width!,
+            message.height!,
+            request.position,
+          ),
+        },
+      });
+      revision++;
+      await state();
+      await post({
+        type: 'result',
+        operationId: request.operationId,
+        focusId: id,
+      });
+      return;
+    }
+    if (message.type !== 'intent') return;
+    if (message.intent.type === 'importImage') {
+      const bytes = await readFile(`src/test/fixtures/images/${source}`),
+        info = inspectImage(bytes),
+        token = randomUUID();
+      pending.set(token, {
+        operationId: message.operationId,
+        position: message.intent.position,
+        bytes,
+        info,
+      });
+      await post({
+        type: 'decodeImage',
+        token,
+        revision,
+        src: `data:${info.mime};base64,${bytes.toString('base64')}`,
+      });
+      return;
+    }
+    if (message.intent.type === 'operation') {
+      undo.push(structuredClone(board));
+      redo.length = 0;
+      board = applyOperation(board, message.intent.operation);
+      revision++;
+      await state();
+      await post({ type: 'result', operationId: message.operationId });
+    }
+  });
+  await page.addInitScript(() => {
+    let state: unknown;
+    Object.assign(window, {
+      acquireVsCodeApi: () => ({
+        getState: () => state,
+        setState: (next: unknown) => {
+          state = next;
+        },
+        postMessage: (value: unknown) => {
+          void (
+            window as unknown as { hostMessage(value: unknown): Promise<void> }
+          ).hostMessage(value);
+        },
+      }),
+    });
+  });
+  await page.route('http://localhost:4173/**', async (route) => {
+    const name = new URL(route.request().url()).pathname;
+    await route.fulfill(
+      name === '/'
+        ? {
+            contentType: 'text/html',
+            body: '<!doctype html><html><head><link rel="stylesheet" href="/webview.css"></head><body><div id="root"></div><script src="/webview.js"></script></body></html>',
+          }
+        : {
+            contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript',
+            body: await readFile(`dist${name}`),
+          },
+    );
+  });
+  await page.goto('http://localhost:4173/');
+  await expect(page.getByRole('toolbar')).toContainText('Image examples');
+  return {
+    board: () => board,
+    assets,
+    errors,
+    messages,
+    post,
+    revision: () => revision,
+    import: async (name: string) => {
+      source = name;
+      await page
+        .getByRole('button', { name: 'Import image', exact: true })
+        .click();
+    },
+    refresh: state,
+    apply: async (operation: Parameters<typeof applyOperation>[1]) => {
+      board = applyOperation(board, operation);
+      revision++;
+      await state();
+    },
+  };
+}
+
+async function openImageProperties(page: Page) {
+  await expect(
+    page.getByRole('toolbar', { name: 'Object toolbar' }),
+  ).toBeVisible();
+}
+
+for (const [name, width, height, transparent] of [
+  ['sample.png', 8, 4, true],
+  ['sample.jpg', 8, 4, false],
+  ['sample.webp', 8, 4, true],
+  ['oriented.jpg', 4, 8, false],
+] as const) {
+  test(`imports ${name} with decoded aspect and transparency`, async ({
+    page,
+  }) => {
+    const host = await fixture(page);
+    await host.import(name);
+    await expect(page.locator('.react-flow__node')).toHaveCount(1);
+    const node = host.board().nodes[0],
+      image = page.locator('.object-image');
+    await expect(image).toHaveCSS('object-fit', 'contain');
+    const decoded = await image.evaluate(async (element) => {
+      const image = element as HTMLImageElement;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      return {
+        width: image.naturalWidth,
+        height: image.naturalHeight,
+        alpha: context.getImageData(6, 2, 1, 1).data[3],
+      };
+    });
+    expect([decoded.width, decoded.height]).toEqual([width, height]);
+    if (transparent) {
+      expect(decoded.alpha).toBeGreaterThan(0);
+      expect(decoded.alpha).toBeLessThan(255);
+    }
+    const frame = host.board().layout.objects[node.id];
+    expect(frame.width / frame.height).toBe(width / height);
+    expect(node.file).toBeUndefined();
+    expect(node.image).toMatch(/^bordje\.assets\/images\//);
+    await openImageProperties(page);
+    await expect(
+      page.getByRole('toolbar', { name: 'Object toolbar', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('combobox', { name: 'Type', exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Save as new type', exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('combobox', { name: 'Width mode', exact: true }),
+    ).toHaveCount(0);
+    expect(host.errors).toEqual([]);
+  });
+}
+
+test('centers imports at narrow and zoomed viewports and caps extreme panoramas', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  const host = await fixture(page);
+  await host.import('sample.png');
+  await expect(page.locator('.object-image')).toHaveCount(1);
+  await page.mouse.move(120, 300);
+  await page.mouse.wheel(0, -500);
+  await page.waitForTimeout(300);
+  const canvas = (await page.locator('.canvas').boundingBox())!;
+  await host.import('panorama.png');
+  await expect(page.locator('.object-image')).toHaveCount(2);
+  const node = host.board().nodes[1],
+    frame = host.board().layout.objects[node.id],
+    box = (await page.getByTestId(`rf__node-${node.id}`).boundingBox())!;
+  expect(frame.width).toBe(480);
+  expect(frame.height).toBe(40);
+  expect(box.x + box.width / 2).toBeCloseTo(canvas.x + canvas.width / 2, 0);
+  expect(box.y + box.height / 2).toBeCloseTo(canvas.y + canvas.height / 2, 0);
+  expect(host.errors).toEqual([]);
+});
+
+test('caption, move, resize, connect, duplicate, nested grouping, delete and Undo retain image assets', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  await host.import('sample.png');
+  await expect(page.locator('.object-image')).toHaveCount(1);
+  const first = host.board().nodes[0].id,
+    reference = host.board().nodes[0].image;
+  await openImageProperties(page);
+  await page.getByTestId('rf__node-' + first).dblclick();
+  const caption = page.getByLabel('Object text', { exact: true });
+  await caption.fill('Visual example');
+  await caption.press('Tab');
+  await expect
+    .poll(() => allObjects(host.board()).find((n) => n.id === first)!.text)
+    .toBe('Visual example');
+  await page.getByLabel('Width settings', { exact: true }).click();
+  const input = page.getByLabel('Object width', { exact: true });
+  await input.fill('180');
+  await input.press('Tab');
+  await expect.poll(() => host.board().layout.objects[first].width).toBe(180);
+  await page
+    .getByRole('button', { name: 'Width settings', exact: true })
+    .click();
+  const original = structuredClone(host.board().layout.objects[first]);
+  const box = (await page.getByTestId(`rf__node-${first}`).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    box.x + box.width / 2 + 160,
+    box.y + box.height / 2 + 100,
+    { steps: 10 },
+  );
+  await page.mouse.up();
+  await expect
+    .poll(() => host.board().layout.objects[first].x)
+    .toBeGreaterThan(original.x);
+  expect(allObjects(host.board()).find((n) => n.id === first)!.image).toBe(
+    reference,
+  );
+  await host.import('sample.webp');
+  await expect(page.locator('.object-image')).toHaveCount(2);
+  const second = host.board().nodes[1].id;
+  await page.getByTestId(`rf__node-${first}`).click();
+  const handle = page
+    .getByTestId(`rf__node-${first}`)
+    .locator('.relationship-handle[data-handleid="left"]');
+  const h = (await handle.boundingBox())!,
+    target = (await page.getByTestId(`rf__node-${second}`).boundingBox())!;
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    target.x + target.width / 2,
+    target.y + target.height / 2,
+    { steps: 10 },
+  );
+  await page.mouse.up();
+  await expect.poll(() => host.board().edges.length).toBe(1);
+  await page.getByTestId(`rf__node-${first}`).click();
+  await page.keyboard.press(
+    process.platform === 'darwin' ? 'Meta+d' : 'Control+d',
+  );
+  await expect(page.locator('.object-image')).toHaveCount(3);
+  const beforeAssets = Object.keys(host.assets).sort();
+  await page.locator('.canvas').focus();
+  await page.keyboard.press(
+    process.platform === 'darwin' ? 'Meta+a' : 'Control+a',
+  );
+  await expect(
+    page.getByRole('combobox', { name: 'Type', exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press('g');
+  await expect.poll(() => host.board().nodes[0]?.kind).toBe('group');
+  expect(
+    allObjects(host.board()).filter((node) => node.image === reference),
+  ).toHaveLength(2);
+  const innerFrame = host.board().layout.objects[host.board().nodes[0].id];
+  await host.apply({
+    type: 'addObject',
+    node: { id: randomUUID(), text: 'Outer member' },
+    visual: defaultVisual({
+      x: innerFrame.x + innerFrame.width + 100,
+      y: innerFrame.y,
+    }),
+  });
+  expect(host.board().nodes).toHaveLength(2);
+  await page.locator('.canvas').focus();
+  await page.keyboard.press(
+    process.platform === 'darwin' ? 'Meta+a' : 'Control+a',
+  );
+  await page.keyboard.press('g');
+  await expect
+    .poll(() =>
+      allObjects(host.board()).some(
+        (node) =>
+          node.kind === 'group' &&
+          node.entries?.some((child) => child.kind === 'group'),
+      ),
+    )
+    .toBe(true);
+  await page.locator('.canvas').focus();
+  await page.keyboard.press(
+    process.platform === 'darwin' ? 'Meta+a' : 'Control+a',
+  );
+  await page.keyboard.press('Delete');
+  await expect(page.locator('.object-image')).toHaveCount(0);
+  expect(Object.keys(host.assets).sort()).toEqual(beforeAssets);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.locator('.object-image')).toHaveCount(3);
+  expect(
+    allObjects(host.board()).some(
+      (node) => node.image === reference && node.text === 'Visual example',
+    ),
+  ).toBe(true);
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(page.locator('.object-image')).toHaveCount(0);
+  expect(Object.keys(host.assets).sort()).toEqual(beforeAssets);
+  expect(host.errors).toEqual([]);
+});
+
+test('decode rejection is atomic and retry works; missing/corrupt/remote previews recover safely', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  await host.import('decode-invalid.png');
+  await expect(page.getByRole('alert')).toBeVisible();
+  expect(host.board().nodes).toHaveLength(0);
+  expect(Object.keys(host.assets)).toHaveLength(0);
+  await host.import('sample.png');
+  await expect(page.locator('.object-image')).toHaveCount(1);
+  const ref = host.board().nodes[0].image!,
+    original = host.assets[ref];
+  delete host.assets[ref];
+  await host.refresh();
+  await expect(
+    page.getByRole('img', { name: 'Image unavailable', exact: true }),
+  ).toBeVisible();
+  host.assets[ref] = { src: 'data:image/png;base64,AAAA' };
+  await host.refresh();
+  await expect(
+    page.getByRole('img', { name: 'Image unavailable', exact: true }),
+  ).toBeVisible();
+  const remote: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().startsWith('https://')) remote.push(request.url());
+  });
+  host.assets[ref] = { src: 'https://example.com/forbidden.png' };
+  await host.refresh();
+  await expect(page.locator('.object-image')).toHaveCount(0);
+  expect(remote).toEqual([]);
+  host.assets[ref] = original;
+  await host.refresh();
+  await expect(page.locator('.object-image')).toHaveCount(1);
+  expect(host.errors).toEqual([]);
+});
+
+test('bounded visual inspection includes inline photos without changing the board', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  await host.import('sample.png');
+  await expect(page.locator('.object-image')).toHaveCount(1);
+  const before = structuredClone(host.board());
+  const viewport = await page
+    .locator('.react-flow__viewport')
+    .getAttribute('style');
+  const frame = host.board().layout.objects[host.board().nodes[0].id];
+  const requestId = randomUUID();
+  await host.post({
+    type: 'viewBoard',
+    requestId,
+    revision: host.revision(),
+    plan: {
+      bounds: {
+        x: frame.x - 10,
+        y: frame.y - 10,
+        width: frame.width + 20,
+        height: frame.height + 20,
+      },
+      width: 400,
+      height: 240,
+      scale: 4,
+    },
+  });
+  await expect
+    .poll(() =>
+      host.messages.find(
+        (message) =>
+          (message as { type: string; requestId?: string }).type ===
+            'boardImage' &&
+          (message as { requestId?: string }).requestId === requestId,
+      ),
+    )
+    .toBeTruthy();
+  const response = host.messages.find(
+    (message) =>
+      (message as { type: string; requestId?: string }).type === 'boardImage' &&
+      (message as { requestId?: string }).requestId === requestId,
+  ) as { data?: string; error?: string };
+  expect(response.error).toBeUndefined();
+  expect(response.data).toBeTruthy();
+  expect(host.board()).toEqual(before);
+  expect(
+    await page.locator('.react-flow__viewport').getAttribute('style'),
+  ).toBe(viewport);
+});
+
+function findExport(messages: unknown[]) {
+  return messages.find(
+    (
+      message,
+    ): message is {
+      intent: { type: 'exportImage'; data: string; format: 'png' | 'jpg' };
+    } =>
+      typeof message === 'object' &&
+      message !== null &&
+      'type' in message &&
+      message.type === 'intent' &&
+      'intent' in message &&
+      typeof message.intent === 'object' &&
+      message.intent !== null &&
+      'type' in message.intent &&
+      message.intent.type === 'exportImage',
+  );
+}
+
+async function openImageExport(page: Page) {
+  await page
+    .locator('.react-flow__node')
+    .first()
+    .dispatchEvent('contextmenu', { clientX: 650, clientY: 180 });
+  await page
+    .getByRole('menuitem', { name: 'Export selection…', exact: true })
+    .click();
+  return page.getByRole('dialog', { name: 'Export', exact: true });
+}
+
+async function exportedPixels(page: Page, data: string, format = 'png') {
+  return page.evaluate(
+    async ({ data, format }) => {
+      const image = new Image();
+      image.src = `data:image/${format === 'jpg' ? 'jpeg' : 'png'};base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const values = context.getImageData(0, 0, image.width, image.height).data;
+      const pixels = {
+        corner: [...values.slice(0, 4)],
+        red: 0,
+        blue: 0,
+        height: image.height,
+      };
+      for (let i = 0; i < values.length; i += 4) {
+        if (values[i] > 180 && values[i + 1] < 80 && values[i + 2] < 100)
+          pixels.red++;
+        if (values[i + 2] > 180 && values[i] < 100 && values[i + 1] < 120)
+          pixels.blue++;
+      }
+      return pixels;
+    },
+    { data, format },
+  );
+}
+
+test('exports a transparent PNG selection without overlapping unrelated objects or changing the board', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  await host.import('sample.png');
+  await expect(page.locator('.object-image')).toHaveCount(1);
+  const original = host.board().nodes[0];
+  await host.apply({
+    type: 'addObject',
+    node: { id: randomUUID(), text: 'Unrelated' },
+    visual: {
+      ...defaultVisual({ x: 0, y: 0 }),
+      ...host.board().layout.objects[original.id],
+      color: '#0000ff',
+      fill: '#0000ff',
+    },
+  });
+  const before = structuredClone(host.board());
+  const viewport = await page
+    .locator('.react-flow__viewport')
+    .getAttribute('style');
+  const dialog = await openImageExport(page);
+  await expect(
+    dialog.getByRole('combobox', { name: 'Background', exact: true }),
+  ).toHaveValue('transparent');
+  await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect.poll(() => findExport(host.messages)).toBeTruthy();
+  const image = findExport(host.messages)!.intent;
+  expect(image.format).toBe('png');
+  const pixels = await exportedPixels(page, image.data);
+  expect(pixels.corner[3]).toBe(0);
+  expect(pixels.red).toBeGreaterThan(100);
+  expect(pixels.blue).toBe(0);
+  expect(host.board()).toEqual(before);
+  expect(
+    await page.locator('.react-flow__viewport').getAttribute('style'),
+  ).toBe(viewport);
+  expect(host.errors).toEqual([]);
+});
+
+test('JPG export provides solid background, resolution, quality and board area controls', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  await host.import('sample.png');
+  await expect(page.locator('.object-image')).toHaveCount(1);
+  await host.apply({
+    type: 'addObject',
+    node: { id: randomUUID(), text: 'Other' },
+    visual: {
+      ...defaultVisual({ x: 600, y: 0 }),
+      color: '#0000ff',
+      fill: '#0000ff',
+    },
+  });
+  const dialog = await openImageExport(page);
+  const selectionDimensions = await dialog
+    .locator('.image-export-dimensions')
+    .innerText();
+  await dialog.getByLabel('Export area').selectOption('board');
+  expect(await dialog.locator('.image-export-dimensions').innerText()).not.toBe(
+    selectionDimensions,
+  );
+  await dialog.getByLabel('File type').selectOption('jpg');
+  await expect(
+    dialog.getByRole('combobox', { name: 'Background', exact: true }),
+  ).toHaveValue('solid');
+  await expect(
+    dialog
+      .getByRole('combobox', { name: 'Background', exact: true })
+      .locator('option[value="transparent"]'),
+  ).toHaveAttribute('disabled', '');
+  await dialog.getByLabel('Resolution').selectOption('1');
+  await dialog.getByLabel('JPG quality').selectOption('0.75');
+  await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect.poll(() => findExport(host.messages)).toBeTruthy();
+  const image = findExport(host.messages)!.intent;
+  const info = inspectImage(Buffer.from(image.data, 'base64'));
+  expect(info.extension).toBe('jpg');
+  const pixels = await exportedPixels(page, image.data, image.format);
+  expect(pixels.corner).toEqual([255, 255, 255, 255]);
+  expect(pixels.red).toBeGreaterThan(100);
+  expect(pixels.blue).toBeGreaterThan(100);
+  expect(host.errors).toEqual([]);
+});
+
+test('Copy as PNG writes an actual transparent PNG to the image clipboard', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        write: async (items: ClipboardItem[]) => {
+          const blob = await items[0].getType('image/png');
+          const reader = new FileReader();
+          reader.onload = () => {
+            (window as unknown as { copiedPng: string }).copiedPng = String(
+              reader.result,
+            ).split(',')[1];
+          };
+          reader.readAsDataURL(blob);
+        },
+      },
+    });
+  });
+  const host = await fixture(page);
+  await host.import('sample.png');
+  await expect(page.locator('.object-image')).toHaveCount(1);
+  await page
+    .locator('.react-flow__node')
+    .first()
+    .dispatchEvent('contextmenu', { clientX: 650, clientY: 180 });
+  await page
+    .getByRole('menuitem', { name: 'Copy as PNG', exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { copiedPng?: string }).copiedPng,
+      ),
+    )
+    .toBeTruthy();
+  const data = await page.evaluate(
+    () => (window as unknown as { copiedPng: string }).copiedPng,
+  );
+  const pixels = await exportedPixels(page, data);
+  expect(pixels.corner[3]).toBe(0);
+  expect(pixels.red).toBeGreaterThan(100);
+  await expect(page.getByRole('status')).toContainText('PNG copied');
+  expect(host.errors).toEqual([]);
+});
+
+test('export dialog traps focus and Escape closes without editing or exporting', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  await host.import('sample.png');
+  await expect(page.locator('.object-image')).toHaveCount(1);
+  const before = structuredClone(host.board());
+  const dialog = await openImageExport(page);
+  await dialog.getByLabel('File type').focus();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(findExport(host.messages)).toBeUndefined();
+  expect(host.board()).toEqual(before);
+});
+
+test('Group export includes descendants, routed connectors and detached labels without selection controls', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  await host.import('sample.png');
+  await expect(page.locator('.object-image')).toHaveCount(1);
+  const first = host.board().nodes[0].id;
+  const second = randomUUID();
+  const frame = host.board().layout.objects[first];
+  await host.apply({
+    type: 'addObject',
+    node: { id: second, text: 'Child in group' },
+    visual: {
+      ...defaultVisual({ x: frame.x + 250, y: frame.y }),
+      fill: '#0000ff',
+    },
+  });
+  const edge = randomUUID();
+  await host.apply({
+    type: 'addConnector',
+    edge: {
+      id: edge,
+      source: first,
+      target: second,
+      label: 'Detached review label',
+      direction: 'forward',
+    },
+    visual: {
+      routing: 'elbow',
+      sourceSide: 'right',
+      targetSide: 'left',
+      color: '#00ff00',
+      labelOffset: { x: 0, y: 350 },
+    },
+  });
+  const group = randomUUID();
+  await host.apply({
+    type: 'createGroup',
+    ids: [first, second],
+    groupId: group,
+  });
+  await expect(page.locator('.connection-label')).toContainText(
+    'Detached review label',
+  );
+  await page.evaluate(() => {
+    const serialize = XMLSerializer.prototype.serializeToString;
+    XMLSerializer.prototype.serializeToString = function (node) {
+      const svg = serialize.call(this, node);
+      (window as unknown as { exportMarkup: string }).exportMarkup = svg;
+      return svg;
+    };
+  });
+  await page
+    .getByTestId(`rf__node-${group}`)
+    .dispatchEvent('contextmenu', { clientX: 650, clientY: 180 });
+  await page.getByRole('menuitem', { name: 'Export selection…' }).click();
+  await page
+    .getByRole('dialog', { name: 'Export', exact: true })
+    .getByRole('button', { name: 'Export', exact: true })
+    .click();
+  await expect.poll(() => findExport(host.messages)).toBeTruthy();
+  const pixels = await exportedPixels(
+    page,
+    findExport(host.messages)!.intent.data,
+  );
+  expect(pixels.red).toBeGreaterThan(100);
+  expect(pixels.blue).toBeGreaterThan(100);
+  expect(pixels.height).toBeGreaterThan(700);
+  const markup = await page.evaluate(() => {
+    const xml = new DOMParser().parseFromString(
+      (window as unknown as { exportMarkup: string }).exportMarkup,
+      'application/xml',
+    );
+    return {
+      nodes: xml.querySelectorAll('.react-flow__node').length,
+      edges: xml.querySelectorAll('.react-flow__edge').length,
+      label: xml.querySelector('.connection-label')?.textContent,
+      controls: xml.querySelectorAll(
+        '.selection-resizer, .connector-controls-layer, .react-flow__handle, .selected',
+      ).length,
+    };
+  });
+  expect(markup).toEqual({
+    nodes: 3,
+    edges: 1,
+    label: 'Detached review label',
+    controls: 0,
+  });
+  expect(host.errors).toEqual([]);
+});

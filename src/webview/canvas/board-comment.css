@@ -1,0 +1,64 @@
+.inspector {
+  position: absolute;
+  z-index: 5;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+  padding: 12px;
+  background: var(--vscode-sideBar-background, #252526);
+  border: 1px solid var(--bordje-widget-border);
+  border-radius: var(--vscode-cornerRadius-large, 4px);
+  box-shadow: 0 2px 8px var(--bordje-widget-shadow);
+}
+.inspector-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.inspector-close,
+.settings-close {
+  padding: 0;
+  width: var(--bordje-action-size);
+  height: var(--bordje-action-size);
+  flex-shrink: 0;
+  background: transparent;
+  border: 0;
+  font-size: var(--bordje-icon-size);
+  line-height: 1;
+}
+.inspector-content {
+  min-height: 0;
+  overflow-y: auto;
+  margin-top: 12px;
+}
+.sidebar-resize {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.sidebar-resize:hover,
+.sidebar-resize:focus-visible {
+  background: var(--vscode-focusBorder, #6cbcff);
+}
+.inspector label {
+  display: block;
+  margin: 10px 0;
+}
+.inspector textarea {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  resize: vertical;
+}
