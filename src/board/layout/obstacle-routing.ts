@@ -7,8 +7,14 @@ import {
   type Position,
   type Side,
 } from '../model';
-import { rankedConnectionSides } from './placement';
-import { compactRoute, connectorGap, customRoute, stub } from './routing';
+import { oppositeSide, rankedConnectionSides } from './placement';
+import {
+  closeFacingRoute,
+  compactRoute,
+  connectorGap,
+  customRoute,
+  stub,
+} from './routing';
 
 const clearance = 12;
 const turnCost = 20;
@@ -171,7 +177,7 @@ function findPath(
   return undefined;
 }
 
-/** Save explicit bends, so renderer defaults cannot replace a verified route. */
+/** Keep clear facing elbows automatic. Save bends for detours and other port geometries. */
 export function routeAiConnection(
   board: Board,
   source: string,
@@ -235,38 +241,52 @@ export function routeAiConnection(
   for (const { sourceSide, targetSide } of choices) {
     const a = attachment(source, sourceSide),
       b = attachment(target, targetSide);
-    const start = stub(a, sourceSide),
-      end = stub(b, targetSide);
-    if (
-      blocked(
+    const clearEnds = (start: Position, end: Position) =>
+      !blocked(
         a,
         start,
         obstacles.filter((r) => r.id !== source),
-      ) ||
-      blocked(
+      ) &&
+      !blocked(
         b,
         end,
         obstacles.filter((r) => r.id !== target),
-      )
+      );
+    // Fixed stubs overlap in a narrow gap. Check the same shortened approach
+    // as the canvas before testing whether full-length stubs would fit.
+    const close = closeFacingRoute(a, b, sourceSide, targetSide);
+    if (
+      close &&
+      clearEnds(close[1], close[2]) &&
+      !blocked(close[1], close[2], obstacles)
     )
-      continue;
+      return { routing: 'elbow', sourceSide, targetSide };
+
+    const start = stub(a, sourceSide),
+      end = stub(b, targetSide);
+    if (!clearEnds(start, end)) continue;
     const direct = customRoute(a, b, sourceSide, targetSide, []);
-    const clear = direct
-      .slice(2, -1)
-      .every((p, i) => !blocked(direct[i + 1], p, obstacles));
-    const path = clear
-      ? direct
-      : (() => {
-          const middle = findPath(
-            start,
-            end,
-            sourceSide,
-            targetSide,
-            obstacles,
-            budget,
-          );
-          return middle ? compactRoute([a, ...middle, b]) : undefined;
-        })();
+    const clear =
+      outward(start, direct[2], sourceSide) >= 0 &&
+      outward(end, direct[direct.length - 3], targetSide) >= 0 &&
+      direct
+        .slice(2, -1)
+        .every((p, i) => !blocked(direct[i + 1], p, obstacles));
+    if (clear && oppositeSide(sourceSide) === targetSide)
+      return { routing: 'elbow', sourceSide, targetSide };
+
+    let path: Position[] | undefined = direct;
+    if (!clear) {
+      const middle = findPath(
+        start,
+        end,
+        sourceSide,
+        targetSide,
+        obstacles,
+        budget,
+      );
+      path = middle ? compactRoute([a, ...middle, b]) : undefined;
+    }
     if (path && path.length <= 260)
       return {
         routing: 'elbow',

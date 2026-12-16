@@ -317,11 +317,15 @@ suite('Spatial AI edits', () => {
       },
     ]).candidate;
     const [ab, bc] = board.edges;
+    // A clear automatic elbow can move without changing its stored visual.
+    // Start with saved bends so the incident route has a change to report.
+    board.layout.connectors[ab.id].bendPoints = [{ x: 280, y: 40 }];
     const unrelated = structuredClone(board.layout.connectors[bc.id]);
     const next = build([
       { type: 'updateObject', id: a, changes: { position: { x: 0, y: 200 } } },
     ]);
     assert.deepEqual(next.candidate.layout.connectors[bc.id], unrelated);
+    assert.equal(next.candidate.layout.connectors[ab.id].bendPoints, undefined);
     assert.ok(next.changes.some((change) => change.id === ab.id));
   });
   test('a complex batch can hug new Group members with forward relationships to deferred objects', () => {
