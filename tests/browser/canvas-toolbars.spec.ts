@@ -11,6 +11,38 @@ import {
   newLegendType,
 } from './canvas.helpers';
 
+test('board name commits on blur or Enter and reverts on Escape or rejection', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  const title = page.locator('button.board-name');
+  const field = page.getByRole('textbox', { name: 'Board name' });
+  await title.click();
+  await expect(field).toHaveCount(0);
+  await title.dblclick();
+  await expect(field).toBeFocused();
+  await field.fill('  New design  ');
+  await page
+    .locator('.react-flow__pane')
+    .click({ position: { x: 400, y: 450 } });
+  await expect(title).toHaveText('New design');
+  await title.press('Enter');
+  await field.fill('Cancelled');
+  await field.press('Escape');
+  await expect(title).toHaveText('New design');
+  expect(host.revision()).toBe(2);
+  await title.dblclick();
+  await field.fill('Stale');
+  await host.externalText(host.data, 'Another change');
+  await field.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('board changed');
+  await expect(title).toHaveText('New design');
+  await title.dblclick();
+  await field.fill('Final');
+  await field.press('Enter');
+  await expect(title).toHaveText('Final');
+});
+
 test('Selection uses regular object and relationship bars', async ({
   page,
 }) => {

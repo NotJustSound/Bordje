@@ -53,6 +53,89 @@ suite('VS Code board documents', () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     await fs.rm(directory, { recursive: true, force: true });
   });
+  test('rename follows the open canvas and saves the title with the original board identity', async () => {
+    await vscode.commands.executeCommand(
+      'vscode.openWith',
+      uri,
+      'bordje.boardEditor',
+    );
+    const saved = new BoardDocument(document, () => true);
+    const files = new WorkspaceFiles(directory);
+    const before = parseBoard(document.getText());
+    await saved.rename(document.version, files, ' Next design.bordje.json ');
+    const target = path.join(directory, 'Next design.bordje.json');
+    await assert.rejects(fs.stat(uri.fsPath), { code: 'ENOENT' });
+    assert.deepEqual(parseBoard(await fs.readFile(target, 'utf8')), {
+      ...before,
+      name: 'Next design',
+    });
+    await waitUntil(() => {
+      const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+      return (
+        input instanceof vscode.TabInputCustom && input.uri.fsPath === target
+      );
+    });
+  });
+  test('rename carries unsaved changes to the new document with save on edit off', async () => {
+    await vscode.commands.executeCommand(
+      'vscode.openWith',
+      uri,
+      'bordje.boardEditor',
+    );
+    await session.apply(document.version, {
+      type: 'addObject',
+      node: { id: randomUUID(), text: 'Unsaved' },
+      visual: defaultVisual({ x: 10, y: 20 }),
+    });
+    const before = parseBoard(document.getText());
+    await session.rename(
+      document.version,
+      new WorkspaceFiles(directory),
+      'Draft',
+    );
+    const renamed = await vscode.workspace.openTextDocument(
+      path.join(directory, 'Draft.bordje.json'),
+    );
+    try {
+      assert.equal(renamed.isDirty, true);
+      assert.deepEqual(parseBoard(renamed.getText()), {
+        ...before,
+        name: 'Draft',
+      });
+    } finally {
+      await renamed.save();
+    }
+  });
+  test('invalid, stale and conflicting renames preserve both files and the open document', async () => {
+    const files = new WorkspaceFiles(directory);
+    const before = document.getText();
+    const other = path.join(directory, 'Taken.bordje.json');
+    await fs.writeFile(other, 'untouched');
+    for (const name of [
+      '',
+      '  ',
+      '..',
+      '.bordje.json',
+      '../Escape',
+      'sub/folder',
+      'sub\\folder',
+      'a:b',
+      'NUL',
+      'Taken',
+    ]) {
+      await assert.rejects(
+        session.rename(document.version, files, name),
+        /valid board name|already exists/,
+      );
+    }
+    await assert.rejects(
+      session.rename(document.version - 1, files, 'Stale'),
+      /board changed/,
+    );
+    assert.equal(document.getText(), before);
+    assert.equal(await fs.readFile(uri.fsPath, 'utf8'), before);
+    assert.equal(await fs.readFile(other, 'utf8'), 'untouched');
+  });
   test('a theme switch durably links old theme hex colours through the real webview host', async () => {
     const id = randomUUID();
     await session.apply(document.version, {

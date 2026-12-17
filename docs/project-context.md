@@ -57,6 +57,9 @@ The host validates webview messages and owns mutations through native document
 edits with Undo/Redo. Explicit image import creates bounded, validated immutable
 managed assets; ordinary edits never write or delete them.
 User-requested image export writes only to validated destinations.
+The toolbar renames a board through a revision-checked native workspace edit.
+It moves the local board within its folder without overwriting an existing file
+and updates the stored board name.
 
 New ordinary objects and new Legend types default to Auto height, using their
 configured default height as the minimum. Stored layouts and existing Legend

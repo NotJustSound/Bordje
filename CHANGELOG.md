@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Double-click the board name in the toolbar to rename the board and its file.
+
 ## 1.0.1
 
 - Fixed connectors doubling back between closely spaced objects when AI creates or

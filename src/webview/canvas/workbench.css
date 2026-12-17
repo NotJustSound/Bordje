@@ -235,7 +235,8 @@ summary:focus-visible {
 .toolbar > button {
   min-height: var(--bordje-action-size);
 }
-.toolbar strong {
+.toolbar .board-name {
+  font-weight: bold;
   margin-right: 8px;
   max-width: 180px;
   overflow: hidden;
