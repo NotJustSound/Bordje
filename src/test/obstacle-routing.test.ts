@@ -11,6 +11,7 @@ import {
 } from '../board/model';
 import { routeAiConnection } from '../board/layout/obstacle-routing';
 import {
+  closeFacingRoute,
   connectorGap,
   customRoute,
   routeIntersectsBox,
@@ -52,13 +53,18 @@ suite('Obstacle-aware AI routing', () => {
               : r.height / 2),
       };
     };
-    const result = customRoute(
-      attachment(source, route.sourceSide),
-      attachment(target, route.targetSide),
-      route.sourceSide,
-      route.targetSide,
-      route.bendPoints!,
-    );
+    const a = attachment(source, route.sourceSide),
+      b = attachment(target, route.targetSide);
+    const result =
+      (!route.bendPoints &&
+        closeFacingRoute(a, b, route.sourceSide, route.targetSide)) ||
+      customRoute(
+        a,
+        b,
+        route.sourceSide,
+        route.targetSide,
+        route.bendPoints ?? [],
+      );
     assert.ok(
       result
         .slice(1)
@@ -81,6 +87,37 @@ suite('Obstacle-aware AI routing', () => {
   };
   setup(() => {
     board = createBoard(randomUUID(), 'Routing');
+  });
+  test('clear facing elbows stay automatic without doubling back across narrow gaps', () => {
+    const source = add('A', 0, 0);
+    const target = add('B', 260, 100);
+    for (const [x, y] of [
+      [260, 100],
+      [240, 0],
+      [100, 180],
+      [0, 160],
+      [400, 100],
+    ]) {
+      Object.assign(board.layout.objects[target], { x, y });
+      for (const [from, to] of [
+        [source, target],
+        [target, source],
+      ]) {
+        const route = routeAiConnection(board, from, to);
+        assert.equal(Object.hasOwn(route, 'bendPoints'), false);
+        const path = points(from, to);
+        for (const axis of ['x', 'y'] as const) {
+          const delta = path[path.length - 1][axis] - path[0][axis];
+          assert.ok(
+            path
+              .slice(1)
+              .every(
+                (p, i) => (p[axis] - path[i][axis]) * Math.sign(delta) >= 0,
+              ),
+          );
+        }
+      }
+    }
   });
   test('org chart branches exit below for a mostly downward relationship', () => {
     const parent = add('Lead', 200, 450, 250, 100);

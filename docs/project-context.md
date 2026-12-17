@@ -89,6 +89,8 @@ Highlight dismissal is shared by the host session, so hidden/recreated views do
 not restore dismissed highlights. New spaced placements centre-align unless a
 local row/column establishes another alignment. Automatic connector sides prefer
 the dominant centre displacement in board units, falling back when blocked.
+Clear facing AI connections use the canvas automatic elbow, including shortened
+approaches in narrow gaps. Obstacle detours retain explicit bends.
 Exact positions and explicit sides remain authoritative. ELK runs only for
 explicit layout commands.
 

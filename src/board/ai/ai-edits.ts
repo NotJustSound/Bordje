@@ -979,8 +979,6 @@ export function buildAiEdit(
           delete board.layout.connectors[edge.id].startMarker;
           delete board.layout.connectors[edge.id].endMarker;
         }
-        if (edit.changes.source || edit.changes.target)
-          delete board.layout.connectors[edge.id].bendPoints;
         break;
       }
       case 'delete': {
@@ -1193,26 +1191,24 @@ export function buildAiEdit(
       changedBounds.has(edge.source) || changedBounds.has(edge.target);
     if (retargeted || moved || ports?.sourceSide || ports?.targetSide) {
       try {
+        const visual = board.layout.connectors[edge.id];
+        delete visual.bendPoints;
         Object.assign(
-          board.layout.connectors[edge.id],
+          visual,
           routeAiConnection(board, edge.source, edge.target, {
             sourceSide:
               ports?.sourceSide ??
-              (!retargeted &&
-              moved &&
-              board.layout.connectors[edge.id].bendOrigin !== 'automatic'
-                ? board.layout.connectors[edge.id].sourceSide
+              (!retargeted && moved && visual.bendOrigin !== 'automatic'
+                ? visual.sourceSide
                 : undefined),
             targetSide:
               ports?.targetSide ??
-              (!retargeted &&
-              moved &&
-              board.layout.connectors[edge.id].bendOrigin !== 'automatic'
-                ? board.layout.connectors[edge.id].targetSide
+              (!retargeted && moved && visual.bendOrigin !== 'automatic'
+                ? visual.targetSide
                 : undefined),
           }),
         );
-        board.layout.connectors[edge.id].bendOrigin = 'automatic';
+        visual.bendOrigin = 'automatic';
       } catch (error) {
         throw new AiToolError(
           'routing_failed',

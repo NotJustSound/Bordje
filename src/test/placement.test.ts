@@ -296,7 +296,6 @@ suite('Incremental AI placement', () => {
       sourceSide: 'bottom',
       targetSide: 'top',
       bendOrigin: 'automatic',
-      bendPoints: [],
     });
   });
   test('row and column intentions retain alignment and geometry-derived connector sides', () => {
@@ -417,6 +416,34 @@ suite('Incremental AI placement', () => {
     const n = next.nodes.find((n) => n.text === 'Predecessor')!;
     assert.equal(next.layout.objects[n.id].y, 0);
     assert.ok(next.layout.objects[n.id].x > 400);
+  });
+  test('AI edits clear obsolete detours when the new facing route fits', () => {
+    const source = add('A', 0, 0),
+      target = add('B', 900, 0);
+    add('Blocker', 480, 0);
+    board = build([
+      {
+        type: 'addRelationship',
+        id: 'ab',
+        source,
+        target,
+        label: '',
+        direction: 'forward',
+      },
+    ]);
+    const edge = board.edges[0].id;
+    assert.ok(board.layout.connectors[edge].bendPoints?.length);
+    const next = build([
+      {
+        type: 'updateObject',
+        id: target,
+        changes: { position: { x: 260, y: 100 } },
+      },
+    ]);
+    const route = next.layout.connectors[edge];
+    assert.equal(route.sourceSide, 'right');
+    assert.equal(route.targetSide, 'left');
+    assert.equal(Object.hasOwn(route, 'bendPoints'), false);
   });
   test('moving an automatically routed endpoint recalculates ports', () => {
     const a = add('A', 0, 0),

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- Fixed connectors doubling back between closely spaced objects when AI creates or
+  reroutes them. For existing tangled connectors, use **Reset Position**.
+
 ## 1.0.0
 
 Initial public release, licensed under Apache License, Version 2.0.
