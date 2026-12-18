@@ -1,4 +1,7 @@
 import * as vscode from 'vscode';
+import { lstat } from 'node:fs/promises';
+import * as path from 'node:path';
+import { hasFileErrorCode, type WorkspaceFiles } from './files';
 import {
   applyOperation,
   invariant,
@@ -18,12 +21,12 @@ export class BoardDocument {
   ) {}
 
   /** Native saving retains undo history and VS Code's external-write protection. */
-  async save(): Promise<void> {
+  async save(text = this.text): Promise<void> {
     // Undo content events can arrive before the host receives the dirty flag.
     // Let the native save service decide whether there is anything to write.
-    if (!this.saveOnEdit() || this.text.isClosed) return;
+    if (!this.saveOnEdit() || text.isClosed) return;
     invariant(
-      await this.text.save(),
+      await text.save(),
       'The board edit is still unsaved. Save or resolve the file conflict before continuing.',
     );
   }
@@ -43,6 +46,69 @@ export class BoardDocument {
 
   async apply(revision: number, operation: Operation): Promise<void> {
     await this.applyAll(revision, [operation]);
+  }
+
+  async rename(
+    revision: number,
+    files: WorkspaceFiles,
+    requested: string,
+  ): Promise<void> {
+    this.requireRevision(revision);
+    const suffix = '.bordje.json';
+    const name = requested
+      .trim()
+      .replace(/\.bordje\.json$/i, '')
+      .trim();
+    invariant(
+      name &&
+        name !== '.' &&
+        name !== '..' &&
+        !/[\\/:*?"<>|]/.test(name) &&
+        !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name) &&
+        [...name].every((c) => c.charCodeAt(0) >= 32 && c !== '\u007f') &&
+        Buffer.byteLength(name + suffix) <= 255,
+      'Choose a valid board name without a folder or file path.',
+    );
+    const source = this.text.uri;
+    invariant(
+      source.scheme === 'file' && source.path.endsWith(suffix),
+      'Only local .bordje.json boards can be renamed.',
+    );
+    const board = parseBoard(this.text.getText());
+    const from = await files.requireFile(files.relative(source.fsPath));
+    invariant((await lstat(from)).isFile(), 'Cannot rename a symbolic link.');
+    const target = vscode.Uri.file(
+      path.join(path.dirname(from), name + suffix),
+    );
+    const edit = new vscode.WorkspaceEdit();
+    if (source.fsPath !== target.fsPath) {
+      await files.resolve(files.relative(target.fsPath));
+      try {
+        await lstat(target.fsPath);
+        throw new Error(
+          'A file or folder with that board name already exists.',
+        );
+      } catch (error) {
+        if (!hasFileErrorCode(error, 'ENOENT')) throw error;
+      }
+      // Move first so a rejected rename never changes the original title.
+      edit.renameFile(source, target, { overwrite: false });
+    }
+    this.requireRevision(revision);
+    if (board.name !== name)
+      edit.replace(
+        target,
+        new vscode.Range(
+          this.text.positionAt(0),
+          this.text.positionAt(this.text.getText().length),
+        ),
+        serializeBoard({ ...board, name }),
+      );
+    invariant(
+      await vscode.workspace.applyEdit(edit),
+      'VS Code could not rename this board.',
+    );
+    await this.save(await vscode.workspace.openTextDocument(target));
   }
 
   async applyAll(revision: number, operations: Operation[]): Promise<void> {

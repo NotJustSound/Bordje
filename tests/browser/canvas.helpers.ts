@@ -492,6 +492,8 @@ export async function fixture(page: Page, empty = false, initialBoard?: Board) {
             })
           : resolveVisual(node, layout, legend.catalog),
       });
+    } else if (m.intent.type === 'renameBoard') {
+      board = { ...board, name: m.intent.name };
     } else if (m.intent.type === 'cleanLayout') {
       board = await cleanLayout(board, m.intent);
     } else if (m.intent.type === 'operation') {

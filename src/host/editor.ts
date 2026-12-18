@@ -517,6 +517,8 @@ export class BoardEditor
           error: errorText(error),
         };
       }
+      // A native rename can dispose the original panel and reopen it at the new URI.
+      if (!session.views.has(panel)) return;
       await this.publish(session, panel);
       if (
         message.intent.type === 'saveType' ||
@@ -546,6 +548,10 @@ export class BoardEditor
       return;
     }
     const files = workspaceFiles(document.text.uri);
+    if (intent.type === 'renameBoard') {
+      await document.rename(revision, files, intent.name);
+      return;
+    }
     const board = parseBoard(document.text.getText());
     if (intent.type === 'cleanLayout') {
       await applyLayout(document, revision, intent);

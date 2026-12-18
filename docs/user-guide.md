@@ -22,6 +22,12 @@ Open a local project folder in VS Code. Open the Command Palette
 (**Ctrl/Cmd+Shift+P**), run **Bordje: New Board**, and choose where to save it.
 To return to a saved board, open its `.bordje.json` file in the Explorer.
 
+Double-click the board name at the top left to rename the board and its file.
+Type the new name, then click outside the field or press **Enter**. Press
+**Escape** to cancel. Bordje keeps the file in the same folder and adds
+`.bordje.json` automatically. If the name is invalid or already taken, the
+original name stays in place and the canvas shows an error.
+
 ![VS Code command palette with Bordje: New Board selected.](images/create-new-board.png)
 
 ## Hotkeys

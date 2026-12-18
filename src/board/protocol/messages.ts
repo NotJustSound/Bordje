@@ -48,6 +48,7 @@ import {
 } from '../legend/templates';
 
 export type Intent =
+  | { type: 'renameBoard'; name: string }
   | { type: 'exportImage'; format: 'png' | 'jpg'; data: string }
   | { type: 'createTemplate'; settings: GroupTypeSettings }
   | { type: 'assignTemplate'; id: string; templateId: string }
@@ -250,6 +251,9 @@ export function parseClientMessage(value: unknown): ClientMessage {
   );
   const intent = value.intent;
   switch (intent.type) {
+    case 'renameBoard':
+      invariant(typeof intent.name === 'string', 'Invalid board name.');
+      break;
     case 'exportImage':
       invariant(
         (intent.format === 'png' || intent.format === 'jpg') &&

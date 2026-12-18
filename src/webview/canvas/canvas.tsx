@@ -1,3 +1,4 @@
+import { BoardName } from '../toolbars/board-name';
 import { DrawingTools } from '../toolbars/drawing-tools';
 import { CanvasContextMenu, type MenuTarget } from './context-menu';
 import {
@@ -1610,7 +1611,14 @@ export function Canvas() {
         }}
       >
         <header className="toolbar" role="toolbar" aria-label="Drawing tools">
-          <strong>{board?.name ?? 'Bordje'}</strong>
+          <BoardName
+            name={board?.name ?? 'Bordje'}
+            revision={revision.current}
+            disabled={disabled}
+            rename={(name, expected) =>
+              send({ type: 'renameBoard', name }, expected)
+            }
+          />
           <DrawingTools
             tool={tool}
             selectActive={!tool && !selectedType}
