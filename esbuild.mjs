@@ -2,7 +2,8 @@ import * as esbuild from 'esbuild';
 import { readFile } from 'node:fs/promises';
 import { checkThirdPartyNotices } from './tools/third-party-notices.mjs';
 
-const production = process.argv.includes('--production');
+const standalone = process.argv.includes('--standalone');
+const production = standalone || process.argv.includes('--production');
 const shared = {
   bundle: true,
   sourcemap: !production,
@@ -72,7 +73,10 @@ const webview = {
   },
 };
 
-if (process.argv.includes('--watch')) {
+if (standalone) {
+  const { buildStandalone } = await import('./tools/build-standalone.mjs');
+  await buildStandalone(webview);
+} else if (process.argv.includes('--watch')) {
   const contexts = await Promise.all(
     [extension, webview, cli, mcp].map((options) => esbuild.context(options)),
   );

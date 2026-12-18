@@ -1,3 +1,4 @@
+import { hasWorkspace } from '../vscode-api';
 import { allObjects, type Board, type Operation } from '../../board/model';
 import type { Intent } from '../../board/protocol/messages';
 import type { SelectionText } from './selection-text-editor';
@@ -107,7 +108,7 @@ export function CanvasContextMenu({
         >
           Reset Position
         </button>
-      ) : (
+      ) : hasWorkspace ? (
         <button
           role="menuitem"
           onClick={() => {
@@ -117,8 +118,8 @@ export function CanvasContextMenu({
         >
           Attach / replace file
         </button>
-      )}
-      {!relationship && (
+      ) : null}
+      {hasWorkspace && !relationship && (
         <button
           role="menuitem"
           onClick={() => {
@@ -132,7 +133,7 @@ export function CanvasContextMenu({
           Compact to new board
         </button>
       )}
-      {objectFile && (
+      {hasWorkspace && objectFile && (
         <button
           role="menuitem"
           onClick={() => {

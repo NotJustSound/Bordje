@@ -1,0 +1,160 @@
+import { test, expect, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { createBoard, defaultVisual, parseBoard } from '../../src/board/model';
+import { emptyCatalog } from '../../src/board/legend/types';
+
+async function open(page: Page, text: string) {
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Open board' }).click();
+  const picker = await chooser;
+  await picker.setFiles({
+    name: 'example.bordje.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(text),
+  });
+}
+
+async function download(page: Page) {
+  const event = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download board' }).click();
+  const file = await event;
+  const text = await readFile(await file.path(), 'utf8');
+  const board = parseBoard(text);
+  expect(file.suggestedFilename()).toBe(board.name + '.bordje.json');
+  return board;
+}
+
+test.beforeEach(async ({ page, context }) => {
+  await context.setOffline(true);
+  page.on('pageerror', (error) => {
+    throw error;
+  });
+  await page.goto(pathToFileURL('builds/bordje.html').href);
+  await expect(page.locator('.board-name')).toHaveText('Untitled');
+});
+
+test('standalone edits, undoes and reopens a downloaded board offline', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
+  await page.mouse.click(520, 360);
+  const input = page.getByLabel('Object text', { exact: true });
+  await input.fill('My first idea');
+  await page.mouse.click(800, 550);
+  await expect(page.locator('.react-flow__node')).toContainText(
+    'My first idea',
+  );
+  await page.locator('.board-name').dblclick();
+  await page.getByLabel('Board name').fill('Plans');
+  await page.getByLabel('Board name').press('Enter');
+  await expect(page.locator('.board-name')).toHaveText('Plans');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.locator('.board-name')).toHaveText('Untitled');
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(page.locator('.board-name')).toHaveText('Plans');
+  await expect(page.locator('#status')).toHaveText('Unsaved changes');
+  const board = await download(page);
+  expect(board.schemaVersion).toBe(3);
+  expect(board.nodes[0].text).toBe('My first idea');
+  await page.locator('#new').click();
+  await expect(page.locator('.react-flow__node')).toHaveCount(0);
+  await open(page, JSON.stringify(board));
+  await expect(page.locator('.react-flow__node')).toContainText(
+    'My first idea',
+  );
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  expect(await download(page)).toEqual(board);
+});
+
+test('standalone keeps the current board after invalid input or cancelled replacement', async ({
+  page,
+}) => {
+  const board = createBoard(randomUUID(), 'Original');
+  board.schemaVersion = 2;
+  const id = randomUUID();
+  board.nodes.push({ id, text: 'Linked', file: 'src/example.ts' });
+  board.layout.objects[id] = defaultVisual({ x: 0, y: 0 }, 'rectangle');
+  await open(page, JSON.stringify(board));
+  await expect(page.locator('.board-name')).toHaveText('Original');
+  for (const text of [
+    '{',
+    JSON.stringify({ ...board, legend: { ...emptyCatalog(), types: [{}] } }),
+  ]) {
+    const dialog = page.waitForEvent('dialog');
+    await open(page, text);
+    const alert = await dialog;
+    expect(alert.message()).toContain('Could not open');
+    await alert.accept();
+    expect(await download(page)).toEqual(board);
+  }
+  await page.locator('.board-name').dblclick();
+  await page.getByLabel('Board name').fill('Changed');
+  await page.getByLabel('Board name').press('Enter');
+  await expect(page.locator('.board-name')).toHaveText('Changed');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.locator('#new').click();
+  expect(await download(page)).toEqual({ ...board, name: 'Changed' });
+});
+
+test('standalone supports local Legend types, settings and layout without workspace tools', async ({
+  page,
+}) => {
+  await expect(page.getByRole('button', { name: 'Import image' })).toHaveCount(
+    0,
+  );
+  await page.getByRole('button', { name: 'New type', exact: true }).click();
+  await page.getByRole('button', { name: 'Add New Type', exact: true }).click();
+  await page.mouse.click(550, 350);
+  await page.getByLabel('Object text', { exact: true }).fill('First');
+  await page.locator('.canvas').focus();
+  await expect(page.locator('textarea.inline-text')).toHaveCount(0);
+  await page.keyboard.press('c');
+  await page.keyboard.press('ArrowRight');
+  await page.getByLabel('Object text', { exact: true }).fill('Second');
+  await page.mouse.click(400, 610);
+  await expect(page.locator('.react-flow__edge')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Hide Legend' }).click();
+  await expect(page.getByRole('button', { name: 'Show Legend' })).toBeVisible();
+  await page.locator('.board-actions summary').click();
+  await page.getByLabel('Clean layout direction').selectOption('down');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  const board = await download(page);
+  expect(board.nodes[0]).toMatchObject({ typeId: 'New Type', text: 'First' });
+  expect(board.legend?.types[0].name).toBe('New Type');
+  expect(board.nodes[1].text).toBe('Second');
+  expect(board.layout.connectors[board.edges[0].id].sourceSide).toBe('bottom');
+});
+
+test('standalone downloads the focused edit and treats workspace references as data', async ({
+  page,
+}) => {
+  const board = createBoard(randomUUID(), 'Assets');
+  const id = randomUUID();
+  board.nodes.push({
+    id,
+    text: 'Photo',
+    image: 'bordje.assets/images/' + randomUUID() + '.png',
+  });
+  board.layout.objects[id] = defaultVisual({ x: 0, y: 0 }, 'rectangle');
+  await open(page, JSON.stringify(board));
+  await expect(
+    page.getByRole('img', { name: 'Image unavailable' }),
+  ).toBeVisible();
+  await page.evaluate(() =>
+    window.postMessage(
+      { type: 'invalid', revision: 999, error: 'external' },
+      '*',
+    ),
+  );
+  await page.locator('.board-name').dblclick();
+  await page.getByLabel('Board name').fill('Revised');
+  const result = page.waitForEvent('download');
+  await page.keyboard.press('Control+s');
+  const file = await result;
+  expect(parseBoard(await readFile(await file.path(), 'utf8'))).toEqual({
+    ...board,
+    name: 'Revised',
+  });
+});

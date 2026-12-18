@@ -1,3 +1,4 @@
+import { hasWorkspace } from '../vscode-api';
 import { ColourButton } from '../controls/colour-button';
 import {
   useEffect,
@@ -632,7 +633,7 @@ export function ObjectToolbar({
           </button>
         ))}
         <span className="object-toolbar-divider" />
-        {!multiple && (
+        {!multiple && (hasWorkspace || object.file) && (
           <button
             type="button"
             aria-label={object.file ? 'File attachment' : 'Attach file'}

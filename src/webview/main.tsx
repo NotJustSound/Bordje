@@ -11,14 +11,20 @@ import './style.css';
 
 const publishPalette = (colours: PaletteValues) =>
   vscode.postMessage({ type: 'palette', colours });
-createRoot(document.getElementById('root')!).render(
-  <ReactFlowProvider>
-    <ThemeColourProvider publish={publishPalette}>
-      <ShapeLibraryProvider>
-        <ImageAssetsProvider>
-          <Canvas />
-        </ImageAssetsProvider>
-      </ShapeLibraryProvider>
-    </ThemeColourProvider>
-  </ReactFlowProvider>,
-);
+const root = createRoot(document.getElementById('root')!);
+let generation = 0;
+// A different document needs fresh selection, viewport and gesture state.
+export function mountCanvas() {
+  root.render(
+    <ReactFlowProvider key={generation++}>
+      <ThemeColourProvider publish={publishPalette}>
+        <ShapeLibraryProvider>
+          <ImageAssetsProvider>
+            <Canvas />
+          </ImageAssetsProvider>
+        </ShapeLibraryProvider>
+      </ThemeColourProvider>
+    </ReactFlowProvider>,
+  );
+}
+mountCanvas();

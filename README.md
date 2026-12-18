@@ -76,3 +76,13 @@ remain yours. Third-party components retain their own licences; see
 
 Enjoying Bordje? [♥ Support its development on GitHub Sponsors](https://github.com/sponsors/matthiaspeene?frequency=one-time&sponsor=matthiaspeene)
 to help fund improvements and bug fixes.
+
+## Standalone browser version
+
+To edit boards offline without VS Code, open **bordje.html** in a desktop
+Chromium browser. Get the file from the **bordje-standalone** CI artifact or
+[build it locally](docs/development.md#standalone-browser-build).
+
+Changes stay in the tab until you choose **Download board** or press
+**Ctrl/Cmd+S** to save a copy. Workspace files, managed images, custom workspace
+shapes and MCP tools require the VS Code extension.

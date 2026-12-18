@@ -1,3 +1,4 @@
+import { hasWorkspace } from '../vscode-api';
 import { useEffect, useState } from 'react';
 
 export function BoardName({
@@ -27,7 +28,11 @@ export function BoardName({
       <button
         type="button"
         className="board-name"
-        title="Double-click to rename this board and its file"
+        title={
+          hasWorkspace
+            ? 'Double-click to rename this board and its file'
+            : 'Double-click to rename this board and future downloads'
+        }
         disabled={disabled}
         onClick={(event) => {
           // Keyboard activation produces a click with detail zero.
