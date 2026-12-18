@@ -139,8 +139,24 @@ prerelease formats.
 
 Keep the checked-in version at the start of the series (`major.minor.0`).
 For a new minor or major series, update the version in `package.json` and both
-root versions in `package-lock.json` in the feature PR. Include release notes
-in `CHANGELOG.md`. The MCP server reads the manifest version at build time.
+root versions in `package-lock.json` in the feature PR. The MCP server reads
+the manifest version at build time.
+
+### Release notes
+
+Add Markdown bullets in a new `.changelog/<slug>.md` for each user-facing
+change. Leave version headings to CI. The tracked `CHANGELOG.md` covers
+releases through 1.0.2. Keep published note files in place and unchanged.
+
+Both `npm run changelog` and `npm run package` require a full checkout with
+release tags. Run `git fetch --tags` to refresh them. Packaging generates
+`builds/CHANGELOG.md` and embeds it in the VSIX. Each note appears under the
+first release tag containing it. Until publication succeeds and CI tags the
+commit, outstanding notes stay together under the candidate version. Releases
+without notes get a maintenance entry. Local previews include untracked notes
+and predict the next version from reachable tags. The local VSIX still uses
+the series version. Marketplace builds use the version from release preparation
+for both the manifest and the changelog.
 
 ## Marketplace publishing
 

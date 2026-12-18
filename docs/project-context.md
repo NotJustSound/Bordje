@@ -146,7 +146,9 @@ and package job checking sources, packaging the extension and testing developmen
 and production browser bundles. With the `MARKETPLACE_PUBLISHER` repository
 variable set, passing pushes to `main` publish the tested VSIX via Trusted
 Publishing. CI derives patch numbers from release tags and tags the published
-commit without writing a version commit. See [release setup](development.md#marketplace-publishing).
+commit without writing a version commit. Packaging combines historical
+`CHANGELOG.md` with append-only `.changelog/*.md` notes grouped by the first
+release tag containing each file. The VSIX uses `builds/CHANGELOG.md`. See [release setup](development.md#marketplace-publishing).
 
 ## Deferred work
 

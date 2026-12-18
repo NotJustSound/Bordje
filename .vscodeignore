@@ -1,7 +1,7 @@
 **
 !package.json
 !README.md
-!CHANGELOG.md
+!builds/CHANGELOG.md
 !CONTRIBUTING.md
 !docs/project-context.md
 !dist/extension.js
