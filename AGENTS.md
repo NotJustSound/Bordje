@@ -95,12 +95,25 @@ participate. Group-template definitions remain separate and are preserved.
 - Follow [CONTRIBUTING.md](CONTRIBUTING.md): short-lived branches, focused commits,
   reviewable diffs, and a working `main` branch.
 - Inspect `git status` before editing; preserve unrelated user changes.
+- Start independent tasks from freshly fetched `origin/main`, never another
+  unfinished branch. Use separate Git worktrees for simultaneous local tasks.
+  Earlier PR checks can continue while the next task starts.
+- Before final validation, fetch `origin/main` again and merge any new commits
+  into the task branch. Resolve clear conflicts preserving both changes and
+  ask about incompatible requirements. Validate the combined result again
+  after any later conflict resolution or sync.
 - Always use Git. After required checks, review the diff and automatically commit
   task-related changes unless the user asks not to commit. Do not ask for routine
   confirmation. Report the commit hash and any checks that could not run.
 - Stage explicit paths. Never commit dependencies, build outputs, test downloads,
   credentials, or local environment files.
-- Do not rewrite shared history or push/publish unless the user requests it.
+- By default, after local checks pass, verify the destination and push only
+  the task branch. Open or reuse a PR to `main` with the change summary,
+  validation and `Closes #<number>` for a resolved issue. Return its link and
+  current check status without waiting for CI. Honor local-only or no-PR requests.
+- Leave the PR open for the user to decide when to merge. Never enqueue,
+  enable auto-merge, merge or publish without a separate explicit request.
+  Never rewrite shared history, force-push shared branches or push to `main`.
 
 ## Context maintenance
 

@@ -141,6 +141,13 @@ release versioning or VS Code compatibility work, and
 [benchmarks/canvas-performance.md](benchmarks/canvas-performance.md) before
 performance-affecting work.
 
+Independent branches start from freshly fetched `origin/main` and integrate
+upstream changes before final validation. Agents push validated topic branches
+and open PRs by default. The user decides when to merge.
+CI checks pull requests and GitHub
+merge groups before release. The [merge queue](development.md#merge-queue)
+requires separate repository configuration.
+
 CI runs minimum and stable VS Code tests in separate jobs, alongside a Canvas
 and package job checking sources, packaging the extension and testing development
 and production browser bundles. With the `MARKETPLACE_PUBLISHER` repository
