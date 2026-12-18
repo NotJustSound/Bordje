@@ -14,6 +14,10 @@ type ToolbarIconName =
   | 'settings'
   | 'copy-context'
   | 'heart'
+  | 'save'
+  | 'folder'
+  | 'plus'
+  | 'help'
   | 'comment';
 function AiBadge() {
   return <path d="m12 21 2.5-7 2.5 7M13 19h3M19 14h3M20.5 14v7M19 21h3" />;
@@ -128,6 +132,33 @@ export function ToolbarIcon({ name }: { name: ToolbarIconName }) {
       return (
         <svg {...common}>
           <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" />
+        </svg>
+      );
+    case 'save':
+      return (
+        <svg {...common}>
+          <path d="M4 3h13l4 4v14H3V3Z" />
+          <path d="M7 3v6h10V3M7 21v-8h10v8" />
+        </svg>
+      );
+    case 'folder':
+      return (
+        <svg {...common}>
+          <path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Z" />
+          <path d="M3 9h18" />
+        </svg>
+      );
+    case 'plus':
+      return (
+        <svg {...common}>
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      );
+    case 'help':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M9.8 9a2.3 2.3 0 1 1 3.8 1.7c-1.1 1-1.6 1.3-1.6 2.8M12 17h.01" />
         </svg>
       );
     case 'comment':
