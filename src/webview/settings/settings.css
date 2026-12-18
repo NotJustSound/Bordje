@@ -154,21 +154,66 @@ fieldset.shape-group {
   width: 72px;
   height: 44px;
 }
-.settings-section {
-  border-bottom: 1px solid var(--vscode-panel-border, #444);
-  padding-bottom: 16px;
-  margin-bottom: 16px;
-}
-.settings-section label {
+
+.hotkey-actions,
+.hotkey-input {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 12px;
+  align-items: center;
+  gap: 8px;
 }
-.settings-section input,
-.settings-section textarea {
-  box-sizing: border-box;
+.hotkey-actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.settings-section summary {
+  cursor: pointer;
+  color: var(--vscode-textLink-foreground, #3794ff);
+}
+.settings-section [role='alert'] {
+  position: sticky;
+  top: 0;
+  padding: 8px;
+  background: var(--vscode-editor-background, #1e1e1e);
+  border: 1px solid var(--vscode-inputValidation-errorBorder, #be1100);
+}
+.hotkey-group h3 {
+  padding: 6px 8px;
+  margin: 14px 0 2px;
+  background: var(--vscode-sideBarSectionHeader-background, #80808026);
+}
+.hotkey-row {
+  display: grid;
+  grid-template-columns: minmax(155px, 1fr) minmax(210px, 1.4fr) minmax(
+      120px,
+      1fr
+    );
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+}
+.hotkey-row:is(:hover, :focus-within) {
+  background: var(--vscode-list-hoverBackground, #80808026);
+}
+.hotkey-input input {
   width: 100%;
+  min-width: 0;
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+.listen-button {
+  white-space: nowrap;
+  min-width: 64px;
+}
+.listen-button[aria-pressed='true'] {
+  background: var(--vscode-button-background, #007acc);
+  color: var(--vscode-button-foreground, white);
+  outline: 1px solid var(--vscode-focusBorder, #007acc);
+}
+@media (max-width: 800px) {
+  .hotkey-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    padding-block: 8px;
+  }
 }
 .settings-tabs {
   display: flex;

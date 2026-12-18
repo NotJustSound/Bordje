@@ -1539,3 +1539,49 @@ test('Legend drag moves a discontiguous selection in its displayed order', async
     'Output',
   ]);
 });
+
+test('Listen records shortcuts and sequences, cancels and validates conflicts', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  const before = structuredClone(host.getBoard());
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Bordje settings' });
+  await dialog.getByRole('tab', { name: 'Hotkeys' }).click();
+  const editing = dialog.getByRole('region', { name: 'Editing', exact: true });
+  const listen = editing.getByRole('button', {
+    name: 'Listen for Duplicate selection',
+  });
+  const binding = editing.getByLabel('Duplicate selection', { exact: true });
+  const undo = dialog.getByRole('button', { name: 'Undo settings change' });
+  await listen.click();
+  await page.keyboard.press('Control+Shift+k');
+  await expect(undo).toBeEnabled();
+  await expect(binding).toHaveValue('Mod+Shift+k');
+  await listen.click();
+  await page.keyboard.press('x');
+  await page.keyboard.press('Escape');
+  await expect(listen).toHaveAttribute('aria-pressed', 'false');
+  await expect(binding).toHaveValue('Mod+Shift+k');
+  const navigation = dialog.getByRole('region', { name: 'Canvas navigation' });
+  await navigation
+    .getByRole('button', { name: 'Listen for Select nearby object right' })
+    .click();
+  await page.keyboard.press('j');
+  await page.keyboard.press('ArrowRight');
+  await expect(
+    navigation.getByLabel('Select nearby object right', { exact: true }),
+  ).toHaveValue('j ArrowRight');
+  await undo.click();
+  await expect(
+    navigation.getByLabel('Select nearby object right', { exact: true }),
+  ).toHaveValue('n ArrowRight');
+  await listen.click();
+  await page.keyboard.press('Control+c');
+  await listen.click();
+  await expect(dialog.getByRole('alert')).toContainText('conflicts');
+  await expect(
+    dialog.getByRole('button', { name: 'Undo settings change' }),
+  ).toBeEnabled();
+  expect(host.getBoard()).toEqual(before);
+});

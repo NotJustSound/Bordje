@@ -378,23 +378,23 @@ test('toolbar groups select or clear their items and show partial selections', a
   const basicGroup = dialog.getByRole('group', { name: 'Basic', exact: true });
   await basicGroup
     .getByRole('checkbox', { name: 'Rectangle', exact: true })
-    .uncheck();
+    .click();
   await expect
     .poll(() =>
       basic.evaluate((input) => (input as HTMLInputElement).indeterminate),
     )
     .toBe(true);
-  await basic.check();
+  await basic.click();
   await expect(
     basicGroup.getByRole('checkbox', { name: 'Rectangle', exact: true }),
   ).toBeChecked();
-  await flowchart.check();
+  await flowchart.click();
   await expect(
     dialog
       .getByRole('group', { name: 'Flowchart', exact: true })
       .getByRole('checkbox', { name: 'Document', exact: true }),
   ).toBeChecked();
-  await basic.uncheck();
+  await basic.click();
   await expect
     .poll(() => host.library().toolbar.filter(isShape))
     .toEqual([...flowchartShapes]);
@@ -406,8 +406,9 @@ test('toolbar groups select or clear their items and show partial selections', a
     name: 'Select all Custom shapes',
     exact: true,
   });
-  await customGroup.check();
-  await flowchart.uncheck();
+  await customGroup.click();
+  await expect(customGroup).toBeChecked();
+  await flowchart.click();
   await expect
     .poll(() => host.library().toolbar.filter(isShape))
     .toEqual([custom.id]);
@@ -771,7 +772,7 @@ test('toolbar preview reorders actions, protects Settings and manages dividers',
   await expect(
     dialog.getByRole('checkbox', { name: 'Settings' }),
   ).toBeDisabled();
-  await dialog.getByRole('checkbox', { name: 'Support Bordje' }).uncheck();
+  await dialog.getByRole('checkbox', { name: 'Support Bordje' }).click();
   await expect(bar.getByRole('button', { name: 'Support Bordje' })).toHaveCount(
     0,
   );

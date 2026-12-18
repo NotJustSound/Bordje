@@ -51,7 +51,11 @@ Directional sequences need one selected object and canvas focus; press the arrow
 within two seconds. Text fields keep their normal keyboard behaviour.
 **Shift+Enter** places a focused toolbar/Legend item at the centre.
 
-Open **Settings → Hotkeys** to change bindings. Use `Mod` for Ctrl/Cmd, `+` for
+Open **Settings → Hotkeys** and find the action in its group. Choose **Listen**
+and press a shortcut. Press a second combination within two seconds for a
+sequence, or wait to keep the first one. Escape cancels recording.
+
+You can also type a binding. Use `Mod` for Ctrl/Cmd, `+` for
 modifiers, spaces for two-step sequences, and commas for alternatives. Clear a
 field to disable its action, or choose **Reset hotkeys to defaults**.
 Conflicts are rejected before saving. Bindings use VS Code user settings unless a
