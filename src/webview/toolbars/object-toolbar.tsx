@@ -695,6 +695,7 @@ export function ObjectToolbar({
             )}
             {(popup === 'width' || popup === 'height') && (
               <DimensionSettings
+                key={popup}
                 axis={popup}
                 visual={visual}
                 disabled={disabled}
