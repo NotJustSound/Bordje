@@ -42,7 +42,7 @@ Browser tests require `npx playwright install chromium`; an existing Chromium ca
 be selected with `BORDJE_CHROMIUM_PATH=/path/to/chrome npm run test:browser`.
 CI runs extension-host tests on minimum and stable VS Code, plus browser tests
 against both development and production bundles.
-It runs on pull requests and pushes to `main`, with a manual trigger for other
+It runs on pull requests, merge groups and pushes to `main`, with a manual trigger for other
 branches once the workflow is on `main`. The **VS Code 1.82.0** and **VS Code stable**
 jobs run extension-host tests. A separate **Canvas and package** job runs browser
 tests against the development bundle, checks sources and packages the production
@@ -157,6 +157,25 @@ without notes get a maintenance entry. Local previews include untracked notes
 and predict the next version from reachable tags. The local VSIX still uses
 the series version. Marketplace builds use the version from release preparation
 for both the manifest and the changelog.
+
+## Merge queue
+
+First merge the [CI workflow](../.github/workflows/ci.yml) with its
+`merge_group` trigger into `main`. In **Settings → Rules → Rulesets → Protect Main**,
+require a pull request and add **VS Code 1.82.0**, **VS Code stable** and
+**Canvas and package** from GitHub Actions as required status checks.
+Publishing and tagging run only for releases.
+
+Enable **Require merge queue** for `main`. Turn off **Require branches to be
+up to date before merging** when enabling the queue. The
+[queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)
+tests temporary combinations with the latest target branch and earlier entries.
+
+Use **Squash** and keep **Only merge non-failing pull requests** enabled.
+Start with build concurrency **2** and a **45-minute** status check timeout
+to allow for runner delays beyond the 30-minute job limits. Set both merge
+limits to **1** to keep one PR per push and release. Leave the wait time at
+its default because one PR already meets the minimum.
 
 ## Marketplace publishing
 

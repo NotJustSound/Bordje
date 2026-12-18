@@ -4,13 +4,12 @@ Use Node.js 22 (`nvm use`, if you use nvm), then run `npm ci`.
 
 ## Git workflow
 
-Keep `main` working. Start each focused change on a short-lived branch:
+Keep `main` working. Start each independent change from the latest remote
+`main`, even when another pull request is still in CI.
 
 ```sh
-git switch main
-# Once a remote is configured:
-git pull --ff-only
-git switch -c feat/describe-the-change
+git fetch origin main
+git switch --no-track -c feat/describe-the-change origin/main
 ```
 
 Use `feat/`, `fix/`, `chore/`, or `docs/` branch prefixes. Review `git diff`, stage
@@ -18,9 +17,24 @@ specific paths, and make small commits with messages such as
 `chore: scaffold extension development environment` or `feat: add board command`.
 Commit lockfile changes alongside dependency changes.
 
-Agents also follow [AGENTS.md](AGENTS.md) for automatic local commits and validation.
+Agents follow [AGENTS.md](AGENTS.md) for validation, commits and PR creation.
 
-Before requesting review:
+For simultaneous local tasks, replace the switch command with
+`git worktree add --no-track -b feat/describe-the-change ../bordje-change origin/main`.
+Run `npm ci` in the new worktree. Keep independent changes on separate branches.
+
+Before final validation, fetch again on the topic branch. If `origin/main`
+has advanced, save your work, merge from a clean working tree and restore
+any saved edits. Resolve conflicts on the topic branch, preserving both
+changes. Clarify incompatible requirements before choosing one behavior.
+
+```sh
+git fetch origin main
+git merge origin/main
+```
+
+Run the applicable checks on the combined result before requesting review
+and repeat them after any subsequent sync or conflict resolution.
 
 ```sh
 npm run check
@@ -29,11 +43,19 @@ npm run package
 git diff --check
 ```
 
-Open a pull request when a remote is available. Describe the behavior and validation,
-and squash merge a single logical change. Do not force-push shared branches.
+Push only the topic branch and open or reuse a pull request targeting `main`.
+Describe the behavior and validation. Include `Closes #<number>` for the
+issue it resolves. Agents hand the open PR to the user for the merge decision.
+Do not force-push shared branches.
+
+### Merging a reviewed change
+
 Both VS Code checks and the separate Canvas and package check must pass before
-merging. Repository administrators configure branch protection on the new
-repository; committed workflows do not enable it.
+merging. Squash merge each logical change. When the
+[merge queue](docs/development.md#merge-queue) is enabled, the maintainer
+queues the approved PR. GitHub checks it against the latest `main`
+and earlier queued changes. If a conflict removes it from the queue, sync,
+resolve, retest and push the fix before requeuing.
 Report vulnerabilities through [the security policy](SECURITY.md).
 
 ## Development conventions
@@ -52,6 +74,6 @@ published notes unchanged. Run `npm run changelog` to preview
 
 Generated files, dependencies, test downloads, VSIX files, and secrets stay out of
 Git. There are no automatically installed Git hooks; run the checks locally, and CI
-will run them on pull requests and pushes to `main` in GitHub. Use the CI
+will run them on pull requests, merge groups and pushes to `main`. Use the CI
 workflow's **Run workflow** button for branches without a pull request, after
 the workflow is available on `main`.
