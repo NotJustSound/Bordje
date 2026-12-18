@@ -901,6 +901,43 @@ test('floating dimensions edit exact sizes, toggle Auto and underline with Undo'
     .toBe(120);
 });
 
+test('typing immediately after switching from width to height replaces the selected value', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  await card(page, 'Player data').click();
+  const toolbar = page.getByRole('toolbar', { name: 'Object toolbar' });
+  await toolbar.getByRole('button', { name: 'Width settings' }).click();
+  await expect(toolbar.getByLabel('Object width')).toBeVisible();
+
+  // Select as soon as the height input appears, before a later render can
+  // reset its value and move the caret to the end of the number.
+  await toolbar.evaluate((root) => {
+    const observer = new MutationObserver(() => {
+      const input = root.querySelector<HTMLInputElement>(
+        'input[aria-label="Object height"]',
+      );
+      if (!input) return;
+      observer.disconnect();
+      input.select();
+    });
+    observer.observe(root, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+    });
+  });
+  await toolbar.getByRole('button', { name: 'Height settings' }).click();
+  const height = toolbar.getByLabel('Object height');
+  await expect(height).toBeFocused();
+  await expect(height).toHaveValue('120');
+  await page.keyboard.insertText('160');
+  await page.keyboard.press('Tab');
+  await expect
+    .poll(() => host.getBoard().layout.objects[host.data].height)
+    .toBe(160);
+});
+
 test('floating dimension drafts survive unrelated canvas updates', async ({
   page,
 }) => {
