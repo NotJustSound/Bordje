@@ -2,7 +2,12 @@ import { boxesOverlap } from '../../src/board/layout/placement';
 import { shadeColour } from '../../src/board/rendering/colours';
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { defaultVisual, allObjects } from '../../src/board/model';
+import {
+  applyOperation,
+  createBoard,
+  defaultVisual,
+  allObjects,
+} from '../../src/board/model';
 import { parseClientMessage } from '../../src/board/protocol/messages';
 import {
   fixture,
@@ -1619,38 +1624,41 @@ for (const axis of ['x', 'y'] as const) {
   test(`equal ${axis} spacing displays matching measurements and commits one undoable drag`, async ({
     page,
   }) => {
-    const host = await fixture(page, true);
-    const ids: string[] = [randomUUID(), randomUUID(), randomUUID()];
+    // Load the final geometry before the fixture fits the viewport. A second
+    // Fit View can change screen coordinates as the drag starts.
+    let board = createBoard(randomUUID(), 'Movement system');
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    // The third object starts one grid step beyond its matching-gap position.
+    const positions = [80, 300, 540];
     for (const [index, id] of ids.entries())
-      await host.apply({
+      board = applyOperation(board, {
         type: 'addObject',
         node: { id, text: `Spacing ${index}` },
         visual: {
           ...defaultVisual({
-            x: axis === 'x' ? 80 + index * 220 : 400,
-            y: axis === 'y' ? 80 + index * 220 : 250,
+            x: axis === 'x' ? positions[index] : 400,
+            y: axis === 'y' ? positions[index] : 250,
           }),
           width: 100,
           height: 100,
         },
       });
-    // The third object starts one grid step beyond its matching-gap position.
-    await host.apply({
-      type: 'transform',
-      items: [
-        {
-          id: ids[2],
-          x: axis === 'x' ? 540 : 400,
-          y: axis === 'y' ? 540 : 250,
-        },
-      ],
-    });
-    await page.getByRole('button', { name: 'Fit View', exact: true }).click();
-    await dragObject(
-      page,
-      'Spacing 2',
-      axis === 'x' ? -20 : 0,
-      axis === 'y' ? -20 : 0,
+    const host = await fixture(page, true, board);
+    // Aim off-grid so only snapping makes the gaps equal. An exact 20-unit
+    // drag can produce matching measurements even with grid snapping off.
+    const dragNearGrid = () =>
+      dragObject(
+        page,
+        'Spacing 2',
+        axis === 'x' ? -16 : 0,
+        axis === 'y' ? -16 : 0,
+      );
+    await dragNearGrid();
+    await expect(page.getByTestId(`rf__node-${ids[2]}`)).toHaveCSS(
+      'transform',
+      axis === 'x'
+        ? 'matrix(1, 0, 0, 1, 520, 250)'
+        : 'matrix(1, 0, 0, 1, 400, 520)',
     );
     const guides = page.locator(
       `.alignment-guides [data-distance="120"][data-axis="${axis}"]`,
@@ -1676,12 +1684,7 @@ for (const axis of ['x', 'y'] as const) {
     await page
       .getByRole('button', { name: 'Snap to grid', exact: true })
       .click();
-    await dragObject(
-      page,
-      'Spacing 2',
-      axis === 'x' ? -20 : 0,
-      axis === 'y' ? -20 : 0,
-    );
+    await dragNearGrid();
     await expect(page.locator('.alignment-guides [data-distance]')).toHaveCount(
       0,
     );
