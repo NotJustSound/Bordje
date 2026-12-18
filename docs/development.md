@@ -3,7 +3,8 @@
 For drawing and editing boards, see the [user guide](user-guide.md). For connecting
 an AI client, see the [AI setup guide](ai-setup.md).
 
-Requirements: Node.js 22.14+ within Node 22, npm, Git, and VS Code 1.82.0+.
+For the [standalone browser build](#standalone-browser-build) you only need Node.js 22.14+ within Node 22 and npm.
+Extension development also requires Git and VS Code 1.82.0+.
 
 ```sh
 npm ci
@@ -67,6 +68,44 @@ Boards and other user-created content remain yours.
 
 Run `npm run notices` after dependency changes, review the generated notices, and
 commit them. Production packaging rejects stale notices.
+
+## Standalone browser build
+
+With Node.js 22 and npm, run the following from the repository root.
+
+```sh
+npm ci
+npm run build:standalone
+```
+
+Open `builds/bordje.html` directly in Chromium. The file includes the canvas,
+styles, layout engine, emoji data and licences. It can be copied to another
+machine without a server or Node.js. The Canvas and package CI job saves the
+tested HTML as a separate `bordje-standalone` artifact. The VSIX excludes it.
+
+### Why a browser host
+
+The canvas already exchanges typed messages with its host, and the board model,
+Legend operations and layout engine run without VS Code. A local HTML file lets
+someone try Bordje with a browser and a board. A native desktop wrapper would
+also need installers and platform-specific distribution. A hosted editor would
+require deploying and maintaining a site. Neither is required for local editing.
+
+The standalone build injects the browser implementation of `acquireVsCodeApi`.
+It checks each intent and its revision, validates the resulting board, and keeps
+up to 50 Undo steps per open document. Opening a board remounts the canvas and
+clears history. Settings last until reload. Downloads use browser controls, so
+the app cannot confirm whether a download finished or overwrite an open file
+automatically. Browser permissions govern clipboard access.
+
+The file picker supplies only the chosen JSON. Boards using external Legends or
+custom shapes can look different, and managed images show placeholders.
+References remain in the document. Any future support for workspace assets
+would need an explicit way to select them and validate their paths and contents.
+
+Both browser test scripts build the single-file app and run
+`tests/browser/standalone.spec.ts` offline via a `file:` URL. For a focused run,
+build the HTML first, then run `npx playwright test tests/browser/standalone.spec.ts`.
 
 ## Release versioning and board compatibility
 

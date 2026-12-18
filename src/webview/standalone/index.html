@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Bordje</title>
+    <style>
+      /* STYLE */
+    </style>
+  </head>
+  <body>
+    <nav aria-label="Board files">
+      <strong>Bordje</strong>
+      <button id="new">New</button>
+      <button id="open">Open board</button>
+      <input type="file" id="file" accept=".json" hidden />
+      <button
+        id="download"
+        class="button-primary"
+        title="Download a copy (Ctrl/Cmd+S)"
+      >
+        Download board
+      </button>
+      <span role="status" id="status"></span>
+      <button id="help">Help</button>
+    </nav>
+    <div id="root"></div>
+    <dialog id="json-view">
+      <button>Close</button>
+      <pre></pre>
+    </dialog>
+    <dialog id="about">
+      <button>Close</button>
+      <h2>Using Bordje offline</h2>
+      <p>
+        Open a .bordje.json file or start a new board. Choose a shape, click the
+        canvas and type. Click outside to finish editing.
+      </p>
+      <p>
+        Download a copy to keep your changes. The original file stays untouched.
+        Check your downloads before closing this tab.
+      </p>
+      <p>
+        Settings and Undo history last for this session. Use the VS Code
+        extension to access workspace files, managed images, custom shapes and
+        external AI tools.
+      </p>
+      <details>
+        <summary>Licences and third-party notices</summary>
+        <pre><!-- LICENCES --></pre>
+      </details>
+    </dialog>
+    <!-- SCRIPT -->
+  </body>
+</html>

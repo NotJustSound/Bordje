@@ -1,19 +1,35 @@
 # Bordje
 
-Bordje is an open-source brainstorming and diagramming canvas inside VS Code.
+Bordje is an open-source brainstorming and diagramming canvas for VS Code
+and desktop browsers.
 Sketch ideas with shapes, sticky notes, images and groups, then connect them to
 show how they relate. Reusable Legend types keep your diagrams consistent.
 
-Boards live in readable `.bordje.json` files alongside your project, with native
-Undo/Redo and optional links to workspace files. You can draw by hand or connect
-your own AI assistant to help create and edit boards.
+Boards live in readable `.bordje.json` files. In VS Code, you can link objects to
+workspace files, use native Undo/Redo or connect your own AI assistant.
 
-This repository contains the VS Code extension, board format and schemas, AI
-connection tools, tests and documentation.
+This repository contains the VS Code extension, offline browser app, board
+format and schemas, AI connection tools, tests and documentation.
 
 ![Bordje canvas showing a mind map of its features, with reusable Legend types and labelled branches.](docs/images/canvas-overview.png)
 
-## Quick start
+## Use Bordje without VS Code
+
+Open **bordje.html** in a desktop Chromium browser. Once you have the file you
+can work offline. Get it from the **bordje-standalone** artifact of a CI run
+that includes the standalone build, or [build it locally](docs/development.md#standalone-browser-build).
+
+Choose **Open board** to load a `.bordje.json` file, or start drawing on the
+blank canvas. Choose **Download board** or press **Ctrl/Cmd+S** to keep a copy.
+Edits stay in this tab until you download them. Check your downloads before
+closing the tab.
+
+Board-local Legend types, groups, connectors, layout and Undo/Redo work offline.
+The browser preserves file links and image references without accessing their
+targets. Use the VS Code extension for managed images, custom workspace shapes,
+workspace files and AI tools.
+
+## Quick start in VS Code
 
 Requires **VS Code 1.82.0 or newer** and a local desktop workspace.
 

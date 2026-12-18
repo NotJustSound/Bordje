@@ -89,6 +89,13 @@ jobs:
         run: npm run package
       - name: Test production canvas
         run: npx playwright test
+      - name: Save standalone browser build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bordje-standalone
+          path: builds/bordje.html
+          if-no-files-found: error
+          overwrite: true
       - name: Save tested VSIX
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

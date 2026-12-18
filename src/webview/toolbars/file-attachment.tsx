@@ -1,3 +1,4 @@
+import { hasWorkspace } from '../vscode-api';
 import type { CanvasObject } from '../../board/model';
 import type { Intent } from '../../board/protocol/messages';
 import { Icon } from './object-toolbar';
@@ -22,6 +23,7 @@ export function FileAttachment({
           className="toolbar-button"
           aria-label="Replace file link"
           title="Replace file link"
+          hidden={!hasWorkspace}
           disabled={disabled}
           onClick={() => send({ type: 'linkFile', ids: [object.id] })}
         >
@@ -32,6 +34,7 @@ export function FileAttachment({
           className="toolbar-button"
           aria-label="Open file"
           title="Open file"
+          hidden={!hasWorkspace}
           disabled={disabled}
           onClick={() => send({ type: 'openFile', id: object.id })}
         >

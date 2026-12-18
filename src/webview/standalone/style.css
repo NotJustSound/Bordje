@@ -1,0 +1,55 @@
+[hidden] {
+  display: none !important;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  --vscode-panel-border: #41454d;
+  --vscode-editor-background: #1c1e22;
+  --vscode-sideBar-background: #24272c;
+  --vscode-button-background: #1367bc;
+  --vscode-button-hoverBackground: #1b79d0;
+}
+nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #16181c;
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+nav strong {
+  margin-right: 10px;
+  font-size: 15px;
+}
+nav button,
+dialog button {
+  padding: 6px 12px;
+  border-radius: 5px;
+}
+#status {
+  color: #b7c1d0;
+  font-size: 12px;
+}
+#help {
+  margin-left: auto;
+}
+dialog {
+  width: min(580px, 90vw);
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 10px;
+  padding: 24px;
+  background: #24272c;
+  line-height: 1.6;
+}
+dialog::backdrop {
+  background: #0008;
+}
+dialog button {
+  float: right;
+}
+dialog pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

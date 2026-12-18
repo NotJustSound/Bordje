@@ -1,3 +1,4 @@
+import { hasWorkspace } from '../vscode-api';
 import type { ToolbarItem } from '../../board/rendering/toolbar';
 import { ToolbarSettings } from './toolbar-settings';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -278,6 +279,7 @@ export function SettingsDialog({
               </button>
               <button
                 disabled={disabled}
+                hidden={!hasWorkspace}
                 onClick={() => send({ type: 'importSvg' })}
               >
                 Import SVG…

@@ -1,7 +1,8 @@
 # Project context
 
-Bordje is a local brainstorming and diagramming canvas in VS Code. Users draw
-shapes, text, sticky notes, images and Group frames, define reusable Legend types,
+Bordje is a local brainstorming and diagramming canvas for VS Code and desktop
+browsers. Users draw shapes, text, sticky notes, images and Group frames,
+define reusable Legend types,
 and connect objects with explicit relationships. The model has no predefined code
 or domain types.
 
@@ -34,6 +35,11 @@ The owner manages visibility, branch protection and the Marketplace publisher.
   own editing surfaces and reuse inputs from `controls/`. Shape artwork and
   picking live in `shapes/`, and image capture and export live in `images/`.
   Feature styles are bundled locally in the order listed by `style.css`.
+- `src/webview/standalone` hosts the same canvas in one offline HTML file.
+  A browser-only build injects a local implementation of the webview message
+  API. It validates boards and embedded Legends, tracks revisions and bounded
+  Undo/Redo in memory, and downloads a copy on request. No workspace access,
+  automatic saving or MCP bridge is available in this host.
 - `src/mcp`: stdio server connected to authenticated local extension hosts.
 - `src/cli`: explicit layout CLI; it writes results to stdout.
 - `src/test`: domain and real extension-host tests. `tests/browser`: Playwright
@@ -53,7 +59,7 @@ overrides inherit from linked types by default. The webview bundles its emoji
 search data locally. Group frames and group types share fill and outline controls,
 independent opacity and theme-aware automatic contrast on either side.
 
-The host validates webview messages and owns mutations through native document
+The VS Code host validates webview messages and owns mutations through native document
 edits with Undo/Redo. Explicit image import creates bounded, validated immutable
 managed assets; ordinary edits never write or delete them.
 User-requested image export writes only to validated destinations.

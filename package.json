@@ -257,6 +257,7 @@
     ]
   },
   "scripts": {
+    "build:standalone": "tsc -p tsconfig.webview.json && node esbuild.mjs --standalone",
     "build": "npm run typecheck && node esbuild.mjs",
     "build:production": "npm run typecheck && node esbuild.mjs --production",
     "watch": "node esbuild.mjs --watch",
@@ -271,8 +272,8 @@
     "vscode:prepublish": "npm run check && node esbuild.mjs --production",
     "prepackage": "node -e \"require('node:fs').mkdirSync('builds', { recursive: true })\"",
     "package": "vsce package --out builds/ --no-dependencies --githubBranch main",
-    "test:browser": "npm run build && playwright test",
-    "test:browser:production": "npm run build:production && playwright test",
+    "test:browser": "npm run build && node esbuild.mjs --standalone && playwright test",
+    "test:browser:production": "npm run build:production && node esbuild.mjs --standalone && playwright test",
     "layout": "node dist/layout.js",
     "notices": "node esbuild.mjs --production --write-notices",
     "perf:boards": "node tools/generate-performance-boards.mjs",

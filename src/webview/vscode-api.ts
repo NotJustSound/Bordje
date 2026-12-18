@@ -7,6 +7,7 @@ interface EditorState {
   snapToGrid?: boolean;
 }
 interface VSCodeApi {
+  readonly standalone?: boolean;
   postMessage(message: ClientMessage): void;
   getState(): EditorState | undefined;
   setState(state: EditorState): void;
@@ -14,4 +15,5 @@ interface VSCodeApi {
 declare function acquireVsCodeApi(): VSCodeApi;
 export const vscode = acquireVsCodeApi();
 
+export const hasWorkspace = !vscode.standalone;
 export const initial = vscode.getState() ?? {};
