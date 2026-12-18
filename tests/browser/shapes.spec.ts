@@ -251,7 +251,6 @@ test('flowchart preset exposes all 23 symbols, supports ordering, and draws thei
   await dialog
     .getByRole('button', { name: 'Move Document up', exact: true })
     .click();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(() => host.library().toolbar.length).toBe(23);
   expect(host.library().toolbar.slice(0, 3)).toEqual([
     'start-end',
@@ -389,7 +388,6 @@ test('toolbar groups select or clear their items and show partial selections', a
       .getByRole('checkbox', { name: 'Document', exact: true }),
   ).toBeChecked();
   await basic.uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(() => host.library().toolbar).toEqual([...flowchartShapes]);
   await page.getByRole('tab', { name: 'UI', exact: true }).click();
   await dialog
@@ -401,7 +399,6 @@ test('toolbar groups select or clear their items and show partial selections', a
   });
   await customGroup.check();
   await flowchart.uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(() => host.library().toolbar).toEqual([custom.id]);
 });
 test('legend import selects the returned shape, previews it, and saves a reusable type', async ({
@@ -463,9 +460,7 @@ test('custom imports work on objects, preserve proportions and recolour after se
   await form.getByLabel('Colours').selectOption('single');
   await form.getByLabel('Preserve proportions').uncheck();
   await form.getByLabel('Text inset (%)', { exact: true }).fill('20');
-  await form
-    .getByRole('button', { name: 'Save shape settings', exact: true })
-    .click();
+
   await expect.poll(() => host.library().shapes[0].textInset).toBe(20);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(image).toHaveCSS('object-fit', 'fill');
@@ -701,212 +696,48 @@ test('new shapes remember the latest selected colour after deselection and colou
   });
 });
 
-test('Settings keeps Close and Save visible and discards drafts with No on the left', async ({
-  page,
-}) => {
-  const host = await fixture(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Bordje settings' });
-  const close = dialog.getByRole('button', { name: 'Close', exact: true });
-  const save = dialog.getByRole('button', { name: 'Save', exact: true });
-  await close.click();
-  await expect(dialog).toHaveCount(0);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('tab', { name: 'General', exact: true }).click();
-  await dialog.getByLabel('Grid width', { exact: true }).fill('35');
-  await page.getByRole('tab', { name: 'UI', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Flowchart preset' }).click();
-  await expect(close).toBeInViewport();
-  await expect(save).toBeInViewport();
-  await dialog.locator('.settings-content').evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
-  });
-  await expect(close).toBeInViewport();
-  await expect(save).toBeInViewport();
-  await close.click();
-  const prompt = dialog.getByRole('alertdialog', { name: 'Save changes?' });
-  await expect(prompt.getByRole('button')).toHaveText(['No', 'Yes']);
-  const no = await prompt
-    .getByRole('button', { name: 'No', exact: true })
-    .boundingBox();
-  const yes = await prompt
-    .getByRole('button', { name: 'Yes', exact: true })
-    .boundingBox();
-  expect(no!.x).toBeLessThan(yes!.x);
-  await prompt.getByRole('button', { name: 'No', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  expect(host.library().toolbar).toEqual(basicShapes);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await expect(dialog.getByLabel('Grid width', { exact: true })).toHaveValue(
-    '20',
-  );
-});
-
-test('Settings Yes saves all edited sections before closing, and Save leaves settings open', async ({
-  page,
-}) => {
-  const host = await fixture(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Bordje settings' });
-  await dialog.getByLabel('Grid width', { exact: true }).fill('30');
-  await page.getByRole('tab', { name: 'General', exact: true }).click();
-  await page.getByRole('tab', { name: 'UI', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Flowchart preset' }).click();
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Yes', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  expect(host.gridWidth()).toBe(30);
-  expect(host.library().toolbar).toEqual(flowchartShapes);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('tab', { name: 'General', exact: true }).click();
-  await dialog.getByLabel('Grid width', { exact: true }).fill('40');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect.poll(() => host.gridWidth()).toBe(40);
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-});
-
-test('Settings validates every draft before saving or closing', async ({
-  page,
-}) => {
-  const host = await fixture(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Bordje settings' });
-  await page.getByRole('tab', { name: 'UI', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Flowchart preset' }).click();
-  await page.getByRole('tab', { name: 'General', exact: true }).click();
-  await dialog.getByLabel('Grid width', { exact: true }).fill('0');
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Yes', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toContainText(
-    'whole number from 1 to 200',
-  );
-  expect(host.library().toolbar).toEqual(basicShapes);
-  await expect(dialog).toBeVisible();
-});
-
-test('Settings preserves drafts after a host save error and allows retry', async ({
-  page,
-}) => {
-  const host = await fixture(page);
-  host.rejectNextSave();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Bordje settings' });
-  await page.getByRole('tab', { name: 'UI', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Flowchart preset' }).click();
-  await page.getByRole('tab', { name: 'General', exact: true }).click();
-  await dialog.getByLabel('Grid width', { exact: true }).fill('40');
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Yes', exact: true }).click();
-  await expect(
-    dialog.locator('.settings-footer').getByRole('alert'),
-  ).toContainText('Try again');
-  await expect(dialog.getByLabel('Grid width', { exact: true })).toHaveValue(
-    '40',
-  );
-  expect(host.library().toolbar).toEqual(basicShapes);
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Yes', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  expect(host.library().toolbar).toEqual(flowchartShapes);
-  expect(host.gridWidth()).toBe(40);
-});
-
-test('Settings saves pending custom-shape edits before closing', async ({
-  page,
-}) => {
-  const host = await fixture(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Bordje settings' });
-  await page.getByRole('tab', { name: 'UI', exact: true }).click();
-  await dialog
-    .getByRole('button', { name: 'Import SVG…', exact: true })
-    .click();
-  await page.getByRole('tab', { name: 'UI', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Edit shape Custom badge' }).click();
-  const form = dialog.getByRole('form', { name: 'Custom shape settings' });
-  await form.getByLabel('Name', { exact: true }).fill('Updated badge');
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Yes', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  expect(host.library().shapes[0].name).toBe('Updated badge');
-});
-
-test('Settings detects grid-only drafts and discards them on No', async ({
-  page,
-}) => {
-  const host = await fixture(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Bordje settings' });
-  await dialog.getByLabel('Grid width', { exact: true }).fill('40');
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await dialog.getByRole('button', { name: 'No', exact: true }).click();
-  expect(host.gridWidth()).toBe(20);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await expect(dialog.getByLabel('Grid width', { exact: true })).toHaveValue(
-    '20',
-  );
-  await dialog.getByLabel('Grid width', { exact: true }).fill('0');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toContainText('whole number');
-  expect(host.gridWidth()).toBe(20);
-});
-
-test('Settings tabs support keyboard navigation and keep display drafts until Save', async ({
+test('Settings applies valid edits, navigates tabs and undoes without changing the board', async ({
   page,
 }) => {
   const host = await fixture(page);
   const before = structuredClone(host.board());
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Bordje settings' });
-  const general = dialog.getByRole('tab', { name: 'General', exact: true });
-  const ui = dialog.getByRole('tab', { name: 'UI', exact: true });
-  const hotkeys = dialog.getByRole('tab', { name: 'Hotkeys', exact: true });
-  await expect(general).toHaveAttribute('aria-selected', 'true');
-  await expect(dialog.getByRole('tabpanel')).toHaveCount(1);
-  await general.focus();
-  await page.keyboard.press('ArrowRight');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: /^Save/ })).toHaveCount(0);
+  const ui = dialog.getByRole('tab', { name: 'UI' });
+  await ui.press('ArrowRight');
+  await expect(dialog.getByRole('tab', { name: 'Hotkeys' })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
   await expect(ui).toBeFocused();
-  await dialog.getByLabel('Show Legend', { exact: true }).uncheck();
-  await dialog
-    .getByLabel('Bundle overlapping connections', { exact: true })
-    .uncheck();
-  await expect(
-    page.getByRole('region', { name: 'Legend', exact: true }),
-  ).toHaveCount(1);
-  await page.keyboard.press('Tab');
-  await hotkeys.click();
-  await expect(dialog.getByLabel('Show Legend', { exact: true })).toBeHidden();
-  await hotkeys.press('Home');
-  await expect(general).toBeFocused();
-  await general.press('End');
-  await expect(hotkeys).toBeFocused();
-  await hotkeys.press('ArrowLeft');
-  await expect(ui).toBeFocused();
-  await ui.click();
-  await expect(
-    dialog.getByLabel('Show Legend', { exact: true }),
-  ).not.toBeChecked();
-  await general.click();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(
-    page.getByRole('region', { name: 'Legend', exact: true }),
-  ).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await ui.click();
-  await expect(
-    dialog.getByLabel('Show Legend', { exact: true }),
-  ).not.toBeChecked();
-  await expect(
-    dialog.getByLabel('Bundle overlapping connections', { exact: true }),
-  ).not.toBeChecked();
-  await dialog.getByLabel('Show Legend', { exact: true }).check();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(
-    page.getByRole('region', { name: 'Legend', exact: true }),
-  ).toHaveCount(1);
+  const width = dialog.getByLabel('Grid width', { exact: true });
+  await width.fill('35');
+  await expect.poll(host.gridWidth).toBe(35);
+  const legend = dialog.getByRole('button', { name: 'Show Legend' });
+  await legend.click();
+  await expect(legend).toHaveAttribute('aria-pressed', 'false');
+  await legend.press('Control+z');
+  await expect(legend).toHaveAttribute('aria-pressed', 'true');
+  await dialog.getByRole('button', { name: 'Undo settings change' }).click();
+  await expect(width).toHaveValue('20');
   expect(host.board()).toEqual(before);
+});
+test('Settings rejects invalid grid widths and allows retry after a host failure', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const width = dialog.getByLabel('Grid width', { exact: true });
+  await width.fill('0');
+  await expect(dialog.getByRole('alert')).toContainText('whole number');
+  host.rejectNextSave();
+  await width.fill('40');
+  await expect(dialog.getByRole('alert')).toContainText('changed externally');
+  expect(host.gridWidth()).toBe(20);
+  await expect(
+    dialog.getByRole('button', { name: 'Undo settings change' }),
+  ).toBeDisabled();
+  await width.fill('41');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect.poll(host.gridWidth).toBe(41);
 });

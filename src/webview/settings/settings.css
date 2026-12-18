@@ -1,4 +1,5 @@
 .shape-manager {
+  --bordje-action-size: 32px;
   position: absolute;
   z-index: 20;
   inset: 60px 12% 30px;
@@ -19,16 +20,19 @@
 .settings-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 6px;
   border-bottom: 1px solid var(--vscode-panel-border, #637082);
 }
 .settings-header h2 {
+  flex: 1;
+  font-size: 1.15em;
+  font-weight: 600;
   margin: 0;
 }
 .settings-content {
   overflow: auto;
   min-height: 0;
-  padding: 0 18px 18px;
+  padding: 10px 18px 18px;
 }
 .settings-footer {
   border-top: 1px solid var(--vscode-panel-border, #637082);
@@ -58,7 +62,7 @@
 }
 .shape-choices {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
   gap: 8px;
   margin: 16px 0;
 }
@@ -184,18 +188,74 @@ fieldset.shape-group {
 .settings-content [role='tabpanel'][hidden] {
   display: none;
 }
-.settings-description,
-.ui-display-settings p {
-  color: var(--vscode-descriptionForeground, #a9b1bd);
+
+.shape-manager {
+  color: var(--vscode-editor-foreground, var(--vscode-foreground, #ccc));
+  font-family: var(--vscode-font-family, sans-serif);
+  font-size: var(--vscode-font-size, 13px);
 }
-.ui-display-settings label {
+.settings-header,
+.settings-tabs {
+  background: var(
+    --vscode-editorGroupHeader-tabsBackground,
+    var(--vscode-editor-background, #1e1e1e)
+  );
+}
+.shape-manager h3 {
+  font-size: 1em;
+  font-weight: 600;
+}
+.shape-manager p,
+.shape-manager small {
+  color: var(--vscode-descriptionForeground, #aaa);
+}
+.shape-manager [role='alert'] {
+  color: var(--vscode-errorForeground, #f48771);
+}
+.ui-display-settings,
+.grid-setting {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
-.ui-display-settings {
-  border-bottom: 1px solid var(--vscode-panel-border, #637082);
-  padding-bottom: 12px;
+.ui-display-settings h3,
+.grid-setting input {
+  margin-right: 8px;
+}
+.grid-setting {
+  padding-bottom: 14px;
+  border-bottom: 1px solid
+    var(--vscode-settings-headerBorder, var(--vscode-panel-border, #444));
+}
+.grid-setting input {
+  width: 80px;
+}
+.shape-manager input:not([type='checkbox']),
+.shape-manager select {
+  background: var(
+    --vscode-settings-textInputBackground,
+    var(--vscode-input-background, #333)
+  );
+  color: var(
+    --vscode-settings-textInputForeground,
+    var(--vscode-input-foreground, #ccc)
+  );
+  border: 1px solid
+    var(
+      --vscode-settings-textInputBorder,
+      var(--vscode-input-border, transparent)
+    );
+  padding: 4px 6px;
+}
+.shape-manager :focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+}
+.shape-manager input[type='checkbox'] {
+  accent-color: var(--vscode-focusBorder, #007acc);
+}
+.shape-choices label:hover {
+  background: var(--vscode-list-hoverBackground, #80808026);
 }
 @media (max-width: 700px) {
   .shape-manager {

@@ -1,5 +1,6 @@
-import { createContext, useEffect, useState } from 'react';
-import { useSettingsDraft } from './settings-drafts';
+import { createContext, useContext } from 'react';
+import { ToolbarIcon } from '../controls/toolbar-icon';
+import { SettingsEdit } from './settings-edit';
 
 export const ConnectionBundlingContext = createContext(true);
 export const defaultUiPreferences = {
@@ -14,48 +15,48 @@ export function UiSettingsEditor({
   preferences: typeof defaultUiPreferences;
   disabled: boolean;
 }) {
-  const [draft, setDraft] = useState(preferences);
-  useEffect(
-    () => setDraft(preferences),
-    [preferences.showLegend, preferences.bundleConnections],
-  );
-  useSettingsDraft(
-    draft.showLegend !== preferences.showLegend ||
-      draft.bundleConnections !== preferences.bundleConnections,
-    () => [{ type: 'setUiPreferences', ...draft }],
-  );
+  const edit = useContext(SettingsEdit);
+  const toggles = [
+    ['showLegend', 'Show Legend'],
+    ['bundleConnections', 'Bundle overlapping connections'],
+  ] as const;
   return (
     <section className="ui-display-settings" aria-label="Canvas display">
       <h3>Canvas display</h3>
-      <label>
-        <input
-          type="checkbox"
-          checked={draft.showLegend}
+      {toggles.map(([key, label]) => (
+        <button
+          key={key}
+          className="toolbar-button"
+          title={label}
+          aria-label={label}
           disabled={disabled}
-          onChange={(event) =>
-            setDraft({ ...draft, showLegend: event.target.checked })
+          aria-pressed={preferences[key]}
+          onClick={() =>
+            edit(
+              {
+                type: 'setUiPreferences',
+                ...preferences,
+                [key]: !preferences[key],
+              },
+              { type: 'setUiPreferences', ...preferences },
+            )
           }
-        />
-        Show Legend
-      </label>
-      <p>
-        Show the floating type catalog for selecting, placing and editing types.
-      </p>
-      <label>
-        <input
-          type="checkbox"
-          checked={draft.bundleConnections}
-          disabled={disabled}
-          onChange={(event) =>
-            setDraft({ ...draft, bundleConnections: event.target.checked })
-          }
-        />
-        Bundle overlapping connections
-      </label>
-      <p>
-        Align nearby parallel routes and show shared sections as colour bands.
-        Turn off to draw each connection independently.
-      </p>
+        >
+          {key === 'showLegend' ? (
+            <ToolbarIcon name="legend" />
+          ) : (
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path
+                d={
+                  preferences.bundleConnections
+                    ? 'M2 5h4l7 7h9m-4-4 4 4-4 4M2 19h4l7-7'
+                    : 'M2 6h20m-4-4 4 4-4 4M2 18h20m-4-4 4 4-4 4'
+                }
+              />
+            </svg>
+          )}
+        </button>
+      ))}
     </section>
   );
 }

@@ -57,6 +57,8 @@ The host validates webview messages and owns mutations through native document
 edits with Undo/Redo. Explicit image import creates bounded, validated immutable
 managed assets; ordinary edits never write or delete them.
 User-requested image export writes only to validated destinations.
+Settings auto-save validated edits through host intents. The dialog keeps a separate
+Undo history for successful settings changes.
 The toolbar renames a board through a revision-checked native workspace edit.
 It moves the local board within its folder without overwriting an existing file
 and updates the stored board name.

@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import {
   defaultHotkeys,
   hotkeyCatalog,
   parseHotkeys,
   type Hotkeys,
 } from '../../board/protocol/hotkeys';
-import { useSettingsDraft } from './settings-drafts';
+import { SettingsEdit, useDelayedEdit } from './settings-edit';
 
 export function HotkeySettingsEditor({
   hotkeys,
@@ -23,9 +23,27 @@ export function HotkeySettingsEditor({
   } catch (error) {
     validation = error instanceof Error ? error.message : String(error);
   }
-  useSettingsDraft(JSON.stringify(draft) !== signature, () => [
-    { type: 'setHotkeys', hotkeys: parseHotkeys(draft), expected: hotkeys },
-  ]);
+
+  const edit = useContext(SettingsEdit);
+  const delay = useDelayedEdit();
+  function change(next: Hotkeys, immediate = false) {
+    setDraft(next);
+    delay.cancel();
+    let parsed: Hotkeys;
+    try {
+      parsed = parseHotkeys(next);
+    } catch {
+      return;
+    }
+    if (JSON.stringify(parsed) === signature) return;
+    const commit = () =>
+      edit(
+        { type: 'setHotkeys', hotkeys: parsed, expected: hotkeys },
+        { type: 'setHotkeys', hotkeys, expected: parsed },
+      );
+    if (immediate) commit();
+    else delay.schedule(commit);
+  }
   return (
     <section className="settings-section" aria-label="Hotkeys">
       <p>
@@ -42,7 +60,7 @@ export function HotkeySettingsEditor({
       <button
         type="button"
         disabled={disabled}
-        onClick={() => setDraft({ ...defaultHotkeys })}
+        onClick={() => change({ ...defaultHotkeys }, true)}
       >
         Reset hotkeys to defaults
       </button>
@@ -54,11 +72,18 @@ export function HotkeySettingsEditor({
             aria-label={label}
             value={draft[id]}
             placeholder="Disabled"
-            disabled={disabled}
+            readOnly={disabled}
+            onBlur={(event) => {
+              if (!(
+                event.relatedTarget instanceof HTMLInputElement &&
+                event.currentTarget
+                  .closest('.settings-section')
+                  ?.contains(event.relatedTarget)
+              ))
+                delay.flush();
+            }}
             maxLength={200}
-            onChange={(event) =>
-              setDraft({ ...draft, [id]: event.target.value })
-            }
+            onChange={(event) => change({ ...draft, [id]: event.target.value })}
           />
           <small>Default: {binding}</small>
         </label>

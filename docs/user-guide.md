@@ -53,7 +53,7 @@ within two seconds. Text fields keep their normal keyboard behaviour.
 
 Open **Settings → Hotkeys** to change bindings. Use `Mod` for Ctrl/Cmd, `+` for
 modifiers, spaces for two-step sequences, and commas for alternatives. Clear a
-field to disable its action, or choose **Reset hotkeys to defaults**, then **Save**.
+field to disable its action, or choose **Reset hotkeys to defaults**.
 Conflicts are rejected before saving. Bindings use VS Code user settings unless a
 workspace override already exists. Pointer modifiers and focused-control shortcuts
 such as Shift+Enter stay fixed.
@@ -293,7 +293,7 @@ saves a comment, and Escape cancels its draft.
 
 Drag empty space to box-select; Shift+click adds objects. The **magnet** snaps to
 the dot grid, with alignment and equal-spacing guides. Configure grid width in
-**Settings → General**. Space+drag or middle/right drag pans; scroll zooms.
+**Settings → UI**. Space+drag or middle/right drag pans; scroll zooms.
 
 The toolbar's **Clean board** duster arranges the diagram left to right or top to
 bottom. With a selection it becomes **Clean selection…**. Groups and touching
@@ -319,8 +319,10 @@ normal copy/paste behaviour.
 
 ## Settings and saving
 
-The gear opens **General**, **UI** and **Hotkeys** settings. Use **Save**
-to apply drafts across tabs. Closing with unsaved edits asks whether to save.
+The gear opens **UI** and **Hotkeys**. Valid changes save automatically.
+Typing saves after a short pause or when you leave the field. Use the Undo
+arrow in Settings to reverse edits while the dialog is open. Ctrl/Cmd+Z works
+outside text fields. Board Undo remains separate.
 
 Completed canvas edits, Undo and Redo save immediately by default. Disable
 `bordje.saveOnEdit` to use manual saving or VS Code auto-save. Avoid simultaneous

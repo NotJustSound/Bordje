@@ -226,10 +226,13 @@ for (const theme of [
     await expect(typeEditor).toHaveCount(0);
     await settings.click();
     const dialog = page.getByRole('dialog', { name: 'Bordje settings' });
-    const save = dialog.getByRole('button', { name: 'Save', exact: true });
-    await expect(save).toHaveCSS('background-color', 'rgb(0, 120, 212)');
-    await save.hover();
-    await expect(save).toHaveCSS('background-color', 'rgb(2, 110, 193)');
+    const display = dialog.getByRole('button', { name: 'Show Legend' });
+    await expect(display).toHaveAttribute('aria-pressed', 'true');
+    await expect(display.locator('svg')).toHaveCSS('width', '24px');
+    await expect(dialog.getByRole('tab', { name: 'UI' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     const close = dialog.getByRole('button', { name: 'Close', exact: true });
     await close.hover();
     await expect(close).toHaveCSS('border-top-width', '0px');
@@ -1853,13 +1856,8 @@ test('grid settings update the dots and snapping for movement and resizing', asy
     exact: true,
   });
   await width.fill('0');
-  await expect(
-    page.getByRole('button', { name: 'Save grid width', exact: true }),
-  ).toBeDisabled();
+  await expect(page.getByRole('alert')).toContainText('whole number');
   await width.fill('25');
-  await page
-    .getByRole('button', { name: 'Save grid width', exact: true })
-    .click();
   await expect(page.locator('.react-flow__background pattern')).toHaveAttribute(
     'width',
     '25',

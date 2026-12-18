@@ -1717,7 +1717,7 @@ export function Canvas() {
             type="button"
             disabled={disabled}
             aria-label="Settings"
-            title="Settings: general, canvas display, toolbar and hotkeys."
+            title="Settings: canvas display, toolbar and hotkeys."
             onClick={() => setCustomizing(true)}
           >
             <ToolbarIcon name="settings" />
@@ -1802,15 +1802,7 @@ export function Canvas() {
             hotkeys={
               <HotkeySettingsEditor hotkeys={hotkeys} disabled={disabled} />
             }
-            general={
-              <>
-                <GridSettingsEditor
-                  width={gridWidth}
-                  disabled={disabled}
-                  send={send}
-                />
-              </>
-            }
+            grid={<GridSettingsEditor width={gridWidth} disabled={disabled} />}
             appearance={
               <UiSettingsEditor
                 preferences={uiPreferences}
