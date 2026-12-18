@@ -12,14 +12,14 @@ window.addEventListener(
   true,
 );
 const file = document.querySelector<HTMLInputElement>('#file')!;
-const output = document.querySelector('#status')!;
-const controls = document.querySelectorAll<HTMLButtonElement>('nav button');
 let opening = false;
 function refresh() {
   const { name, dirty, pending } = status();
   document.title = (dirty ? '* ' : '') + name + ' · Bordje';
-  output.textContent = dirty ? 'Unsaved changes' : 'Local copy · No autosave';
-  for (const button of controls) button.disabled = opening || pending;
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    '.standalone-file-actions button',
+  ))
+    button.disabled = opening || pending;
 }
 window.addEventListener('bordje-status', refresh);
 window.addEventListener('beforeunload', (event) => {
@@ -32,10 +32,8 @@ window.addEventListener('beforeunload', (event) => {
 function open(board: Board) {
   if (replaceDocument(board)) mountCanvas();
 }
-document
-  .querySelector('#new')!
-  .addEventListener('click', () => open(blankBoard()));
-document.querySelector('#open')!.addEventListener('click', () => file.click());
+window.addEventListener('bordje-standalone-new', () => open(blankBoard()));
+window.addEventListener('bordje-standalone-open', () => file.click());
 file.addEventListener('change', async () => {
   const selected = file.files?.[0];
   if (!selected) return;
@@ -57,9 +55,8 @@ file.addEventListener('change', async () => {
 function download() {
   if (opening || status().pending) return;
   downloadBoard();
-  output.textContent = 'Download requested · Check your downloads';
 }
-document.querySelector('#download')!.addEventListener('click', download);
+window.addEventListener('bordje-standalone-save', download);
 window.addEventListener('keydown', (event) => {
   if (
     event.defaultPrevented ||
@@ -74,11 +71,9 @@ window.addEventListener('keydown', (event) => {
     document.activeElement.blur();
   setTimeout(download, 0);
 });
-document
-  .querySelector('#help')!
-  .addEventListener('click', () =>
-    document.querySelector<HTMLDialogElement>('#about')!.showModal(),
-  );
+window.addEventListener('bordje-standalone-help', () =>
+  document.querySelector<HTMLDialogElement>('#about')!.showModal(),
+);
 for (const dialog of document.querySelectorAll('dialog'))
   dialog
     .querySelector('button')!

@@ -1809,6 +1809,54 @@ export function Canvas() {
               ),
             }}
           />
+          {vscode.standalone && (
+            <div className="toolbar-utilities standalone-file-actions">
+              <button
+                className="toolbar-button"
+                type="button"
+                aria-label="Save board"
+                title="Download a copy (Ctrl/Cmd+S)"
+                onClick={() =>
+                  window.dispatchEvent(new Event('bordje-standalone-save'))
+                }
+              >
+                <ToolbarIcon name="save" />
+              </button>
+              <button
+                className="toolbar-button"
+                type="button"
+                aria-label="Open board"
+                title="Open board"
+                onClick={() =>
+                  window.dispatchEvent(new Event('bordje-standalone-open'))
+                }
+              >
+                <ToolbarIcon name="folder" />
+              </button>
+              <button
+                className="toolbar-button"
+                type="button"
+                aria-label="New board"
+                title="New board"
+                onClick={() =>
+                  window.dispatchEvent(new Event('bordje-standalone-new'))
+                }
+              >
+                <ToolbarIcon name="plus" />
+              </button>
+              <button
+                className="toolbar-button"
+                type="button"
+                aria-label="Help"
+                title="Help"
+                onClick={() =>
+                  window.dispatchEvent(new Event('bordje-standalone-help'))
+                }
+              >
+                <ToolbarIcon name="help" />
+              </button>
+            </div>
+          )}
         </header>
         {customizing && (
           <SettingsDialog

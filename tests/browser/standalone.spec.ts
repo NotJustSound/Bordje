@@ -18,7 +18,7 @@ async function open(page: Page, text: string) {
 
 async function download(page: Page) {
   const event = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download board' }).click();
+  await page.getByRole('button', { name: 'Save board' }).click();
   const file = await event;
   const text = await readFile(await file.path(), 'utf8');
   const board = parseBoard(text);
@@ -33,6 +33,14 @@ test.beforeEach(async ({ page, context }) => {
   });
   await page.goto(pathToFileURL('builds/bordje.html').href);
   await expect(page.locator('.board-name')).toHaveText('Untitled');
+  await expect(
+    page.getByRole('navigation', { name: 'Board files' }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Save board' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open board' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New board' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Help' })).toBeVisible();
+  await expect(page.locator('#status')).toHaveCount(0);
 });
 
 test('standalone edits, undoes and reopens a downloaded board offline', async ({
@@ -54,11 +62,11 @@ test('standalone edits, undoes and reopens a downloaded board offline', async ({
   await expect(page.locator('.board-name')).toHaveText('Untitled');
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
   await expect(page.locator('.board-name')).toHaveText('Plans');
-  await expect(page.locator('#status')).toHaveText('Unsaved changes');
+  await expect(page).toHaveTitle('* Plans · Bordje');
   const board = await download(page);
   expect(board.schemaVersion).toBe(3);
   expect(board.nodes[0].text).toBe('My first idea');
-  await page.locator('#new').click();
+  await page.getByRole('button', { name: 'New board' }).click();
   await expect(page.locator('.react-flow__node')).toHaveCount(0);
   await open(page, JSON.stringify(board));
   await expect(page.locator('.react-flow__node')).toContainText(
@@ -66,6 +74,13 @@ test('standalone edits, undoes and reopens a downloaded board offline', async ({
   );
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   expect(await download(page)).toEqual(board);
+});
+
+test('standalone toolbar help opens the offline instructions', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Help' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Using Bordje offline');
 });
 
 test('standalone keeps the current board after invalid input or cancelled replacement', async ({
@@ -94,7 +109,7 @@ test('standalone keeps the current board after invalid input or cancelled replac
   await page.getByLabel('Board name').press('Enter');
   await expect(page.locator('.board-name')).toHaveText('Changed');
   page.once('dialog', (dialog) => dialog.dismiss());
-  await page.locator('#new').click();
+  await page.getByRole('button', { name: 'New board' }).click();
   expect(await download(page)).toEqual({ ...board, name: 'Changed' });
 });
 

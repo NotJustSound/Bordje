@@ -10,30 +10,9 @@ body {
   --vscode-button-background: #1367bc;
   --vscode-button-hoverBackground: #1b79d0;
 }
-nav {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px 12px;
-  background: #16181c;
-  border-bottom: 1px solid var(--vscode-panel-border);
-}
-nav strong {
-  margin-right: 10px;
-  font-size: 15px;
-}
-nav button,
 dialog button {
   padding: 6px 12px;
   border-radius: 5px;
-}
-#status {
-  color: #b7c1d0;
-  font-size: 12px;
-}
-#help {
-  margin-left: auto;
 }
 dialog {
   width: min(580px, 90vw);

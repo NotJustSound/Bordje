@@ -1,0 +1,1 @@
+- Move standalone file actions into the drawing toolbar and remove its separate title and status bar.
