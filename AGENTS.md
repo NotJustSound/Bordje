@@ -48,6 +48,7 @@ participate. Group-template definitions remain separate and are preserved.
 ## Development
 
 - Use Node.js 22 and npm. Commit `package-lock.json`; use `npm ci` for a checkout.
+- Use the next release version number as the heading for pending changes in `CHANGELOG.md`.
 - Follow [release versioning and board compatibility](docs/development.md#release-versioning-and-board-compatibility)
   when preparing releases: patch for small features/fixes, minor for larger
   compatible features, major for breaking changes. Preserve features within a

@@ -1,13 +1,9 @@
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import type { ToolbarItem } from '../../board/rendering/toolbar';
+import { ToolbarSettings } from './toolbar-settings';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   basicShapes,
+  isShape,
   flowchartShapes,
   shapeName,
   flowchartDescriptions,
@@ -15,7 +11,8 @@ import {
   type CustomShape,
 } from '../../board/rendering/shapes';
 import type { Intent } from '../../board/protocol/messages';
-import { SettingsDraftContext, type SettingsDraft } from './settings-drafts';
+import { SettingsEdit, useDelayedEdit, type Setting } from './settings-edit';
+import { ToolbarIcon } from '../controls/toolbar-icon';
 import { ShapeContext } from '../shapes/shape-library';
 import { ShapeArtwork } from '../shapes/shape-artwork';
 
@@ -54,7 +51,7 @@ function ShapeGroupCheckbox({
 }
 export function SettingsDialog({
   hotkeys,
-  general,
+  grid,
   appearance,
   disabled,
   send,
@@ -66,99 +63,104 @@ export function SettingsDialog({
   send(intent: Intent): void;
   close(): void;
   hotkeys: ReactNode;
-  general: ReactNode;
+  grid: ReactNode;
   appearance: ReactNode;
 }) {
-  const [tab, setTab] = useState('general');
+  const [tab, setTab] = useState('ui');
   const tabs = [
-    { id: 'general', label: 'General' },
     { id: 'ui', label: 'UI' },
     { id: 'hotkeys', label: 'Hotkeys' },
   ];
   const library = useContext(ShapeContext);
-  const [order, setOrder] = useState<Shape[]>(library.toolbar);
-  const [drag, setDrag] = useState<Shape>();
+  const order = library.toolbar.filter(isShape);
+  function update(items: ToolbarItem[]) {
+    if (items.join() !== library.toolbar.join())
+      edit(
+        { type: 'setToolbar', items },
+        { type: 'setToolbar', items: library.toolbar },
+      );
+  }
+
   const [draft, setDraft] = useState<{
     expected: CustomShape;
     definition: CustomShape;
   }>();
-  const [awaitingSave, setAwaitingSave] = useState(false);
-  const [sections, setSections] = useState<Record<string, SettingsDraft>>({});
-  const register = useCallback((id: string, section?: SettingsDraft) => {
-    setSections((previous) => {
-      const next = { ...previous };
-      if (section) next[id] = section;
-      else delete next[id];
-      return next;
-    });
-  }, []);
-  const [confirmClose, setConfirmClose] = useState(false);
-  const [closeAfterSave, setCloseAfterSave] = useState(false);
-  const [saveError, setSaveError] = useState<string>();
-  const [saveQueue, setSaveQueue] = useState<Intent[]>([]);
+
+  const [history, setHistory] = useState<Setting[]>([]);
+  const pending = useRef<{ inverse?: Setting }>(undefined);
   useEffect(() => {
-    if (hostError) {
-      if (saveQueue.length) setSaveQueue([]);
-      setCloseAfterSave(false);
-    } else if (!disabled && saveQueue.length) {
-      send(saveQueue[0]);
-      setSaveQueue(saveQueue.slice(1));
-    }
-  }, [disabled, hostError, saveQueue, send]);
-  const shapeForm = useRef<HTMLFormElement>(null);
-  const toolbarSignature = JSON.stringify(library.toolbar);
-  useEffect(() => setOrder(library.toolbar), [toolbarSignature]);
-  const toolbarDirty = JSON.stringify(order) !== toolbarSignature;
-  const shapeDirty =
-    !!draft &&
-    JSON.stringify(draft.definition) !== JSON.stringify(draft.expected);
-  const dirty =
-    toolbarDirty ||
-    shapeDirty ||
-    Object.values(sections).some((section) => section.dirty);
-  useEffect(() => {
-    if (closeAfterSave && !dirty) close();
-  }, [closeAfterSave, dirty, close]);
-  function requestClose() {
-    if (dirty) setConfirmClose(true);
-    else close();
-  }
-  function save(thenClose = false) {
-    try {
-      // Validate every editor before sending any settings writes.
-      const intents = Object.values(sections).flatMap((section) =>
-        section.dirty ? section.prepare() : [],
+    if (disabled || !pending.current) return;
+    const { inverse } = pending.current;
+    pending.current = undefined;
+    if (!hostError)
+      setHistory((previous) =>
+        inverse ? [...previous.slice(-49), inverse] : previous.slice(0, -1),
       );
-      if (shapeDirty && draft) {
-        if (!shapeForm.current?.reportValidity()) return;
-        intents.push({ type: 'saveShape', ...draft });
-      }
-      if (toolbarDirty) intents.push({ type: 'setToolbar', shapes: order });
-      setSaveError(undefined);
-      setConfirmClose(false);
-      setCloseAfterSave(thenClose);
-      if (shapeDirty) setAwaitingSave(true);
-      if (intents.length) {
-        send(intents[0]);
-        setSaveQueue(intents.slice(1));
-      }
-      if (thenClose && !dirty) close();
-    } catch (cause) {
-      setSaveError(cause instanceof Error ? cause.message : String(cause));
-    }
+  }, [disabled, hostError]);
+  function edit(next: Setting, inverse: Setting) {
+    if (disabled || pending.current) return;
+    pending.current = { inverse };
+    send(next);
   }
+  function undo() {
+    if (disabled || pending.current || !history.length) return;
+    pending.current = {};
+    send(history[history.length - 1]);
+  }
+  function setOrder(shapes: Shape[]) {
+    // Retain every existing control and divider when changing the shape selection.
+    const items = library.toolbar.filter(
+      (item) => !isShape(item) || shapes.includes(item),
+    );
+    const additions = shapes.filter((shape) => !order.includes(shape));
+    const last = items.reduce(
+      (index, item, i) => (isShape(item) ? i : index),
+      -1,
+    );
+    const first = library.toolbar.findIndex(isShape);
+    items.splice(
+      last >= 0 ? last + 1 : first >= 0 ? first : items.length,
+      0,
+      ...additions,
+    );
+    update(items);
+  }
+  function preset(shapes: readonly Shape[]) {
+    const items = library.toolbar.filter((item) => !isShape(item));
+    const first = library.toolbar.findIndex(isShape);
+    update([
+      ...items.slice(0, first < 0 ? items.length : first),
+      ...shapes,
+      ...(first < 0 ? [] : items.slice(first)),
+    ]);
+  }
+  const delay = useDelayedEdit();
+  const current = library.shapes.find(
+    (shape) => shape.id === draft?.definition.id,
+  );
+  const shapeSignature = JSON.stringify(current);
   useEffect(() => {
+    if (current) setDraft({ expected: current, definition: current });
+  }, [shapeSignature]);
+  function changeShape(next: NonNullable<typeof draft>, immediate = false) {
+    setDraft(next);
+    const { expected, definition } = next;
+    delay.cancel();
     if (
-      awaitingSave &&
-      draft &&
-      library.shapes.some(
-        (shape) => JSON.stringify(shape) === JSON.stringify(draft.definition),
-      )
-    ) {
-      setDraft(undefined);
-      setAwaitingSave(false);
-    }
-  }, [awaitingSave, draft, library.shapes]);
+      !definition.name.trim() ||
+      !Number.isInteger(definition.textInset) ||
+      definition.textInset < 0 ||
+      definition.textInset > 45
+    )
+      return;
+    const commit = () =>
+      edit(
+        { type: 'saveShape', expected, definition },
+        { type: 'saveShape', expected: definition, definition: expected },
+      );
+    if (immediate) commit();
+    else delay.schedule(commit);
+  }
   const groups: { name: string; ids: readonly Shape[] }[] = [
     { name: 'Basic', ids: basicShapes },
     { name: 'Flowchart', ids: flowchartShapes },
@@ -166,20 +168,39 @@ export function SettingsDialog({
       ? [{ name: 'Custom', ids: library.shapes.map((shape) => shape.id) }]
       : []),
   ];
-  const move = (id: Shape, target: Shape) => {
-    const next = order.filter((item) => item !== id);
-    next.splice(next.indexOf(target), 0, id);
-    setOrder(next);
-  };
   return (
-    <div className="shape-manager" role="dialog" aria-label="Bordje settings">
+    <div
+      className="shape-manager"
+      role="dialog"
+      aria-label="Bordje settings"
+      onKeyDown={(event) => {
+        if (
+          (event.ctrlKey || event.metaKey) &&
+          event.key.toLowerCase() === 'z' &&
+          !event.shiftKey &&
+          !(event.target instanceof HTMLInputElement)
+        ) {
+          event.preventDefault();
+          undo();
+        }
+      }}
+    >
       <div className="settings-header">
         <h2>Settings</h2>
+        <button
+          className="toolbar-button"
+          title="Undo settings change"
+          aria-label="Undo settings change"
+          disabled={disabled || !history.length}
+          onClick={undo}
+        >
+          <ToolbarIcon name="undo" />
+        </button>
         <button
           className="settings-close"
           type="button"
           aria-label="Close"
-          onClick={requestClose}
+          onClick={close}
         >
           ×
         </button>
@@ -224,7 +245,7 @@ export function SettingsDialog({
         ))}
       </div>
       <div className="settings-content">
-        <SettingsDraftContext.Provider value={register}>
+        <SettingsEdit.Provider value={edit}>
           <section
             role="tabpanel"
             id="settings-panel-hotkeys"
@@ -236,41 +257,22 @@ export function SettingsDialog({
           </section>
           <section
             role="tabpanel"
-            id="settings-panel-general"
-            aria-labelledby="settings-tab-general"
-            hidden={tab !== 'general'}
-            tabIndex={0}
-          >
-            <p className="settings-description">Canvas behavior.</p>
-            {general}
-          </section>
-          <section
-            role="tabpanel"
             id="settings-panel-ui"
             aria-labelledby="settings-tab-ui"
             hidden={tab !== 'ui'}
             tabIndex={0}
           >
-            <p className="settings-description">
-              Customize the canvas display and drawing toolbar. Saved to your VS
-              Code user settings.
-            </p>
             {appearance}
-            <h3>Toolbar shapes</h3>
-            <p>
-              Choose visible shapes. Drag selected shapes to reorder, or use the
-              arrow buttons. Saved to your VS Code user settings.
-            </p>
+            {grid}
+            <ToolbarSettings update={update} disabled={disabled} />
+            <h3>Shapes</h3>
             <div className="legend-actions">
-              <button
-                disabled={disabled}
-                onClick={() => setOrder([...basicShapes])}
-              >
+              <button disabled={disabled} onClick={() => preset(basicShapes)}>
                 Basic preset
               </button>
               <button
                 disabled={disabled}
-                onClick={() => setOrder([...flowchartShapes])}
+                onClick={() => preset(flowchartShapes)}
               >
                 Flowchart preset
               </button>
@@ -282,46 +284,6 @@ export function SettingsDialog({
               </button>
             </div>
             {library.error && <p role="alert">{library.error}</p>}
-            <ol className="shape-order">
-              {order.map((id, index) => (
-                <li
-                  key={id}
-                  draggable={!disabled}
-                  onDragStart={() => setDrag(id)}
-                  onDragOver={(event) => event.preventDefault()}
-                  onDrop={() => {
-                    if (drag && drag !== id) move(drag, id);
-                    setDrag(undefined);
-                  }}
-                >
-                  <span className="shape-preview">
-                    <ShapeArtwork shape={id} />
-                  </span>
-                  <span>{shapeName(id, library.shapes)}</span>
-                  <button
-                    disabled={disabled || index === 0}
-                    aria-label={`Move ${shapeName(id, library.shapes)} up`}
-                    onClick={() => move(id, order[index - 1])}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    disabled={disabled || index === order.length - 1}
-                    aria-label={`Move ${shapeName(id, library.shapes)} down`}
-                    onClick={() => {
-                      const next = [...order];
-                      [next[index], next[index + 1]] = [
-                        next[index + 1],
-                        next[index],
-                      ];
-                      setOrder(next);
-                    }}
-                  >
-                    ↓
-                  </button>
-                </li>
-              ))}
-            </ol>
             {groups.map((group) => (
               <fieldset
                 className="shape-group"
@@ -385,7 +347,6 @@ export function SettingsDialog({
                               expected: shape,
                               definition: { ...shape },
                             });
-                            setAwaitingSave(false);
                           }}
                         >
                           Edit
@@ -398,13 +359,11 @@ export function SettingsDialog({
             ))}
             {draft && (
               <form
-                ref={shapeForm}
                 className="type-form"
                 aria-label="Custom shape settings"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  send({ type: 'saveShape', ...draft });
-                  setAwaitingSave(true);
+                  delay.flush();
                 }}
               >
                 <h3>Custom shape settings</h3>
@@ -431,9 +390,11 @@ export function SettingsDialog({
                   <input
                     required
                     maxLength={100}
+                    readOnly={disabled}
+                    onBlur={delay.flush}
                     value={draft.definition.name}
                     onChange={(event) =>
-                      setDraft({
+                      changeShape({
                         ...draft,
                         definition: {
                           ...draft.definition,
@@ -446,16 +407,20 @@ export function SettingsDialog({
                 <label>
                   Colours
                   <select
+                    disabled={disabled}
                     value={draft.definition.colorMode}
                     onChange={(event) =>
-                      setDraft({
-                        ...draft,
-                        definition: {
-                          ...draft.definition,
-                          colorMode: event.target
-                            .value as CustomShape['colorMode'],
+                      changeShape(
+                        {
+                          ...draft,
+                          definition: {
+                            ...draft.definition,
+                            colorMode: event.target
+                              .value as CustomShape['colorMode'],
+                          },
                         },
-                      })
+                        true,
+                      )
                     }
                   >
                     <option value="original">Original SVG colours</option>
@@ -465,15 +430,19 @@ export function SettingsDialog({
                 <label>
                   <input
                     type="checkbox"
+                    disabled={disabled}
                     checked={draft.definition.preserveAspectRatio}
                     onChange={(event) =>
-                      setDraft({
-                        ...draft,
-                        definition: {
-                          ...draft.definition,
-                          preserveAspectRatio: event.target.checked,
+                      changeShape(
+                        {
+                          ...draft,
+                          definition: {
+                            ...draft.definition,
+                            preserveAspectRatio: event.target.checked,
+                          },
                         },
-                      })
+                        true,
+                      )
                     }
                   />
                   Preserve proportions
@@ -485,60 +454,38 @@ export function SettingsDialog({
                     min={0}
                     max={45}
                     required
-                    value={draft.definition.textInset}
+                    readOnly={disabled}
+                    onBlur={delay.flush}
+                    value={
+                      Number.isNaN(draft.definition.textInset)
+                        ? ''
+                        : draft.definition.textInset
+                    }
                     onChange={(event) =>
-                      setDraft({
+                      changeShape({
                         ...draft,
                         definition: {
                           ...draft.definition,
-                          textInset: Number(event.target.value),
+                          textInset: event.target.valueAsNumber,
                         },
                       })
                     }
                   />
                 </label>
                 <p>Applies to this project's uses of the shape.</p>
-                <button className="button-primary" disabled={disabled}>
-                  Save shape settings
-                </button>
                 <button type="button" onClick={() => setDraft(undefined)}>
                   Close shape settings
                 </button>
               </form>
             )}
           </section>
-        </SettingsDraftContext.Provider>
+        </SettingsEdit.Provider>
       </div>
-      <div className="settings-footer">
-        {(saveError || hostError) && (
-          <p role="alert">{saveError ?? hostError}</p>
-        )}
-        {confirmClose ? (
-          <div role="alertdialog" aria-label="Save changes?">
-            <p>Save changes?</p>
-            <div className="legend-actions">
-              <button type="button" onClick={close}>
-                No
-              </button>
-              <button
-                className="button-primary"
-                type="button"
-                disabled={disabled}
-                onClick={() => save(true)}
-              >
-                Yes
-              </button>
-            </div>
-          </div>
-        ) : null}
-        <button
-          className="button-primary"
-          disabled={disabled}
-          onClick={() => save()}
-        >
-          Save
-        </button>
-      </div>
+      {hostError && (
+        <p className="settings-footer" role="alert">
+          {hostError}
+        </p>
+      )}
     </div>
   );
 }

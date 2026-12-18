@@ -1,11 +1,10 @@
+import { configuredToolbar } from '../board/rendering/toolbar';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import * as vscode from 'vscode';
 import { invariant, record } from '../board/model';
 import {
-  basicShapes,
-  isShape,
   type CustomShape,
   type Shape,
   type ShapeLibrary,
@@ -103,18 +102,10 @@ export class ShapeLibraries {
     const configured = vscode.workspace
       .getConfiguration('bordje', vscode.Uri.file(files.root))
       .get<unknown>('toolbarShapes');
-    const toolbar = Array.isArray(configured)
-      ? [
-          ...new Set(
-            configured.filter(
-              (id): id is Shape =>
-                isShape(id) &&
-                (!id.startsWith('custom:') ||
-                  shapes.some((shape) => shape.id === id)),
-            ),
-          ),
-        ]
-      : [...basicShapes];
+    const toolbar = configuredToolbar(configured).filter(
+      (id) =>
+        !id.startsWith('custom:') || shapes.some((shape) => shape.id === id),
+    );
     return {
       shapes,
       toolbar,

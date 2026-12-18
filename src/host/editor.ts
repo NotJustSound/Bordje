@@ -618,7 +618,7 @@ export class BoardEditor
     if (intent.type === 'setToolbar') {
       const library = await this.shapeLibraries.state(files);
       invariant(
-        intent.shapes.every(
+        intent.items.every(
           (id) =>
             !id.startsWith('custom:') ||
             library.shapes.some((shape) => shape.id === id),
@@ -629,7 +629,7 @@ export class BoardEditor
         .getConfiguration('bordje')
         .update(
           'toolbarShapes',
-          intent.shapes,
+          intent.items,
           vscode.ConfigurationTarget.Global,
         );
       return;

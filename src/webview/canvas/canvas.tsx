@@ -1654,144 +1654,161 @@ export function Canvas() {
             setPenColour={setPenColour}
             penWidth={penWidth}
             setPenWidth={setPenWidth}
-          />
-          <span
-            className="toolbar-separator"
-            role="separator"
-            aria-orientation="vertical"
-          />
-          <button
-            className="toolbar-button"
-            type="button"
-            disabled={disabled}
-            aria-label="Undo"
-            title="Undo"
-            onClick={() => vscode.postMessage({ type: 'undo' })}
-          >
-            <ToolbarIcon name="undo" />
-          </button>
-          <button
-            className="toolbar-button"
-            type="button"
-            disabled={disabled}
-            aria-label="Redo"
-            title="Redo"
-            onClick={() => vscode.postMessage({ type: 'redo' })}
-          >
-            <ToolbarIcon name="redo" />
-          </button>
-          <details className="board-actions">
-            <summary
-              className="toolbar-button"
-              aria-label={selected.length ? 'Clean selection' : 'Clean board'}
-              title="Clean layout: arrange selected objects, or the whole board with no selection. Choose left to right or top to bottom; Undo restores the previous layout."
-            >
-              <ToolbarIcon name="duster" />
-            </summary>
-            <div className="board-actions-menu">
-              <select
-                aria-label="Clean layout direction"
-                disabled={disabled}
-                value=""
-                title="Arrange selected objects, or the whole board with no selection. Replaces manual routes; Undo restores the previous layout."
-                onChange={(event) => {
-                  const direction = event.target.value;
-                  if (direction === 'right' || direction === 'down')
+            actions={{
+              undo: (
+                <button
+                  className="toolbar-button"
+                  type="button"
+                  disabled={disabled}
+                  aria-label="Undo"
+                  title="Undo"
+                  onClick={() => vscode.postMessage({ type: 'undo' })}
+                >
+                  <ToolbarIcon name="undo" />
+                </button>
+              ),
+              redo: (
+                <button
+                  className="toolbar-button"
+                  type="button"
+                  disabled={disabled}
+                  aria-label="Redo"
+                  title="Redo"
+                  onClick={() => vscode.postMessage({ type: 'redo' })}
+                >
+                  <ToolbarIcon name="redo" />
+                </button>
+              ),
+              duster: (
+                <details className="board-actions">
+                  <summary
+                    className="toolbar-button"
+                    aria-label={
+                      selected.length ? 'Clean selection' : 'Clean board'
+                    }
+                    title="Clean layout: arrange selected objects, or the whole board with no selection. Choose left to right or top to bottom; Undo restores the previous layout."
+                  >
+                    <ToolbarIcon name="duster" />
+                  </summary>
+                  <div className="board-actions-menu">
+                    <select
+                      aria-label="Clean layout direction"
+                      disabled={disabled}
+                      value=""
+                      title="Arrange selected objects, or the whole board with no selection. Replaces manual routes; Undo restores the previous layout."
+                      onChange={(event) => {
+                        const direction = event.target.value;
+                        if (direction === 'right' || direction === 'down')
+                          send({
+                            type: 'cleanLayout',
+                            direction,
+                            ids: selected.map((node) => node.id),
+                          });
+                      }}
+                    >
+                      <option value="" disabled>
+                        {selected.length ? 'Clean selection…' : 'Clean board…'}
+                      </option>
+                      <option value="right">Left to right</option>
+                      <option value="down">Top to bottom</option>
+                    </select>
+                  </div>
+                </details>
+              ),
+              settings: (
+                <button
+                  className="toolbar-button"
+                  type="button"
+                  disabled={disabled}
+                  aria-label="Settings"
+                  title="Settings: canvas display, toolbar and hotkeys."
+                  onClick={() => setCustomizing(true)}
+                >
+                  <ToolbarIcon name="settings" />
+                </button>
+              ),
+              'copy-context': (
+                <button
+                  className="toolbar-button"
+                  type="button"
+                  disabled={disabled}
+                  aria-label="Copy context"
+                  title={`Copy compact context for AI with direct connections${hotkeys.copy ? ` (${hotkeys.copy})` : ''}. With no selection, copies the whole board.`}
+                  onClick={() => copyContext('connections')}
+                >
+                  <ToolbarIcon name="copy-context" />
+                </button>
+              ),
+              heart: (
+                <button
+                  className="toolbar-button"
+                  type="button"
+                  aria-label="Support Bordje"
+                  title="Support Bordje development on GitHub Sponsors (opens in your browser)"
+                  onClick={() => vscode.postMessage({ type: 'openSupport' })}
+                >
+                  <ToolbarIcon name="heart" />
+                </button>
+              ),
+              json: (
+                <button
+                  className="toolbar-button toolbar-json"
+                  type="button"
+                  aria-label="Open as JSON"
+                  title="Open as JSON"
+                  onClick={() => vscode.postMessage({ type: 'openJson' })}
+                >
+                  <ToolbarIcon name="json" />
+                </button>
+              ),
+              legend: (
+                <button
+                  className="toolbar-button"
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={uiPreferences.showLegend}
+                  aria-label={
+                    uiPreferences.showLegend ? 'Hide Legend' : 'Show Legend'
+                  }
+                  title={
+                    uiPreferences.showLegend ? 'Hide Legend' : 'Show Legend'
+                  }
+                  onClick={() => {
+                    closeTypeEditor();
+                    setSelectedType(undefined);
+                    setDropPreview(undefined);
                     send({
-                      type: 'cleanLayout',
-                      direction,
-                      ids: selected.map((node) => node.id),
+                      type: 'setLegendVisibility',
+                      visible: !uiPreferences.showLegend,
                     });
-                }}
-              >
-                <option value="" disabled>
-                  {selected.length ? 'Clean selection…' : 'Clean board…'}
-                </option>
-                <option value="right">Left to right</option>
-                <option value="down">Top to bottom</option>
-              </select>
-            </div>
-          </details>
-          <button
-            className="toolbar-button"
-            type="button"
-            disabled={disabled}
-            aria-label="Settings"
-            title="Settings: general, canvas display, toolbar and hotkeys."
-            onClick={() => setCustomizing(true)}
-          >
-            <ToolbarIcon name="settings" />
-          </button>
-          <button
-            className="toolbar-button"
-            type="button"
-            disabled={disabled}
-            aria-label="Copy context"
-            title={`Copy compact context for AI with direct connections${hotkeys.copy ? ` (${hotkeys.copy})` : ''}. With no selection, copies the whole board.`}
-            onClick={() => copyContext('connections')}
-          >
-            <ToolbarIcon name="copy-context" />
-          </button>
-          <div className="toolbar-utilities">
-            <button
-              className="toolbar-button"
-              type="button"
-              aria-label="Support Bordje"
-              title="Support Bordje development on GitHub Sponsors (opens in your browser)"
-              onClick={() => vscode.postMessage({ type: 'openSupport' })}
-            >
-              <ToolbarIcon name="heart" />
-            </button>
-            <button
-              className="toolbar-button toolbar-json"
-              type="button"
-              aria-label="Open as JSON"
-              title="Open as JSON"
-              onClick={() => vscode.postMessage({ type: 'openJson' })}
-            >
-              <ToolbarIcon name="json" />
-            </button>
-            <button
-              className="toolbar-button"
-              type="button"
-              disabled={disabled}
-              aria-pressed={uiPreferences.showLegend}
-              aria-label={
-                uiPreferences.showLegend ? 'Hide Legend' : 'Show Legend'
-              }
-              title={uiPreferences.showLegend ? 'Hide Legend' : 'Show Legend'}
-              onClick={() => {
-                closeTypeEditor();
-                setSelectedType(undefined);
-                setDropPreview(undefined);
-                send({
-                  type: 'setLegendVisibility',
-                  visible: !uiPreferences.showLegend,
-                });
-              }}
-            >
-              <ToolbarIcon name="legend" />
-            </button>
-            {!fatal && board && (
-              <button
-                className="toolbar-button board-comment-toggle"
-                type="button"
-                ref={boardCommentToggle}
-                aria-label="Board comment"
-                title={
-                  sidebarVisible ? 'Close board comment' : 'Open board comment'
-                }
-                aria-expanded={sidebarVisible}
-                aria-controls="right-sidebar"
-                onClick={() => {
-                  closeTypeEditor();
-                  setSidebarVisible((value) => !value);
-                }}
-              >
-                <ToolbarIcon name="comment" />
-              </button>
-            )}
-          </div>
+                  }}
+                >
+                  <ToolbarIcon name="legend" />
+                </button>
+              ),
+              comment: !fatal && board && (
+                <button
+                  className="toolbar-button board-comment-toggle"
+                  type="button"
+                  ref={boardCommentToggle}
+                  aria-label="Board comment"
+                  title={
+                    sidebarVisible
+                      ? 'Close board comment'
+                      : 'Open board comment'
+                  }
+                  aria-expanded={sidebarVisible}
+                  aria-controls="right-sidebar"
+                  onClick={() => {
+                    closeTypeEditor();
+                    setSidebarVisible((value) => !value);
+                  }}
+                >
+                  <ToolbarIcon name="comment" />
+                </button>
+              ),
+            }}
+          />
         </header>
         {customizing && (
           <SettingsDialog
@@ -1802,15 +1819,7 @@ export function Canvas() {
             hotkeys={
               <HotkeySettingsEditor hotkeys={hotkeys} disabled={disabled} />
             }
-            general={
-              <>
-                <GridSettingsEditor
-                  width={gridWidth}
-                  disabled={disabled}
-                  send={send}
-                />
-              </>
-            }
+            grid={<GridSettingsEditor width={gridWidth} disabled={disabled} />}
             appearance={
               <UiSettingsEditor
                 preferences={uiPreferences}

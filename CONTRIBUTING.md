@@ -43,7 +43,8 @@ Add tests for meaningful behavior and keep documentation accurate. Update
 `docs/project-context.md` when decisions or project structure change.
 
 Once publishing is enabled, every successful push to `main` ships a release.
-CI handles patch numbers. Include changelog updates in the same PR and follow the
+CI handles patch numbers. In the same PR, add changelog entries under the next
+release version number. Follow the
 [release versioning and board compatibility policy](docs/development.md#release-versioning-and-board-compatibility).
 
 Generated files, dependencies, test downloads, VSIX files, and secrets stay out of

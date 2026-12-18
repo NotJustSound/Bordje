@@ -1,4 +1,5 @@
 type ToolbarIconName =
+  | 'image'
   | 'rounded'
   | 'sticky'
   | 'group'
@@ -25,6 +26,22 @@ export function ToolbarIcon({ name }: { name: ToolbarIconName }) {
     'aria-hidden': true,
   } as const;
   switch (name) {
+    case 'image':
+      return (
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          aria-hidden="true"
+        >
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <circle cx="8" cy="8" r="2" />
+          <path d="m3 18 6-6 4 4 3-3 5 5" />
+        </svg>
+      );
     case 'rounded':
       return (
         <svg {...common}>

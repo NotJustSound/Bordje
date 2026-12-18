@@ -1,3 +1,8 @@
+import {
+  configuredToolbar,
+  defaultToolbar,
+  validToolbar,
+} from '../board/rendering/toolbar';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
@@ -25,6 +30,21 @@ import { WorkspaceFiles } from '../host/files';
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60"><path d="M0 0H100V60H0Z" fill="#ff0000"/></svg>';
 suite('Shape library', () => {
+  test('toolbar layouts keep Settings accessible and preserve shape-only configurations', () => {
+    assert.deepEqual(
+      configuredToolbar(['ellipse']),
+      defaultToolbar(['ellipse']),
+    );
+    assert.deepEqual(configuredToolbar(['heart']), defaultToolbar());
+    assert.ok(validToolbar(['settings', 'divider:abc', 'heart']));
+    for (const invalid of [
+      ['heart'],
+      ['settings', 'divider:'],
+      ['settings', '__proto__'],
+      ['settings', 'settings'],
+    ])
+      assert.equal(validToolbar(invalid), false);
+  });
   test('flowchart defaults distinguish junctions, equal-sided symbols and process boxes', () => {
     const visual = (shape: Parameters<typeof defaultVisual>[1]) =>
       defaultVisual({ x: 0, y: 0 }, shape);
@@ -116,12 +136,15 @@ suite('Shape library', () => {
     });
     assert.throws(() =>
       parseClientMessage(
-        envelope({ type: 'setToolbar', shapes: ['rectangle', 'rectangle'] }),
+        envelope({
+          type: 'setToolbar',
+          items: ['settings', 'rectangle', 'rectangle'],
+        }),
       ),
     );
     assert.throws(() =>
       parseClientMessage(
-        envelope({ type: 'setToolbar', shapes: ['../escape'] }),
+        envelope({ type: 'setToolbar', items: ['settings', '../escape'] }),
       ),
     );
     assert.throws(() =>

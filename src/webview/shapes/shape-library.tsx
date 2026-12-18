@@ -5,17 +5,18 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { basicShapes, type ShapeLibrary } from '../../board/rendering/shapes';
+import { defaultToolbar } from '../../board/rendering/toolbar';
+import { type ShapeLibrary } from '../../board/rendering/shapes';
 import type { HostMessage } from '../../board/protocol/messages';
 
 export const ShapeContext = createContext<ShapeLibrary>({
   shapes: [],
-  toolbar: [...basicShapes],
+  toolbar: defaultToolbar(),
 });
 export function ShapeLibraryProvider({ children }: { children: ReactNode }) {
   const [library, setLibrary] = useState<ShapeLibrary>({
     shapes: [],
-    toolbar: [...basicShapes],
+    toolbar: defaultToolbar(),
   });
   const revision = useRef(-1);
   useEffect(() => {
@@ -26,7 +27,7 @@ export function ShapeLibraryProvider({ children }: { children: ReactNode }) {
       ) {
         revision.current = event.data.revision;
         setLibrary(
-          event.data.shapeLibrary ?? { shapes: [], toolbar: [...basicShapes] },
+          event.data.shapeLibrary ?? { shapes: [], toolbar: defaultToolbar() },
         );
       }
     };

@@ -117,8 +117,7 @@ test('connection display toggles preserve board routes and restore colour bands'
   await dialog.getByRole('tab', { name: 'UI', exact: true }).click();
   await dialog
     .getByLabel('Bundle overlapping connections', { exact: true })
-    .uncheck();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    .click();
   await expect.poll(async () => new Set(await points()).size).toBe(1);
   for (const id of ids) {
     await expect(
@@ -127,8 +126,7 @@ test('connection display toggles preserve board routes and restore colour bands'
   }
   await dialog
     .getByLabel('Bundle overlapping connections', { exact: true })
-    .check();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    .click();
   await expect.poll(async () => new Set(await points()).size).toBe(3);
   expect(host.getBoard()).toEqual(before);
 });

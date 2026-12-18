@@ -1137,17 +1137,23 @@ test('hotkeys remap actions, movement and sequences and preserve text editing', 
     .getByLabel('Add touching object down', { exact: true })
     .fill('j ArrowDown');
   await dialog.getByLabel('Delete selection', { exact: true }).fill('');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect
-    .poll(
-      () =>
-        host.messages.filter(
-          (value) =>
-            (value as { intent?: { type: string } }).intent?.type ===
-            'setHotkeys',
-        ).length,
-    )
-    .toBe(1);
+  const lastBindings = () =>
+    host.messages
+      .flatMap((value) => {
+        const message = value as {
+          intent?: { type: string; hotkeys?: Record<string, string> };
+        };
+        return message.intent?.type === 'setHotkeys'
+          ? [message.intent.hotkeys]
+          : [];
+      })
+      .at(-1);
+  await expect.poll(lastBindings).toMatchObject({
+    duplicate: 'Mod+k',
+    'move.right': 'r',
+    'sibling.down': 'j ArrowDown',
+    delete: '',
+  });
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await card(page, 'Player data').click();
   await page.locator('.canvas').focus();
@@ -1186,17 +1192,9 @@ test('hotkeys remap actions, movement and sequences and preserve text editing', 
   await dialog
     .getByRole('button', { name: 'Reset hotkeys to defaults' })
     .click();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect
-    .poll(
-      () =>
-        host.messages.filter(
-          (value) =>
-            (value as { intent?: { type: string } }).intent?.type ===
-            'setHotkeys',
-        ).length,
-    )
-    .toBe(2);
+    .poll(lastBindings)
+    .toMatchObject({ duplicate: 'Mod+d', delete: 'Delete, Backspace' });
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await card(page, 'Movement system').click();
   await page.locator('.canvas').focus();
@@ -1214,7 +1212,6 @@ test('hotkey drafts validate conflicts before saving and can be discarded', asyn
   await dialog.getByRole('tab', { name: 'Hotkeys', exact: true }).click();
   const input = dialog.getByLabel('Duplicate selection', { exact: true });
   await input.fill('Mod+c');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog.getByRole('alert').first()).toContainText('conflicts');
   expect(
     host.messages.filter(
@@ -1224,10 +1221,11 @@ test('hotkey drafts validate conflicts before saving and can be discarded', asyn
   ).toHaveLength(0);
   // The normal editing shortcuts in a binding field must not affect the canvas.
   await input.press('Control+a');
-  await input.press('Backspace');
+  await input.press('Delete');
+  await input.fill('Mod+c');
   expect(host.getBoard()).toEqual(before);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await dialog.getByRole('button', { name: 'No', exact: true }).click();
+
   await expect(dialog).toBeHidden();
   await card(page, 'Player data').click();
   await page.locator('.canvas').focus();
@@ -1540,4 +1538,50 @@ test('Legend drag moves a discontiguous selection in its displayed order', async
     'Process',
     'Output',
   ]);
+});
+
+test('Listen records shortcuts and sequences, cancels and validates conflicts', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  const before = structuredClone(host.getBoard());
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Bordje settings' });
+  await dialog.getByRole('tab', { name: 'Hotkeys' }).click();
+  const editing = dialog.getByRole('region', { name: 'Editing', exact: true });
+  const listen = editing.getByRole('button', {
+    name: 'Listen for Duplicate selection',
+  });
+  const binding = editing.getByLabel('Duplicate selection', { exact: true });
+  const undo = dialog.getByRole('button', { name: 'Undo settings change' });
+  await listen.click();
+  await page.keyboard.press('Control+Shift+k');
+  await expect(undo).toBeEnabled();
+  await expect(binding).toHaveValue('Mod+Shift+k');
+  await listen.click();
+  await page.keyboard.press('x');
+  await page.keyboard.press('Escape');
+  await expect(listen).toHaveAttribute('aria-pressed', 'false');
+  await expect(binding).toHaveValue('Mod+Shift+k');
+  const navigation = dialog.getByRole('region', { name: 'Canvas navigation' });
+  await navigation
+    .getByRole('button', { name: 'Listen for Select nearby object right' })
+    .click();
+  await page.keyboard.press('j');
+  await page.keyboard.press('ArrowRight');
+  await expect(
+    navigation.getByLabel('Select nearby object right', { exact: true }),
+  ).toHaveValue('j ArrowRight');
+  await undo.click();
+  await expect(
+    navigation.getByLabel('Select nearby object right', { exact: true }),
+  ).toHaveValue('n ArrowRight');
+  await listen.click();
+  await page.keyboard.press('Control+c');
+  await listen.click();
+  await expect(dialog.getByRole('alert')).toContainText('conflicts');
+  await expect(
+    dialog.getByRole('button', { name: 'Undo settings change' }),
+  ).toBeEnabled();
+  expect(host.getBoard()).toEqual(before);
 });
