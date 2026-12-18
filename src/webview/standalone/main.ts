@@ -17,7 +17,7 @@ function refresh() {
   const { name, dirty, pending } = status();
   document.title = (dirty ? '* ' : '') + name + ' · Bordje';
   for (const button of document.querySelectorAll<HTMLButtonElement>(
-    '.standalone-file-actions button',
+    '.standalone-file-actions button, .standalone-help',
   ))
     button.disabled = opening || pending;
 }

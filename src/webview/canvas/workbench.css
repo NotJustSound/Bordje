@@ -259,9 +259,12 @@ summary:focus-visible {
   stroke-linejoin: round;
   stroke-width: 1.8;
 }
+.standalone-file-actions,
 .toolbar-utilities {
   display: flex;
   gap: 2px;
+}
+.toolbar-utilities {
   margin-left: auto;
 }
 .toolbar-separator {

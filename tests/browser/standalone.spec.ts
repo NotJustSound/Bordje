@@ -43,6 +43,33 @@ test.beforeEach(async ({ page, context }) => {
   await expect(page.locator('#status')).toHaveCount(0);
 });
 
+test('standalone file buttons precede the name and Help follows the comment', async ({
+  page,
+}) => {
+  for (const width of [1280, 720]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const group of [
+      ['Save board', 'Open board', 'New board', 'Untitled'],
+      ['Board comment', 'Help'],
+    ]) {
+      let previous: { right: number; top: number } | undefined;
+      for (const name of group) {
+        const box = await page
+          .getByRole('button', { name, exact: true })
+          .evaluate((button) => {
+            const { left, right, top } = button.getBoundingClientRect();
+            return { left, right, top };
+          });
+        if (previous) {
+          expect(box.left).toBeGreaterThanOrEqual(previous.right);
+          expect(box.top).toBe(previous.top);
+        }
+        previous = box;
+      }
+    }
+  }
+});
+
 test('standalone edits, undoes and reopens a downloaded board offline', async ({
   page,
 }) => {
