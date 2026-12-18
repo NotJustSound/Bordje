@@ -43,8 +43,11 @@ Add tests for meaningful behavior and keep documentation accurate. Update
 `docs/project-context.md` when decisions or project structure change.
 
 Once publishing is enabled, every successful push to `main` ships a release.
-CI handles patch numbers. In the same PR, add changelog entries under the next
-release version number. Follow the
+For user-facing changes, add a new file such as `.changelog/rename-board.md`
+in the same PR. Use a unique filename with letters, digits, hyphens or
+underscores and write Markdown bullets without a version heading. Keep
+published notes unchanged. Run `npm run changelog` to preview
+`builds/CHANGELOG.md` with a full Git checkout and release tags. Follow the
 [release versioning and board compatibility policy](docs/development.md#release-versioning-and-board-compatibility).
 
 Generated files, dependencies, test downloads, VSIX files, and secrets stay out of
