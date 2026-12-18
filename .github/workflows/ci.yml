@@ -68,7 +68,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ env.MARKETPLACE_PUBLISHER && '0' || '1' }}
+          fetch-depth: 0
       - name: Set up Node.js and npm cache
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -86,6 +86,8 @@ jobs:
         run: npm run test:browser
       # Packaging checks sources and builds the production bundle once.
       - name: Check sources and package production extension
+        env:
+          BORDJE_RELEASE_VERSION: ${{ steps.release.outputs.version }}
         run: npm run package
       - name: Test production canvas
         run: npx playwright test

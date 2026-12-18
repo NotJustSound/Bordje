@@ -1,14 +1,14 @@
 # Changelog
 
-## 1.0.3
+For releases after 1.0.2, see the [release notes](.changelog/) or run
+`npm run changelog` to generate the full history in `builds/CHANGELOG.md`.
+
+## 1.0.2
 
 - Settings now follow the VS Code theme, save valid edits automatically and
   include Undo. Find grid width and compact display toggles under UI.
 - Preview and rearrange the full drawing toolbar, hide controls and add dividers.
 - Find hotkeys by group and record shortcuts or two-step sequences with Listen.
-
-## 1.0.2
-
 - Double-click the board name in the toolbar to rename the board and its file.
 
 ## 1.0.1

@@ -1,0 +1,1 @@
+- The packaged changelog now groups changes by the version that shipped them.
