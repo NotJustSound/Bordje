@@ -46,19 +46,37 @@
 .shape-preview svg {
   stroke-width: 5;
 }
-.shape-order {
+
+.toolbar-preview {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 0;
-  list-style: none;
-}
-.shape-order li {
-  display: flex;
+  gap: 2px;
   align-items: center;
-  gap: 6px;
-  border: 1px solid var(--vscode-panel-border, #444);
-  padding: 5px;
+  padding: 6px;
+  border: 1px solid var(--vscode-panel-border, #555);
+  background: var(--vscode-editor-background, #1e1e1e);
+}
+.toolbar-preview button {
+  position: relative;
+  cursor: grab;
+}
+.toolbar-preview button > * {
+  pointer-events: none;
+}
+.toolbar-preview [data-drop]::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -2px;
+  width: 3px;
+  background: var(--vscode-focusBorder, #007acc);
+}
+.toolbar-preview [data-drop='after']::after {
+  left: auto;
+  right: -2px;
+}
+.toolbar-edit {
+  margin-top: 8px;
+  flex-wrap: wrap;
 }
 .shape-choices {
   display: grid;

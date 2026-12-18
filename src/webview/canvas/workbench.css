@@ -142,7 +142,6 @@ summary:focus-visible,
   .legend button,
   .inspector-close,
   .settings-close,
-  .shape-order button,
   .shape-selection-grid button,
   .relationship-options button
 ) {
@@ -166,7 +165,6 @@ summary:focus-visible,
     .legend button,
     .inspector-close,
     .settings-close,
-    .shape-order button,
     .shape-selection-grid button,
     .relationship-options button
   ):where(:hover):not(:disabled) {

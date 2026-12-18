@@ -1,3 +1,4 @@
+import { validToolbar, type ToolbarItem } from '../rendering/toolbar';
 import { exportImageLimits } from '../images/export';
 import { imageLimits, type BoardImagePlan } from '../images/types';
 import { parseHotkeys, type Hotkeys } from './hotkeys';
@@ -83,7 +84,7 @@ export type Intent =
     }
   | { type: 'setHotkeys'; hotkeys: Hotkeys; expected: Hotkeys }
   | { type: 'setGridWidth'; width: number }
-  | { type: 'setToolbar'; shapes: Shape[] }
+  | { type: 'setToolbar'; items: ToolbarItem[] }
   | { type: 'saveShape'; definition: CustomShape; expected: CustomShape }
   | { type: 'copyLegend' }
   | { type: 'organizeLegend'; legendRevision: string; rows: LegendRow[] }
@@ -356,13 +357,7 @@ export function parseClientMessage(value: unknown): ClientMessage {
       );
       break;
     case 'setToolbar':
-      invariant(
-        Array.isArray(intent.shapes) &&
-          intent.shapes.length <= 200 &&
-          intent.shapes.every(isShape) &&
-          new Set(intent.shapes).size === intent.shapes.length,
-        'Invalid toolbar shapes.',
-      );
+      invariant(validToolbar(intent.items), 'Invalid toolbar layout.');
       break;
     case 'saveShape':
       validateCustomShape(intent.definition);

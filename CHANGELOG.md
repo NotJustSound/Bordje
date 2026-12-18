@@ -4,6 +4,7 @@
 
 - Settings now follow the VS Code theme, save valid edits automatically and
   include Undo. Find grid width and compact display toggles under UI.
+- Preview and rearrange the full drawing toolbar, hide controls and add dividers.
 
 ## 1.0.2
 

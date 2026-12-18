@@ -226,7 +226,9 @@ for (const theme of [
     await expect(typeEditor).toHaveCount(0);
     await settings.click();
     const dialog = page.getByRole('dialog', { name: 'Bordje settings' });
-    const display = dialog.getByRole('button', { name: 'Show Legend' });
+    const display = dialog
+      .getByRole('region', { name: 'Canvas display' })
+      .getByRole('button', { name: 'Show Legend' });
     await expect(display).toHaveAttribute('aria-pressed', 'true');
     await expect(display.locator('svg')).toHaveCSS('width', '24px');
     await expect(dialog.getByRole('tab', { name: 'UI' })).toHaveAttribute(

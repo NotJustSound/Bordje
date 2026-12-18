@@ -70,7 +70,7 @@
             "sticky",
             "text"
           ],
-          "description": "Shape IDs shown in the drawing toolbar, in display order. Use the Settings gear in a board to select shapes or apply the Basic and Flowchart presets."
+          "description": "Drawing toolbar order. Use Settings in a board to arrange buttons, shapes and dividers. A list of only shape IDs keeps the default buttons."
         },
         "bordje.hotkeys": {
           "type": "object",

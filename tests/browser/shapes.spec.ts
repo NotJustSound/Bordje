@@ -1,3 +1,5 @@
+import { defaultToolbar } from '../../src/board/rendering/toolbar';
+import { isShape } from '../../src/board/rendering/shapes';
 import { createLegendType } from '../../src/board/legend/instances';
 import { defaultSyntaxColours } from '../../src/board/rendering/colours';
 import { test, expect, type Page } from '@playwright/test';
@@ -44,7 +46,10 @@ async function fixture(page: Page) {
   const messages: unknown[] = [];
   let board = createBoard(randomUUID(), 'Shape tests');
   let revision = 1;
-  let library: ShapeLibrary = { shapes: [], toolbar: [...basicShapes] };
+  let library: ShapeLibrary = {
+    shapes: [],
+    toolbar: defaultToolbar(basicShapes),
+  };
   let legend: LegendState = { catalog: emptyCatalog(), revision: 'missing' };
   const post = (data: HostMessage) =>
     page.evaluate(
@@ -96,7 +101,7 @@ async function fixture(page: Page) {
       revision++;
     } else if (intent.type === 'setGridWidth') gridWidth = intent.width;
     else if (intent.type === 'setToolbar')
-      library = { ...library, toolbar: intent.shapes };
+      library = { ...library, toolbar: intent.items };
     else if (intent.type === 'importSvg')
       library = { ...library, shapes: [custom] };
     else if (intent.type === 'saveShape')
@@ -249,10 +254,12 @@ test('flowchart preset exposes all 23 symbols, supports ordering, and draws thei
   await page.getByRole('tab', { name: 'UI', exact: true }).click();
   await dialog.getByRole('button', { name: 'Flowchart preset' }).click();
   await dialog
-    .getByRole('button', { name: 'Move Document up', exact: true })
-    .click();
-  await expect.poll(() => host.library().toolbar.length).toBe(23);
-  expect(host.library().toolbar.slice(0, 3)).toEqual([
+    .getByRole('button', { name: 'Document', exact: true })
+    .press('ArrowLeft');
+  await expect
+    .poll(() => host.library().toolbar.filter(isShape).length)
+    .toBe(23);
+  expect(host.library().toolbar.filter(isShape).slice(0, 3)).toEqual([
     'start-end',
     'document',
     'process',
@@ -388,7 +395,9 @@ test('toolbar groups select or clear their items and show partial selections', a
       .getByRole('checkbox', { name: 'Document', exact: true }),
   ).toBeChecked();
   await basic.uncheck();
-  await expect.poll(() => host.library().toolbar).toEqual([...flowchartShapes]);
+  await expect
+    .poll(() => host.library().toolbar.filter(isShape))
+    .toEqual([...flowchartShapes]);
   await page.getByRole('tab', { name: 'UI', exact: true }).click();
   await dialog
     .getByRole('button', { name: 'Import SVG…', exact: true })
@@ -399,7 +408,9 @@ test('toolbar groups select or clear their items and show partial selections', a
   });
   await customGroup.check();
   await flowchart.uncheck();
-  await expect.poll(() => host.library().toolbar).toEqual([custom.id]);
+  await expect
+    .poll(() => host.library().toolbar.filter(isShape))
+    .toEqual([custom.id]);
 });
 test('legend import selects the returned shape, previews it, and saves a reusable type', async ({
   page,
@@ -712,7 +723,9 @@ test('Settings applies valid edits, navigates tabs and undoes without changing t
   const width = dialog.getByLabel('Grid width', { exact: true });
   await width.fill('35');
   await expect.poll(host.gridWidth).toBe(35);
-  const legend = dialog.getByRole('button', { name: 'Show Legend' });
+  const legend = dialog
+    .getByRole('region', { name: 'Canvas display' })
+    .getByRole('button', { name: 'Show Legend' });
   await legend.click();
   await expect(legend).toHaveAttribute('aria-pressed', 'false');
   await legend.press('Control+z');
@@ -740,4 +753,41 @@ test('Settings rejects invalid grid widths and allows retry after a host failure
   await width.fill('41');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect.poll(host.gridWidth).toBe(41);
+});
+
+test('toolbar preview reorders actions, protects Settings and manages dividers', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  const bar = page.getByRole('toolbar', { name: 'Drawing tools' });
+  await bar.getByRole('button', { name: 'Settings' }).click();
+  const dialog = page.getByRole('dialog');
+  const preview = dialog.getByRole('group', { name: 'Toolbar preview' });
+  const settings = preview.getByRole('button', { name: 'Settings' });
+  await settings.click();
+  await expect(
+    dialog.getByRole('button', { name: 'Remove selected' }),
+  ).toBeDisabled();
+  await expect(
+    dialog.getByRole('checkbox', { name: 'Settings' }),
+  ).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: 'Support Bordje' }).uncheck();
+  await expect(bar.getByRole('button', { name: 'Support Bordje' })).toHaveCount(
+    0,
+  );
+  await dialog.getByRole('button', { name: 'Add divider' }).click();
+  await expect(bar.getByRole('separator')).toHaveCount(3);
+  await dialog.getByRole('button', { name: 'Remove selected' }).click();
+  await expect(bar.getByRole('separator')).toHaveCount(2);
+  await preview
+    .getByRole('button', { name: 'Open as JSON' })
+    .dragTo(preview.getByRole('button', { name: 'Select', exact: true }), {
+      targetPosition: { x: 3, y: 10 },
+    });
+  await expect.poll(() => host.library().toolbar[0]).toBe('json');
+  await expect(bar.getByRole('button').nth(1)).toHaveAccessibleName(
+    'Open as JSON',
+  );
+  await dialog.getByRole('button', { name: 'Undo settings change' }).click();
+  await expect.poll(() => host.library().toolbar[0]).toBe('select');
 });

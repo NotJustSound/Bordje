@@ -1,6 +1,9 @@
+import type { ToolbarItem } from '../../board/rendering/toolbar';
+import { ToolbarSettings } from './toolbar-settings';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   basicShapes,
+  isShape,
   flowchartShapes,
   shapeName,
   flowchartDescriptions,
@@ -69,8 +72,15 @@ export function SettingsDialog({
     { id: 'hotkeys', label: 'Hotkeys' },
   ];
   const library = useContext(ShapeContext);
-  const order = library.toolbar;
-  const [drag, setDrag] = useState<Shape>();
+  const order = library.toolbar.filter(isShape);
+  function update(items: ToolbarItem[]) {
+    if (items.join() !== library.toolbar.join())
+      edit(
+        { type: 'setToolbar', items },
+        { type: 'setToolbar', items: library.toolbar },
+      );
+  }
+
   const [draft, setDraft] = useState<{
     expected: CustomShape;
     definition: CustomShape;
@@ -98,7 +108,31 @@ export function SettingsDialog({
     send(history[history.length - 1]);
   }
   function setOrder(shapes: Shape[]) {
-    edit({ type: 'setToolbar', shapes }, { type: 'setToolbar', shapes: order });
+    // Retain every existing control and divider when changing the shape selection.
+    const items = library.toolbar.filter(
+      (item) => !isShape(item) || shapes.includes(item),
+    );
+    const additions = shapes.filter((shape) => !order.includes(shape));
+    const last = items.reduce(
+      (index, item, i) => (isShape(item) ? i : index),
+      -1,
+    );
+    const first = library.toolbar.findIndex(isShape);
+    items.splice(
+      last >= 0 ? last + 1 : first >= 0 ? first : items.length,
+      0,
+      ...additions,
+    );
+    update(items);
+  }
+  function preset(shapes: readonly Shape[]) {
+    const items = library.toolbar.filter((item) => !isShape(item));
+    const first = library.toolbar.findIndex(isShape);
+    update([
+      ...items.slice(0, first < 0 ? items.length : first),
+      ...shapes,
+      ...(first < 0 ? [] : items.slice(first)),
+    ]);
   }
   const delay = useDelayedEdit();
   const current = library.shapes.find(
@@ -134,11 +168,6 @@ export function SettingsDialog({
       ? [{ name: 'Custom', ids: library.shapes.map((shape) => shape.id) }]
       : []),
   ];
-  const move = (id: Shape, target: Shape) => {
-    const next = order.filter((item) => item !== id);
-    next.splice(next.indexOf(target), 0, id);
-    setOrder(next);
-  };
   return (
     <div
       className="shape-manager"
@@ -235,21 +264,15 @@ export function SettingsDialog({
           >
             {appearance}
             {grid}
-            <h3>Toolbar shapes</h3>
-            <p>
-              Choose visible shapes. Drag selected shapes to reorder, or use the
-              arrow buttons. Saved to your VS Code user settings.
-            </p>
+            <ToolbarSettings update={update} disabled={disabled} />
+            <h3>Shapes</h3>
             <div className="legend-actions">
-              <button
-                disabled={disabled}
-                onClick={() => setOrder([...basicShapes])}
-              >
+              <button disabled={disabled} onClick={() => preset(basicShapes)}>
                 Basic preset
               </button>
               <button
                 disabled={disabled}
-                onClick={() => setOrder([...flowchartShapes])}
+                onClick={() => preset(flowchartShapes)}
               >
                 Flowchart preset
               </button>
@@ -261,46 +284,6 @@ export function SettingsDialog({
               </button>
             </div>
             {library.error && <p role="alert">{library.error}</p>}
-            <ol className="shape-order">
-              {order.map((id, index) => (
-                <li
-                  key={id}
-                  draggable={!disabled}
-                  onDragStart={() => setDrag(id)}
-                  onDragOver={(event) => event.preventDefault()}
-                  onDrop={() => {
-                    if (drag && drag !== id) move(drag, id);
-                    setDrag(undefined);
-                  }}
-                >
-                  <span className="shape-preview">
-                    <ShapeArtwork shape={id} />
-                  </span>
-                  <span>{shapeName(id, library.shapes)}</span>
-                  <button
-                    disabled={disabled || index === 0}
-                    aria-label={`Move ${shapeName(id, library.shapes)} up`}
-                    onClick={() => move(id, order[index - 1])}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    disabled={disabled || index === order.length - 1}
-                    aria-label={`Move ${shapeName(id, library.shapes)} down`}
-                    onClick={() => {
-                      const next = [...order];
-                      [next[index], next[index + 1]] = [
-                        next[index + 1],
-                        next[index],
-                      ];
-                      setOrder(next);
-                    }}
-                  >
-                    ↓
-                  </button>
-                </li>
-              ))}
-            </ol>
             {groups.map((group) => (
               <fieldset
                 className="shape-group"

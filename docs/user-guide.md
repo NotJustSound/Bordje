@@ -119,7 +119,11 @@ Drag the handle, enter a percentage, or use the arrows to step by 1%.
 
 ![Colour picker with palette swatches and a brightness slider.](images/colour-selection.png)
 
-**Settings → UI** selects and reorders toolbar shapes. Basic and Flowchart presets
+In **Settings → UI**, drag a preview icon to the highlighted position or use
+Left and Right to move it. Select a button to insert a divider after it or
+remove the button. Settings always stays available. Use the checkboxes to
+restore hidden controls or choose **Reset toolbar** to restore the default layout.
+Basic and Flowchart presets
 include the common tools and 23 flowchart symbols; all shapes remain available in
 shape pickers. **Import SVG…** adds a custom shape. Project copies live in
 `bordje.shapes.json`; keep it with your boards so teammates see the same shapes.

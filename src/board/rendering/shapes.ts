@@ -150,7 +150,7 @@ export interface CustomShape {
 }
 export interface ShapeLibrary {
   shapes: CustomShape[];
-  toolbar: Shape[];
+  toolbar: import('./toolbar').ToolbarItem[];
   error?: string;
 }
 export function shapeName(shape: Shape, library: CustomShape[] = []): string {
