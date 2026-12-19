@@ -80,12 +80,15 @@ to help fund improvements and bug fixes.
 ## Standalone browser version
 
 Open [bordje.dev](https://bordje.dev) in a desktop Chromium browser to edit
-boards without VS Code.
+boards without VS Code. Bordje saves one draft in this browser profile and
+restores it when you return. **New board** and **Open board** replace the
+draft. Clearing site data can remove it.
 
 To work offline, open **bordje.html** in your browser. Get the file from the
 **bordje-standalone** CI artifact or
 [build it locally](docs/development.md#standalone-browser-build).
 
-Changes stay in the tab until you choose **Save board** or press
-**Ctrl/Cmd+S** to save a copy. Workspace files, managed images, custom workspace
+When working offline or if browser storage is unavailable, changes stay in
+the tab. Use **Save board** or **Ctrl/Cmd+S** to download a copy at any time.
+The original file stays untouched. Workspace files, managed images, custom workspace
 shapes and MCP tools require the VS Code extension.
