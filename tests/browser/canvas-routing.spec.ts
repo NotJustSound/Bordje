@@ -1,6 +1,7 @@
 import { test, expect, type Locator } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { defaultVisual, allObjects } from '../../src/board/model';
+import { connectorGap } from '../../src/board/layout/routing';
+import { createBoard, defaultVisual, allObjects } from '../../src/board/model';
 import { parseClientMessage } from '../../src/board/protocol/messages';
 import {
   fixture,
@@ -224,6 +225,103 @@ for (const orientation of ['vertical', 'horizontal'] as const) {
     }
   });
 }
+
+test('all four connection anchors survive selection, resize, host refresh and Undo', async ({
+  page,
+}) => {
+  const board = createBoard(randomUUID(), 'Movement system');
+  const source = randomUUID();
+  board.nodes.push({ id: source, text: 'Centre' });
+  board.layout.objects[source] = defaultVisual({ x: 400, y: 300 });
+  for (const [sourceSide, targetSide, x, y] of [
+    ['top', 'bottom', 400, 60],
+    ['right', 'left', 760, 300],
+    ['bottom', 'top', 400, 540],
+    ['left', 'right', 40, 300],
+  ] as const) {
+    const id = randomUUID(),
+      target = randomUUID();
+    board.nodes.push({ id: target, text: sourceSide });
+    board.layout.objects[target] = defaultVisual({ x, y });
+    board.edges.push({ id, source, target, label: '', direction: 'forward' });
+    board.layout.connectors[id] = {
+      routing: 'straight',
+      sourceSide,
+      targetSide,
+    };
+  }
+  const host = await fixture(page, true, board);
+  const centre = page.getByTestId(`rf__node-${source}`);
+  const anchors = (id: string) => {
+    const { x, y, width, height } = host.getBoard().layout.objects[id];
+    return {
+      top: [x + width / 2, y - connectorGap],
+      right: [x + width + connectorGap, y + height / 2],
+      bottom: [x + width / 2, y + height + connectorGap],
+      left: [x - connectorGap, y + height / 2],
+    };
+  };
+  const checkAnchors = async () => {
+    for (const { id, target } of board.edges) {
+      const { sourceSide, targetSide } = board.layout.connectors[id];
+      const path = page
+        .getByTestId(`rf__edge-${id}`)
+        .locator('.react-flow__edge-interaction');
+      await expect
+        .poll(() =>
+          path.evaluate((element: SVGPathElement) =>
+            [0, element.getTotalLength()].map((distance) => {
+              const { x, y } = element.getPointAtLength(distance);
+              return [Math.round(x), Math.round(y)];
+            }),
+          ),
+        )
+        .toEqual([anchors(source)[sourceSide], anchors(target)[targetSide]]);
+    }
+  };
+
+  await checkAnchors();
+  await expect(page.locator('.connector-controls-layer')).toHaveCount(0);
+  await centre.click();
+  await expect(centre.locator('.react-flow__handle.active')).toHaveCount(4);
+  await checkAnchors();
+
+  const original = host.getBoard().layout.objects[source];
+  const corner = centre.locator(
+    '.react-flow__resize-control.handle.bottom.right',
+  );
+  const box = (await corner.boundingBox())!;
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y + 40, { steps: 5 });
+  await page.mouse.up();
+  await expect
+    .poll(() => host.getBoard().layout.objects[source].width)
+    .toBeGreaterThan(original.width);
+  await checkAnchors();
+
+  const edge = page.getByTestId(`rf__edge-${board.edges[0].id}`);
+  await edge.dispatchEvent('click');
+  await expect(page.locator('.connector-controls-layer')).toHaveCount(1);
+  await expect(centre.locator('.react-flow__handle.active')).toHaveCount(0);
+  await host.externalText(source, 'Refreshed');
+  await expect(card(page, 'Refreshed')).toBeVisible();
+  await checkAnchors();
+
+  await edge.dispatchEvent('dblclick');
+  const editor = page.getByLabel('Connection text', { exact: true });
+  await expect(editor).toBeFocused();
+  await expect(page.locator('.connector-controls-layer')).toHaveCount(0);
+  await editor.press('Escape');
+  await expect(page.locator('.connector-controls-layer')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect
+    .poll(() => host.getBoard().layout.objects[source])
+    .toEqual(original);
+  await checkAnchors();
+});
 
 test('consecutive host refreshes keep connected nodes initialized', async ({
   page,

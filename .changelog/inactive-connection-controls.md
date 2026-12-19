@@ -1,0 +1,1 @@
+- Improved pan and zoom performance on large boards by drawing connection controls only when needed.

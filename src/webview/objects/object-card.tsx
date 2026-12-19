@@ -298,7 +298,7 @@ export function ObjectCard({
             createAdjacent(side);
           }}
         >
-          <span aria-hidden="true">{sideArrow[side]}</span>
+          {selected && <span aria-hidden="true">{sideArrow[side]}</span>}
         </Handle>
       ))}
       {selected &&
