@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.12
+
+### Improvements
+
+- The full changelog is now available in the repository root, with changes grouped by type for each release.
+
 ## 1.0.11
 
 ### Performance
