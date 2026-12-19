@@ -144,8 +144,9 @@ release versioning or VS Code compatibility work, and
 performance-affecting work.
 
 Independent branches start from freshly fetched `origin/main` and integrate
-upstream changes before final validation. Agents push validated topic branches
-and open PRs by default. The user decides when to merge.
+upstream changes before final validation. Simultaneous tasks use persistent
+sibling worktrees so unfinished edits survive restarts. Agents push validated
+topic branches and open PRs by default. The user decides when to merge.
 CI checks pull requests and GitHub
 merge groups before release. The [merge queue](development.md#merge-queue)
 requires separate repository configuration.

@@ -98,6 +98,11 @@ participate. Group-template definitions remain separate and are preserved.
 - Start independent tasks from freshly fetched `origin/main`, never another
   unfinished branch. Use separate Git worktrees for simultaneous local tasks.
   Earlier PR checks can continue while the next task starts.
+- Keep checkouts, worktrees and everything needed to resume a task on persistent
+  storage. Create worktrees beside the main checkout (for example,
+  `../bordje-<task>`). If that location requires permission, request it.
+  Never use `/tmp` or another temporary directory for active work. Only use
+  temporary storage for disposable files that can be regenerated.
 - Before final validation, fetch `origin/main` again and merge any new commits
   into the task branch. Resolve clear conflicts preserving both changes and
   ask about incompatible requirements. Validate the combined result again

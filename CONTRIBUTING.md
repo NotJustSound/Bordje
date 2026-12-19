@@ -19,9 +19,19 @@ Commit lockfile changes alongside dependency changes.
 
 Agents follow [AGENTS.md](AGENTS.md) for validation, commits and PR creation.
 
-For simultaneous local tasks, replace the switch command with
-`git worktree add --no-track -b feat/describe-the-change ../bordje-change origin/main`.
-Run `npm ci` in the new worktree. Keep independent changes on separate branches.
+For simultaneous local tasks, create a sibling worktree on persistent storage
+in place of the switch command. Temporary directories such as `/tmp` can be
+cleared at restart, taking uncommitted edits with them.
+
+```sh
+git worktree add --no-track -b feat/describe-the-change ../bordje-change origin/main
+cd ../bordje-change
+npm ci
+```
+
+Keep files needed to resume the task in the worktree. Use its Git-ignored
+`.local/` directory for private notes and benchmark baselines. After a restart,
+run `git worktree list` to find the task directory and resume there.
 
 Before final validation, fetch again on the topic branch. If `origin/main`
 has advanced, save your work, merge from a clean working tree and restore
