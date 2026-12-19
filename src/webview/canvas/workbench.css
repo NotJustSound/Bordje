@@ -285,11 +285,6 @@ summary:focus-visible {
   min-width: 0;
   min-height: 0;
 }
-/* Keep panning stable; ZoomRasterization briefly clears this after zooming so
-   Chromium redraws SVG and text at the new scale. */
-.canvas .react-flow__viewport {
-  will-change: transform;
-}
 .drawing .react-flow__pane {
   cursor: crosshair;
 }
