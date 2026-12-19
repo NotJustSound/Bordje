@@ -1,5 +1,6 @@
 import { BoardName } from '../toolbars/board-name';
 import { DrawingTools } from '../toolbars/drawing-tools';
+import { usePanGesture } from './pan-gesture';
 import { CanvasContextMenu, type MenuTarget } from './context-menu';
 import {
   SelectionTextEditor,
@@ -176,6 +177,13 @@ export function Canvas() {
     revision: 'missing',
   });
   const [explicitSelection, setExplicitSelection] = useState(new Set<string>());
+  const updateExplicitSelection = useCallback((ids: Set<string>) => {
+    setExplicitSelection((previous) =>
+      previous.size === ids.size && [...previous].every((id) => ids.has(id))
+        ? previous
+        : ids,
+    );
+  }, []);
   const [nodes, setNodes, onNodesChange] = useNodesState<ObjectNode>([]);
   const keyboardSequence = useRef<
     { key: string; time: number; selection: string } | undefined
@@ -302,6 +310,7 @@ export function Canvas() {
   const [connectionPreview, setConnectionPreview] = useState<DropPreviewData>();
   const draggingType = useRef<string | false>(false);
   const [menu, setMenu] = useState<MenuTarget>();
+  const pan = usePanGesture(setMenu);
   const [exportSelection, setExportSelection] = useState<string[]>();
   const [imageBusy, setImageBusy] = useState(false);
   const [imageNotice, setImageNotice] = useState<string>();
@@ -372,12 +381,7 @@ export function Canvas() {
       );
     });
     const explicitIds = new Set(hits.map((node) => node.id));
-    setExplicitSelection((previous) =>
-      previous.size === explicitIds.size &&
-      [...previous].every((id) => explicitIds.has(id))
-        ? previous
-        : explicitIds,
-    );
+    updateExplicitSelection(explicitIds);
     const ids = new Set(
       linkedSelectionIds(
         board,
@@ -422,6 +426,7 @@ export function Canvas() {
   }, [
     areaSelecting,
     selectionRect,
+    updateExplicitSelection,
     board,
     nodes,
     edges,
@@ -1111,7 +1116,7 @@ export function Canvas() {
     editing,
     revision: () => revision.current,
     labelMenu: (id, x, y) =>
-      setMenu({
+      pan.showMenu({
         id,
         ids: [id],
         x: Math.min(x, window.innerWidth - 190),
@@ -2107,7 +2112,9 @@ export function Canvas() {
             }}
           >
             <ReactFlow<ObjectNode, ConnectorEdge>
+              {...pan.handlers}
               onPointerDownCapture={(event) => {
+                if (pan.start(event)) return;
                 const target = event.target as HTMLElement;
                 if (
                   target.closest(
@@ -2124,7 +2131,7 @@ export function Canvas() {
                 );
                 if (id) explicitIds.add(id);
                 if (!id || !board) {
-                  setExplicitSelection(explicitIds);
+                  updateExplicitSelection(explicitIds);
                   lastClickedGroup.current = undefined;
                   enteredGroup.current = undefined;
                   return;
@@ -2150,7 +2157,7 @@ export function Canvas() {
                 else enteredGroup.current = undefined;
                 const individual =
                   !!groupKey && enteredGroup.current === groupKey;
-                setExplicitSelection(explicitIds);
+                updateExplicitSelection(explicitIds);
                 const ids =
                   object.kind === 'group'
                     ? selectionIds(board, [id])
@@ -2403,7 +2410,7 @@ export function Canvas() {
               }}
               onEdgeContextMenu={(e, edge) => {
                 e.preventDefault();
-                setMenu({
+                pan.showMenu({
                   id: edge.id,
                   ids: selectedEdges.some((item) => item.id === edge.id)
                     ? selectedEdges.map((item) => item.id)
@@ -2414,7 +2421,7 @@ export function Canvas() {
               }}
               onNodeContextMenu={(e, n) => {
                 e.preventDefault();
-                setMenu({
+                pan.showMenu({
                   id: n.id,
                   ids: selected.some((item) => item.id === n.id)
                     ? selected.map((item) => item.id)

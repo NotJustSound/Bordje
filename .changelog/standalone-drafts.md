@@ -1,0 +1,1 @@
+- bordje.dev now saves your current board in this browser and restores it when you return. Use **Save board** to download a copy before clearing site data.

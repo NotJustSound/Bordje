@@ -14,6 +14,7 @@
   </head>
   <body>
     <input type="file" id="file" accept=".json" hidden />
+    <p id="storage-warning" role="alert" hidden></p>
     <div id="root"></div>
     <dialog id="json-view">
       <button>Close</button>
@@ -26,9 +27,14 @@
         Open a .bordje.json file or start a new board. Choose a shape, click the
         canvas and type. Click outside to finish editing.
       </p>
+      <p id="draft-help" hidden>
+        Bordje saves one draft in this browser profile and restores it when you
+        return. New and Open replace the draft. Clearing site data can remove
+        it.
+      </p>
       <p>
-        Download a copy to keep your changes. The original file stays untouched.
-        Check your downloads before closing this tab.
+        Use Save board (Ctrl/Cmd+S) to download a copy. The original file stays
+        untouched. Check your downloads before closing this tab.
       </p>
       <p>
         Settings and Undo history last for this session. Use the VS Code

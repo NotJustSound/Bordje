@@ -1,0 +1,1 @@
+- Start panning large boards more quickly and keep the current selection when dragging with Space or the middle or right mouse button over objects, groups and connections.

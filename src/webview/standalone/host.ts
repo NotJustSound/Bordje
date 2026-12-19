@@ -23,8 +23,9 @@ import {
 import { defaultToolbar } from '../../board/rendering/toolbar';
 import { defaultUiPreferences } from '../settings/ui-settings';
 import { editBoard, type Edit } from './edits';
+import { hosted, openDraft, writeDraft } from './draft';
 
-export function blankBoard() {
+function blankBoard() {
   return {
     ...createBoard(crypto.randomUUID(), 'Untitled'),
     legend: emptyCatalog(),
@@ -32,7 +33,12 @@ export function blankBoard() {
 }
 
 let board: Board = blankBoard();
+// Keep replacement confirmation independent of browser autosave.
 let saved = board;
+let draftRevision = -1;
+let db: IDBDatabase | undefined;
+let writing = false;
+let warning = '';
 let revision = 0;
 let legendRevision = 0;
 let pending = false;
@@ -51,8 +57,57 @@ const settings: Pick<
   },
 };
 
+let restoring = hosted;
+const ready = restoreDraft();
+
+async function restoreDraft() {
+  if (!hosted) return;
+  try {
+    const stored = await openDraft();
+    db = stored.db;
+    if (stored.text !== undefined) {
+      invariant(typeof stored.text === 'string', 'Invalid draft.');
+      load(parseBoard(stored.text));
+      draftRevision = revision;
+    }
+  } catch {
+    warning = db
+      ? 'The browser draft is invalid. Bordje opened a blank board.'
+      : 'Browser storage is unavailable. Autosave is off.';
+  } finally {
+    restoring = false;
+  }
+}
+
+// Reuse the edit's serialized board where available. New clears the draft.
+async function autosave(text?: string | null) {
+  if (!db) return;
+  const current = revision;
+  writing = true;
+  try {
+    await writeDraft(db, text === undefined ? serializeBoard(board) : text);
+    if (current !== revision) return;
+    draftRevision = current;
+    warning = '';
+  } catch {
+    if (current !== revision) return;
+    warning = 'Autosave failed. An older draft may open next time.';
+  } finally {
+    if (current === revision) {
+      writing = false;
+      changed();
+    }
+  }
+}
+
 export function status() {
-  return { name: board.name, dirty: saved !== board, pending };
+  return {
+    name: board.name,
+    dirty: writing || (board !== saved && revision !== draftRevision),
+    pending,
+    restoring,
+    warning: warning && warning + ' Use Save board to download a copy.',
+  };
 }
 
 function changed() {
@@ -86,7 +141,7 @@ function load(next: Board) {
   revision++;
 }
 
-export function replaceDocument(next: Board) {
+export function replaceDocument(next?: Board) {
   invariant(!pending, 'Finish the current edit first.');
   if (
     board !== saved &&
@@ -95,10 +150,11 @@ export function replaceDocument(next: Board) {
     )
   )
     return false;
-  load(next);
+  load(next ?? blankBoard());
   saved = board;
   past.length = future.length = 0;
   copied = undefined;
+  void autosave(next ? undefined : null);
   changed();
   return true;
 }
@@ -227,6 +283,7 @@ async function handle(message: Extract<ClientMessage, { type: 'intent' }>) {
         past.push(previous);
         if (past.length > 50) past.shift();
         future.length = 0;
+        void autosave(text);
       }
       result.focusId = edit.focusId;
       result.selectionIds = edit.selectionIds;
@@ -249,7 +306,7 @@ export function acquireVsCodeApi(): typeof import('../vscode-api').vscode {
     postMessage(message) {
       switch (message.type) {
         case 'ready':
-          queueMicrotask(publish);
+          void ready.then(publish);
           break;
         case 'intent':
           void handle(message);
@@ -262,6 +319,7 @@ export function acquireVsCodeApi(): typeof import('../vscode-api').vscode {
           if (!next) return;
           (undo ? future : past).push(board);
           load(next);
+          void autosave();
           publish();
           break;
         }

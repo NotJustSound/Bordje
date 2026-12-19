@@ -38,8 +38,10 @@ The owner manages visibility, branch protection and the Marketplace publisher.
 - `src/webview/standalone` hosts the same canvas in one offline HTML file.
   A browser-only build injects a local implementation of the webview message
   API. It validates boards and embedded Legends, tracks revisions and bounded
-  Undo/Redo in memory, and downloads a copy on request. No workspace access,
-  automatic saving or MCP bridge is available in this host.
+  Undo/Redo in memory, and downloads a copy on request. Over HTTP(S) it restores
+  one IndexedDB draft before publishing the initial board and saves committed
+  changes, including Undo/Redo. Local files skip storage. This host has no
+  workspace access or MCP bridge.
 - `src/mcp`: stdio server connected to authenticated local extension hosts.
 - `src/cli`: explicit layout CLI; it writes results to stdout.
 - `src/test`: domain and real extension-host tests. `tests/browser`: Playwright
@@ -142,8 +144,9 @@ release versioning or VS Code compatibility work, and
 performance-affecting work.
 
 Independent branches start from freshly fetched `origin/main` and integrate
-upstream changes before final validation. Agents push validated topic branches
-and open PRs by default. The user decides when to merge.
+upstream changes before final validation. Simultaneous tasks use persistent
+sibling worktrees so unfinished edits survive restarts. Agents push validated
+topic branches and open PRs by default. The user decides when to merge.
 CI checks pull requests and GitHub
 merge groups before release. The [merge queue](development.md#merge-queue)
 requires separate repository configuration.

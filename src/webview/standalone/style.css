@@ -32,3 +32,16 @@ dialog pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+#storage-warning {
+  position: fixed;
+  z-index: 10000;
+  inset: auto 1rem 1rem;
+  margin: 0 auto;
+  max-width: 46rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #e8ad50;
+  border-radius: 0.5rem;
+  background: var(--vscode-editor-background);
+  color: #ffe2aa;
+  pointer-events: none;
+}
