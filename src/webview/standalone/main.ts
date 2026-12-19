@@ -1,6 +1,7 @@
 import { mountCanvas } from '../main';
 import { parseBoard, type Board } from '../../board/model';
-import { blankBoard, downloadBoard, replaceDocument, status } from './host';
+import { downloadBoard, replaceDocument, status } from './host';
+import { hosted } from './draft';
 import './style.css';
 
 // Only the local host dispatches canvas messages. Ignore other browsing contexts.
@@ -12,9 +13,20 @@ window.addEventListener(
   true,
 );
 const file = document.querySelector<HTMLInputElement>('#file')!;
+const root = document.querySelector<HTMLElement>('#root')!;
+const alert = document.querySelector<HTMLElement>('#storage-warning')!;
+if (hosted) {
+  document.querySelector('#about h2')!.textContent =
+    'Using Bordje in your browser';
+  document.querySelector('#draft-help')!.removeAttribute('hidden');
+}
 let opening = false;
 function refresh() {
-  const { name, dirty, pending } = status();
+  const { name, dirty, pending, restoring, warning } = status();
+  root.inert = restoring;
+  alert.hidden = !warning;
+  if (alert.textContent !== warning) alert.textContent = warning;
+  if (restoring) return;
   document.title = (dirty ? '* ' : '') + name + ' · Bordje';
   for (const button of document.querySelectorAll<HTMLButtonElement>(
     '.standalone-file-actions button, .standalone-help',
@@ -29,10 +41,10 @@ window.addEventListener('beforeunload', (event) => {
   }
 });
 
-function open(board: Board) {
+function open(board?: Board) {
   if (replaceDocument(board)) mountCanvas();
 }
-window.addEventListener('bordje-standalone-new', () => open(blankBoard()));
+window.addEventListener('bordje-standalone-new', () => open());
 window.addEventListener('bordje-standalone-open', () => file.click());
 file.addEventListener('change', async () => {
   const selected = file.files?.[0];
@@ -53,7 +65,7 @@ file.addEventListener('change', async () => {
   }
 });
 function download() {
-  if (opening || status().pending) return;
+  if (opening || status().pending || status().restoring) return;
   downloadBoard();
 }
 window.addEventListener('bordje-standalone-save', download);
