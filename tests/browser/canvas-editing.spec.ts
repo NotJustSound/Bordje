@@ -43,6 +43,14 @@ test('all drawing tools create objects and inline multiline editing commits or c
     await expect(input).toBeFocused();
     await expect(input).toHaveValue('');
     expect(host.getBoard().nodes[i].text).toBe('');
+    expect(
+      host.getBoard().layout.objects[host.getBoard().nodes[i].id],
+    ).toMatchObject({
+      width: 160,
+      height: 90,
+      heightMode: 'auto',
+      minHeight: 90,
+    });
     await page.keyboard.insertText(`${label}\nnotes`);
     await page.getByRole('button', { name: 'Select', exact: true }).click();
     await expect

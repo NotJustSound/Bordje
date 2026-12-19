@@ -95,6 +95,9 @@ completed strokes can be moved, resized, duplicated or deleted.
 
 ![Shape picker showing basic shapes, flowchart symbols and custom SVG import.](images/shape-selection.png)
 
+Most new shapes start at 160 × 90 with a fixed width and **Auto** height.
+They grow to fit the text and shrink back to a minimum height of 90.
+
 Selecting an object opens its floating toolbar: shape, colour, type label, text
 formatting, dimensions, comments, file links, and icons. Width and height can be fixed or
 fit automatically to text where supported. Drag resize handles for manual sizing.

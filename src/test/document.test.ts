@@ -884,7 +884,7 @@ suite('VS Code board documents', () => {
     });
     const after = parseBoard(document.getText());
     assert.equal(after.nodes[0].entries?.length, 3);
-    assert.equal(after.layout.objects[lower].y, 340);
+    assert.equal(after.layout.objects[lower].y, 310);
     assert.equal(after.edges.length, 0);
     await nativeEdit(document, 'undo');
     assert.deepEqual(parseBoard(document.getText()), before);

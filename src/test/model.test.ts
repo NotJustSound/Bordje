@@ -1891,7 +1891,7 @@ suite('Group membership gestures and insertion', () => {
     let board = createBoard(randomUUID(), 'Class config');
     for (const [id, y] of [
       [source, 100],
-      [lower, 220],
+      [lower, 190],
     ] as const)
       board = applyOperation(board, {
         type: 'addObject',
@@ -1913,12 +1913,12 @@ suite('Group membership gestures and insertion', () => {
     });
     assert.deepEqual(input, before);
     assert.equal(board.nodes.find((n) => n.id === groupId)?.entries?.length, 3);
-    assert.equal(board.layout.objects[sibling].y, 220);
+    assert.equal(board.layout.objects[sibling].y, 190);
     assert.equal(board.layout.objects[sibling].x, 100);
-    assert.equal(board.layout.objects[lower].y, 340);
+    assert.equal(board.layout.objects[lower].y, 280);
     assert.equal(
       board.layout.objects[groupId].height,
-      before.layout.objects[groupId].height + 120,
+      before.layout.objects[groupId].height + 90,
     );
     assert.deepEqual(board.edges, before.edges);
     assert.deepEqual(
@@ -1936,7 +1936,7 @@ suite('Directional sibling insertion', () => {
       const ids = Array.from({ length: 7 }, () => randomUUID());
       const horizontal = side === 'left' || side === 'right';
       const sign = side === 'left' || side === 'top' ? -1 : 1;
-      const step = horizontal ? 200 : 120;
+      const step = horizontal ? 160 : 90;
       // Lead, source, two successors, a gap, a parallel row, and a drawing.
       for (const [index, offset, cross] of [
         [0, -step, 0],
@@ -2015,7 +2015,7 @@ suite('Directional sibling insertion', () => {
         board = applyOperation(board, {
           type: 'addObject',
           node: { id, text: id },
-          visual: defaultVisual({ x, y }),
+          visual: { ...defaultVisual({ x, y }), width: 200, height: 120 },
         });
       }
       board = applyOperation(board, {
@@ -2029,7 +2029,7 @@ suite('Directional sibling insertion', () => {
         source,
         side,
         node: { id: added, text: 'Sibling' },
-        visual: defaultVisual({ x: 0, y: 0 }),
+        visual: { ...defaultVisual({ x: 0, y: 0 }), width: 200, height: 120 },
       });
       const geometry = next.layout.objects[added];
       assert.equal(

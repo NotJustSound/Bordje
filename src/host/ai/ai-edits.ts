@@ -301,7 +301,7 @@ export class BoardAiEdits {
         args.ids.map((id) =>
           this.resolveReference(id, args.revision, args.legendRevision),
         ),
-        { width: args.width ?? 200, height: args.height ?? 120 },
+        { width: args.width, height: args.height },
       ).map((anchor) => {
         const aliases = new Map(
           [

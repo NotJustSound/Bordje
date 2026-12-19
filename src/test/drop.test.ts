@@ -10,6 +10,7 @@ import {
   parseBoard,
   serializeBoard,
 } from '../board/model';
+import { fitObjectText } from '../board/layout/auto-size';
 import { parseClientMessage } from '../board/protocol/messages';
 import { BoardDocument } from '../host/document';
 import { dropFiles } from '../host/drop';
@@ -68,14 +69,11 @@ suite('Dropped file references in VS Code', () => {
       first.file,
       workspaceFiles(document.uri).relative(source.fsPath),
     );
-    assert.deepEqual(board.layout.objects[first.id], {
-      ...newObjectVisual({ x: -120, y: 230 }),
-      minHeight: 120,
-    });
-    assert.deepEqual(board.layout.objects[board.nodes[1].id], {
-      ...newObjectVisual({ x: 120, y: 230 }),
-      minHeight: 120,
-    });
+    for (const [index, node] of board.nodes.entries()) {
+      const expected = newObjectVisual({ x: [-120, 120][index], y: 230 });
+      fitObjectText(node, expected);
+      assert.deepEqual(board.layout.objects[node.id], expected);
+    }
     await document.save();
     assert.equal(
       parseBoard(await fs.readFile(document.uri.fsPath, 'utf8')).nodes.length,

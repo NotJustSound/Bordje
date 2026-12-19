@@ -64,7 +64,7 @@ export function defaultShapeSize(shape: Shape): {
     case 'database':
       return { width: 120, height: 160 };
     default:
-      return { width: 200, height: 120 };
+      return { width: 160, height: 90 };
   }
 }
 export const shapes: readonly BuiltinShape[] = [
