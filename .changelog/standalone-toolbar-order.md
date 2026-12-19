@@ -1,1 +1,0 @@
-- In the standalone browser version, Save board, Open board and New board now appear before the board name. Help sits beside Board comment.

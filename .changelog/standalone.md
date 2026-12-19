@@ -1,1 +1,0 @@
-- Open, edit and download Bordje boards offline in a desktop Chromium browser with the standalone `bordje.html` build.

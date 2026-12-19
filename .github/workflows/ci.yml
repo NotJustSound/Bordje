@@ -105,7 +105,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bordje-vsix
-          path: builds/*.vsix
+          path: |
+            builds/*.vsix
+            builds/CHANGELOG.md
           if-no-files-found: error
           overwrite: true
 
@@ -155,3 +157,53 @@ jobs:
         run: |
           gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
             -f "ref=refs/tags/v$VERSION" -f "sha=$GITHUB_SHA"
+
+  changelog:
+    name: Record published changelog
+    needs: [canvas, tag]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bordje-vsix
+          path: builds
+      - name: Update the changelog branch
+        id: record
+        env:
+          VERSION: ${{ needs.canvas.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch origin refs/heads/main:refs/remotes/origin/main
+          commit=$(node tools/record-changelog.mjs "$VERSION")
+          if [ -n "$commit" ]; then
+            git push origin "$commit:refs/heads/automation/release-changelog"
+            echo 'updated=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Open or reuse the changelog pull request
+        if: steps.record.outputs.updated == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.CHANGELOG_PR_TOKEN || github.token }}
+        run: |
+          branch=automation/release-changelog
+          url=$(gh pr list --base main --head "$branch" --state open --json url --jq '.[0].url // empty')
+          if [ -z "$url" ]; then
+            if ! url=$(gh pr create --base main --head "$branch" \
+              --title 'docs: update published changelog' \
+              --body 'Record the changelog included in the published VSIX and remove its processed notes. Merge through the normal queue.'); then
+              echo "::warning::Could not open the changelog PR. Use the link in the job summary."
+              url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1"
+            fi
+          fi
+          echo "[Open the changelog pull request]($url)" >> "$GITHUB_STEP_SUMMARY"

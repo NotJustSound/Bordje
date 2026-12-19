@@ -1,9 +1,63 @@
 # Changelog
 
-For releases after 1.0.2, see the [release notes](.changelog/) or run
-`npm run changelog` to generate the full history in `builds/CHANGELOG.md`.
+## 1.0.11
+
+### Performance
+
+- Reduced rendering work when panning and zooming large boards in VS Code and the standalone browser app.
+
+## 1.0.10
+
+- Maintenance release.
+
+## 1.0.9
+
+### Performance
+
+- Start panning large boards more quickly and keep the current selection when dragging with Space or the middle or right mouse button over objects, groups and connections.
+
+## 1.0.8
+
+### Features
+
+- bordje.dev now saves your current board in this browser and restores it when you return. Use **Save board** to download a copy before clearing site data.
+
+## 1.0.7
+
+### Performance
+
+- Improved pan and zoom performance on large boards by drawing connection controls only when needed.
+
+## 1.0.6
+
+### Improvements
+
+- In the standalone browser version, Save board, Open board and New board now appear before the board name. Help sits beside Board comment.
+
+## 1.0.5
+
+### Bug fixes
+
+- Fixed a bug where switching between width and height could append the new digits to the previous value.
+
+## 1.0.4
+
+### Features
+
+- Open, edit and download Bordje boards offline in a desktop Chromium browser with the standalone `bordje.html` build.
+
+### Improvements
+
+- The packaged changelog now groups changes by the version that shipped them.
+- Move standalone file actions into the drawing toolbar and remove its separate title and status bar.
+
+## 1.0.3
+
+- Maintenance release.
 
 ## 1.0.2
+
+### Features
 
 - Settings now follow the VS Code theme, save valid edits automatically and
   include Undo. Find grid width and compact display toggles under UI.
@@ -13,12 +67,16 @@ For releases after 1.0.2, see the [release notes](.changelog/) or run
 
 ## 1.0.1
 
+### Bug fixes
+
 - Fixed connectors doubling back between closely spaced objects when AI creates or
   reroutes them. For existing tangled connectors, use **Reset Position**.
 
 ## 1.0.0
 
 Initial public release, licensed under Apache License, Version 2.0.
+
+### Features
 
 - Brainstorming canvas with shapes, text, sticky notes, images and nested Group frames.
 - Reusable Legend types, labelled connectors, file links and explicit layout commands.
