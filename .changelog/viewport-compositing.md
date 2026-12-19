@@ -1,1 +1,0 @@
-- Reduced rendering work when panning and zooming large boards in VS Code and the standalone browser app.

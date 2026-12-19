@@ -56,7 +56,31 @@ function releaseRepo(t) {
   );
   git('add', 'package.json', 'package-lock.json', 'CHANGELOG.md');
   git('commit', '-qm', 'First');
-  return { cwd, git, prepare };
+  const generate = (version = '') => {
+    execFileSync(
+      process.execPath,
+      [
+        fileURLToPath(import.meta.resolve('./prepare-release.mjs')),
+        '--changelog',
+      ],
+      {
+        cwd,
+        env: { ...process.env, BORDJE_RELEASE_VERSION: version },
+        stdio: 'pipe',
+      },
+    );
+    return readFileSync(join(cwd, 'builds/CHANGELOG.md'), 'utf8');
+  };
+  const note = (name, text) =>
+    writeFileSync(join(cwd, '.changelog', name + '.md'), text);
+  const record = (version) =>
+    execFileSync(
+      process.execPath,
+      [fileURLToPath(import.meta.resolve('./record-changelog.mjs')), version],
+      { cwd, encoding: 'utf8', stdio: 'pipe' },
+    ).trim();
+  mkdirSync(join(cwd, '.changelog'));
+  return { cwd, git, prepare, generate, note, record };
 }
 
 test('release preparation stamps the runner only and rejects stale reruns', (t) => {
@@ -77,62 +101,149 @@ test('release preparation stamps the runner only and rejects stale reruns', (t) 
   assert.throws(() => prepare(), /merge-base/);
 });
 
-test('notes follow published tags across failed builds, retries and new series', (t) => {
-  const { cwd, git, prepare } = releaseRepo(t);
-  const generate = (version = '') => {
-    execFileSync(
-      process.execPath,
-      [
-        fileURLToPath(import.meta.resolve('./prepare-release.mjs')),
-        '--changelog',
-      ],
-      {
-        cwd,
-        env: { ...process.env, BORDJE_RELEASE_VERSION: version },
-        stdio: 'pipe',
-      },
-    );
-    return readFileSync(join(cwd, 'builds/CHANGELOG.md'), 'utf8');
-  };
-  const note = (name, text) =>
-    writeFileSync(join(cwd, '.changelog', name + '.md'), text);
+test('failed builds keep pending notes, grouped and sorted in the next package', (t) => {
+  const { cwd, git, prepare, generate, note } = releaseRepo(t);
   git('tag', 'v1.0.0');
-  mkdirSync(join(cwd, '.changelog'));
-  note('rename', '- Rename.');
+  note('rename', 'Type: feat\n\nRename.');
   git('add', '.changelog');
   git('commit', '-qm', 'Rename');
   assert.equal(prepare(), 'version=1.0.1\n');
-  assert.match(generate('1.0.1'), /## 1\.0\.1\n\n- Rename\./);
+  assert.match(generate('1.0.1'), /## 1\.0\.1\n\n### Features\n\n- Rename\./);
 
-  // The failed build left no tag. A fresh checkout includes another change.
   git('restore', 'package.json', 'package-lock.json');
-  note('settings', '- Settings.');
+  note('settings', 'Type: Fix\r\n\r\nSettings\r\n  now work.');
   git('add', '.changelog');
   git('commit', '-qm', 'Settings');
+  note('add', 'Type: feat\n\nAdd.');
   const preview = generate();
   assert.equal(
     preview,
-    '# Changelog\n\n## 1.0.1\n\n- Rename.\n- Settings.\n\n## 1.0.0\n\n- First.\n',
+    `# Changelog
+
+## 1.0.1
+
+### Features
+
+- Add.
+- Rename.
+
+### Bug fixes
+
+- Settings now work.
+
+## 1.0.0
+
+- First.
+`,
   );
   assert.equal(prepare(), 'version=1.0.1\n');
   assert.throws(() => generate('1.0.2'), /does not match/);
   assert.equal(generate('1.0.1'), preview);
+  assert.equal(
+    readFileSync(join(cwd, 'CHANGELOG.md'), 'utf8'),
+    '# Changelog\n\n## 1.0.0\n\n- First.\n',
+  );
+  assert.equal(git('diff', '--name-only', '--', '.changelog').toString(), '');
+});
+
+test('reject malformed notes and render all supported categories', (t) => {
+  const { git, generate, note } = releaseRepo(t);
+  git('tag', 'v1.0.0');
+  for (const bad of [
+    '- No type.',
+    'Type: other\n\nNo.',
+    'Type: feat',
+    'Type: feat\n## Version',
+    'Type: fix\nA.\n\nB.',
+  ]) {
+    note('test', bad);
+    assert.throws(() => generate(), /Expected Type:/);
+  }
+  note('test', 'Type: change\n\nImproved.');
+  note('speed', 'Type: perf\n\nFaster.');
+  note('api', 'Type: breaking\n\nChanged.');
+  assert.match(
+    generate(),
+    /### Breaking changes\n\n- Changed\.\n\n### Performance\n\n- Faster\.\n\n### Improvements\n\n- Improved\./,
+  );
+  note('bad name', 'Type: fix\n\nBad name.');
+  assert.throws(() => generate(), /Invalid release note filename/);
+});
+
+const branch = 'refs/remotes/origin/automation/release-changelog';
+const main = 'refs/remotes/origin/main';
+
+test('record only the published snapshot, preserving later changes on main', (t) => {
+  const { git, generate, note, record, prepare } = releaseRepo(t);
+  git('tag', 'v1.0.0');
+  note('first', 'Type: feat\nFirst feature.');
+  git('add', '.changelog');
+  git('commit', '-qm', 'First feature');
+  const packaged = generate();
+  assert.throws(() => record('1.0.1'));
   git('tag', 'v1.0.1');
-  git('restore', 'package.json', 'package-lock.json');
-  assert.equal(generate(), preview);
-  git('commit', '--allow-empty', '-qm', 'Tests');
+  note('later', 'Type: fix\nLater fix.');
+  git('add', '.changelog');
+  git('commit', '-qm', 'Later fix');
+  git('update-ref', main, 'HEAD');
+  git('switch', '-q', '--detach', 'v1.0.1');
+  const commit = record('1.0.1');
+  git('update-ref', branch, commit);
+  assert.equal(record('1.0.1'), commit);
+  assert.equal(git('show', commit + ':CHANGELOG.md').toString(), packaged);
+  assert.equal(
+    git('diff', '--name-only', main, commit).toString(),
+    '.changelog/first.md\nCHANGELOG.md\n',
+  );
+  git('switch', '-q', '--detach', commit);
+  assert.equal(prepare(), 'version=1.0.2\n');
+  assert.match(
+    generate('1.0.2'),
+    /## 1\.0\.2\n\n### Bug fixes\n\n- Later fix\./,
+  );
+});
+
+test('unmerged releases roll into one PR, cleanup and reruns do not publish', (t) => {
+  const { cwd, git, generate, note, record, prepare } = releaseRepo(t);
+  git('tag', 'v1.0.0');
+  note('rename', 'Type: feat\nRename.');
+  git('add', '.changelog');
+  git('commit', '-qm', 'Rename');
+  const first = generate();
+  git('tag', 'v1.0.1');
+  git('update-ref', main, 'HEAD');
+  assert.equal(generate(), first);
+  const old = record('1.0.1');
+  git('update-ref', branch, old);
+  note('rename', 'Type: feat\nEdited.');
+  assert.throws(() => generate(), /Published release note/);
+  git('restore', '.changelog');
+  git('commit', '--allow-empty', '-qm', 'Maintenance');
   git('tag', 'v1.0.2');
   writeFileSync(join(cwd, 'package.json'), '{"version":"1.1.0"}');
-  note('new', '## 1.1.0');
-  assert.throws(() => generate(), /Markdown bullets/);
-  note('new', '- New feature.');
+  note('new', 'Type: feat\nNew feature.');
+  git('add', 'package.json', '.changelog');
+  git('commit', '-qm', 'New series');
+  const combined = generate();
   assert.equal(
-    generate(),
-    preview.replace(
+    combined,
+    first.replace(
       '## 1.0.1',
-      '## 1.1.0\n\n- New feature.\n\n## 1.0.2\n\n- Maintenance release.\n\n## 1.0.1',
+      '## 1.1.0\n\n### Features\n\n- New feature.\n\n## 1.0.2\n\n- Maintenance release.\n\n## 1.0.1',
     ),
   );
-  note('rename', '- Changed.');
-  assert.throws(() => generate(), /Published release notes/);
+  git('tag', 'v1.1.0');
+  git('update-ref', main, 'HEAD');
+  const commit = record('1.1.0');
+  git('merge-base', '--is-ancestor', old, commit);
+  git('merge', '--squash', commit);
+  git('commit', '-qm', 'Record published changelog');
+  git('update-ref', main, 'HEAD');
+  assert.equal(prepare(), '');
+  assert.equal(generate(), combined);
+  assert.equal(git('ls-files', '.changelog').toString(), '');
+  git('switch', '-q', '--detach', 'v1.1.0');
+  assert.equal(record('1.1.0'), '');
+  git('switch', '-q', '--detach', 'v1.0.1');
+  assert.equal(record('1.0.1'), '');
 });

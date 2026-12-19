@@ -74,12 +74,23 @@ Use `npm run format` before committing. Keep changes scoped to the current miles
 Add tests for meaningful behavior and keep documentation accurate. Update
 `docs/project-context.md` when decisions or project structure change.
 
-Once publishing is enabled, every successful push to `main` ships a release.
-For user-facing changes, add a new file such as `.changelog/rename-board.md`
-in the same PR. Use a unique filename with letters, digits, hyphens or
-underscores and write Markdown bullets without a version heading. Keep
-published notes unchanged. Run `npm run changelog` to preview
-`builds/CHANGELOG.md` with a full Git checkout and release tags. Follow the
+For each user-facing change, add a new file such as
+`.changelog/rename-board.md` to the PR. Choose a unique filename using letters,
+digits, hyphens or underscores. Write one short paragraph for users.
+
+```md
+Type: feat
+
+Double-click the board name to rename the board and its file.
+```
+
+Use `feat` for features, `fix` for bug fixes, `perf` for performance,
+`change` for improvements and `breaking` for breaking changes. Leave headings,
+bullets and version numbers to CI. Run `npm run changelog` with a full checkout
+and release tags to preview `builds/CHANGELOG.md`. The
+[release workflow](docs/development.md#release-notes) updates the root
+[CHANGELOG.md](CHANGELOG.md) and removes published entries through a dedicated
+PR. Leave published entries unchanged until then. Follow the
 [release versioning and board compatibility policy](docs/development.md#release-versioning-and-board-compatibility).
 
 Generated files, dependencies, test downloads, VSIX files, and secrets stay out of

@@ -2,7 +2,9 @@ import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
+  existsSync,
   lstatSync,
+  readdirSync,
   mkdirSync,
   readFileSync,
   writeFileSync,
@@ -40,78 +42,121 @@ function releaseTags(...filters) {
     .filter((tag) => versionPattern.test(tag.slice(1)));
 }
 
+const categories = new Map([
+  ['breaking', 'Breaking changes'],
+  ['feat', 'Features'],
+  ['fix', 'Bug fixes'],
+  ['perf', 'Performance'],
+  ['change', 'Improvements'],
+]);
+
+function pendingNotes() {
+  if (!existsSync('.changelog')) return [];
+  if (!lstatSync('.changelog').isDirectory())
+    throw new Error('Expected a .changelog directory');
+  return readdirSync('.changelog')
+    .sort()
+    .map((name) => {
+      const path = `.changelog/${name}`;
+      if (!/^[a-zA-Z0-9_-]+\.md$/.test(name) || !lstatSync(path).isFile())
+        throw new Error(`Invalid release note filename: ${path}`);
+      const [header, ...lines] = readFileSync(path, 'utf8')
+        .trim()
+        .split(/\r?\n/);
+      const type = /^Type:\s*(\w+)$/i.exec(header.trim())?.[1].toLowerCase();
+      const body = lines.join('\n').trim();
+      if (
+        !categories.has(type) ||
+        !body ||
+        /^(?:\s*#|\s*Type:)|\n\s*\n/im.test(body)
+      )
+        throw new Error(
+          `Expected Type: ${[...categories.keys()].join('|')} and one paragraph in ${path}`,
+        );
+      return {
+        path,
+        type,
+        text: body.replace(/^- /, '').replace(/\s*\n\s*/g, ' '),
+      };
+    });
+}
+
+function section(version, notes) {
+  const groups = [];
+  for (const [type, heading] of categories) {
+    const bullets = notes
+      .filter((note) => note.type === type)
+      .map((note) => '- ' + note.text);
+    if (bullets.length) groups.push(`### ${heading}\n\n${bullets.join('\n')}`);
+  }
+  return `## ${version}\n\n${groups.join('\n\n') || '- Maintenance release.'}`;
+}
+
+// A changelog PR can land after another release. Compare the entire range
+// since publication so a failed or paused feature build is never skipped.
+function alreadyPublished(latest) {
+  if (git('rev-parse', `${latest}^{commit}`) === git('rev-parse', 'HEAD'))
+    return true;
+  const changes = git(
+    'diff',
+    '--name-status',
+    '--no-renames',
+    latest,
+    'HEAD',
+  ).split('\n');
+  return (
+    changes.includes('M\tCHANGELOG.md') &&
+    changes.every(
+      (line) =>
+        line === 'M\tCHANGELOG.md' || /^D\t\.changelog\/[\w-]+\.md$/.test(line),
+    )
+  );
+}
+
 function generateChangelog(releaseVersion) {
   const tags = releaseTags('--merged', 'HEAD');
   const history = readFileSync('CHANGELOG.md', 'utf8');
-  const baseline = history.match(/^## (\d+\.\d+\.\d+)$/m)?.[1];
+  const baseline = history.match(
+    /^# Changelog\r?\n\r?\n## (\d+\.\d+\.\d+)\r?$/m,
+  )?.[1];
   const start = tags.indexOf(`v${baseline}`);
   if (start < 0)
     throw new Error('Fetch release tags for the changelog history');
 
-  // Each note belongs to the first published snapshot containing it.
-  const published = new Set();
+  const pending = new Map(pendingNotes().map((note) => [note.path, note]));
   const sections = [];
-  function addSection(version, paths) {
-    const notes = [];
-    for (const path of paths) {
-      if (!path || published.has(path)) continue;
-      if (
-        !/^\.changelog\/[a-zA-Z0-9_-]+\.md$/.test(path) ||
-        !lstatSync(path).isFile()
-      ) {
-        throw new Error(`Invalid release note filename: ${path}`);
-      }
-      const note = readFileSync(path, 'utf8').trim();
-      if (!note.startsWith('- ') || /^#/m.test(note)) {
-        throw new Error(
-          `Expected Markdown bullets without headings in ${path}`,
-        );
-      }
-      notes.push(note);
-      published.add(path);
-    }
-    sections.unshift(
-      `## ${version}\n\n${notes.join('\n') || '- Maintenance release.'}`,
-    );
-  }
-
-  const latest = tags[0];
-  if (
-    git(
+  // Only bridge releases whose changelog PR has not reached this checkout yet.
+  for (let i = start - 1; i >= 0; i--) {
+    const paths = git(
       'diff',
       '--name-only',
       '--no-renames',
-      '--diff-filter=a',
-      latest,
+      '--diff-filter=A',
+      tags[i + 1],
+      tags[i],
       '--',
       '.changelog',
     )
-  ) {
-    throw new Error('Published release notes cannot be changed or removed');
-  }
-  for (const tag of tags.slice(0, start).reverse()) {
-    const paths = git('ls-tree', '-r', '--name-only', tag, '--', '.changelog');
-    addSection(tag.slice(1), paths.split('\n'));
+      .split('\n')
+      .filter(Boolean);
+    const notes = paths.map((path) => {
+      const note = pending.get(path);
+      if (!note || git('diff', '--name-only', tags[i], '--', path))
+        throw new Error(`Published release note changed or removed: ${path}`);
+      pending.delete(path);
+      return note;
+    });
+    sections.unshift(section(tags[i].slice(1), notes));
   }
 
-  const paths = git(
-    'ls-files',
-    '--cached',
-    '--others',
-    '--exclude-standard',
-    '--',
-    '.changelog',
-  ).split('\n');
-  const tagged =
-    git('rev-parse', `${latest}^{commit}`) === git('rev-parse', 'HEAD');
-  if (!tagged || paths.some((path) => path && !published.has(path))) {
+  const latest = tags[0];
+  if (pending.size || !alreadyPublished(latest)) {
     const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
     const version =
       releaseVersion || nextVersion(manifest.version, latest.slice(1));
-    if (releaseVersion && releaseVersion !== manifest.version) {
+    if (releaseVersion && releaseVersion !== manifest.version)
       throw new Error('Release version does not match the package');
-    }
-    addSection(version, paths.sort());
+    sections.unshift(section(version, [...pending.values()]));
   }
   mkdirSync('builds', { recursive: true });
   writeFileSync(
@@ -135,9 +180,9 @@ function prepareRelease(publisher) {
   const [latest] = releaseTags();
   if (latest) {
     const released = git('rev-parse', `refs/tags/${latest}^{commit}`);
-    if (released === git('rev-parse', 'HEAD')) return;
     // Refuse to publish a rerun of an older or unrelated commit.
     git('merge-base', '--is-ancestor', released, 'HEAD');
+    if (alreadyPublished(latest)) return;
   }
 
   const manifest = JSON.parse(readFileSync('package.json', 'utf8'));

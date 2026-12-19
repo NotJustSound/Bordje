@@ -48,9 +48,10 @@ participate. Group-template definitions remain separate and are preserved.
 ## Development
 
 - Use Node.js 22 and npm. Commit `package-lock.json`; use `npm ci` for a checkout.
-- Add user-facing changes as Markdown bullets in a new `.changelog/<slug>.md`.
-  Leave published notes and the historical `CHANGELOG.md` intact. Packaging
-  derives headings from release tags. Preview with `npm run changelog`.
+- Add each user-facing change in a new, uniquely named `.changelog/<slug>.md`.
+  Start with `Type: feat`, `fix`, `perf`, `change` or `breaking`, then a blank
+  line and one short paragraph. Preview with `npm run changelog`. Leave
+  `CHANGELOG.md` and published notes to the post-publication changelog PR.
 - Follow [release versioning and board compatibility](docs/development.md#release-versioning-and-board-compatibility)
   when preparing releases: patch for small features/fixes, minor for larger
   compatible features, major for breaking changes. Preserve features within a

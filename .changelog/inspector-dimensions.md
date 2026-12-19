@@ -1,1 +1,0 @@
-- Fixed a bug where switching between width and height could append the new digits to the previous value.

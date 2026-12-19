@@ -152,19 +152,40 @@ the manifest version at build time.
 
 ### Release notes
 
-Add Markdown bullets in a new `.changelog/<slug>.md` for each user-facing
-change. Leave version headings to CI. The tracked `CHANGELOG.md` covers
-releases through 1.0.2. Keep published note files in place and unchanged.
+The root [CHANGELOG.md](../CHANGELOG.md) records published versions. For
+each user-facing change add one [typed entry](../CONTRIBUTING.md#development-conventions)
+under `.changelog/`. Use a new filename and keep published entries intact
+until CI removes them. The type controls the heading only. Choose the release
+series separately under the versioning policy above.
 
 Both `npm run changelog` and `npm run package` require a full checkout with
-release tags. Run `git fetch --tags` to refresh them. Packaging generates
-`builds/CHANGELOG.md` and embeds it in the VSIX. Each note appears under the
-first release tag containing it. Until publication succeeds and CI tags the
-commit, outstanding notes stay together under the candidate version. Releases
-without notes get a maintenance entry. Local previews include untracked notes
-and predict the next version from reachable tags. The local VSIX still uses
-the series version. Marketplace builds use the version from release preparation
-for both the manifest and the changelog.
+release tags. Run `git fetch --tags` to refresh them. Both commands generate
+`builds/CHANGELOG.md` without changing tracked files. Local previews include
+untracked notes and predict the next version. The local VSIX keeps the series
+version. Marketplace packaging uses the prepared version for both the manifest
+and the changelog. Releases without notes get a maintenance entry.
+
+After publication and tagging, **Record published changelog** takes the same
+Markdown file from the tested VSIX artifact and updates
+`automation/release-changelog`. This branch is reserved for CI. It removes
+only entries that still match the released snapshot, preserving later changes
+on `main`. CI opens or updates one PR. Review it and squash merge through the
+normal queue. A changelog-only merge runs checks and skips publication.
+If another release ships first, packaging uses the tags since the latest
+heading to keep each outstanding entry under its original version.
+
+The job needs permission to push the automation branch and open PRs.
+If organization policy blocks PR creation with the built-in token, the job
+summary links to a prefilled comparison for opening the PR manually. To
+automate this step an administrator can enable PR creation for Actions or
+configure an approved repository-scoped `CHANGELOG_PR_TOKEN` secret with
+read access to contents and write access to pull requests. The optional
+token is used only for the PR step. GitHub may ask a maintainer to approve
+CI runs for PRs created with the built-in token.
+
+A failed build or publication leaves entries pending. If only changelog
+recording fails, rerun that job. It reuses the saved artifact and skips
+superseded or already recorded releases. Never republish to repair the log.
 
 ## Merge queue
 
@@ -210,7 +231,8 @@ publishing until a repository administrator enables releases. To set up:
    Pull requests and ordinary manual runs only validate the change.
 
 With no release tags the first build publishes **1.0.0**. Each subsequent
-successful push to `main`, including documentation changes, publishes one patch.
+successful push to `main` publishes one patch, including documentation changes
+except for recording the changelog alone.
 Squash merge each PR to keep one commit per change. CI reads the highest
 `vX.Y.Z` tag, updates the runner's manifest and lockfile, and tests both editor
 versions and both browser bundles. The publish job uploads the exact VSIX from
