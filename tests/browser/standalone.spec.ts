@@ -152,6 +152,13 @@ test('standalone supports local Legend types, settings and layout without worksp
   await page.getByLabel('Object text', { exact: true }).fill('First');
   await page.locator('.canvas').focus();
   await expect(page.locator('textarea.inline-text')).toHaveCount(0);
+  // The host refresh for the first edit clears any pending keyboard sequence.
+  await expect(
+    page.getByLabel('right connector for First', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Undo', exact: true }),
+  ).toBeEnabled();
   await page.keyboard.press('c');
   await page.keyboard.press('ArrowRight');
   await page.getByLabel('Object text', { exact: true }).fill('Second');

@@ -5,13 +5,13 @@
   place-items: center;
   background: transparent;
   border: 0;
-  opacity: 0;
   z-index: 2;
 }
-.react-flow__handle.relationship-handle.active {
-  opacity: 1;
+/* React Flow measures all four anchors even when their controls are hidden. */
+.react-flow__handle.relationship-handle:not(.active) {
+  visibility: hidden;
 }
-.relationship-handle::before {
+.relationship-handle.active::before {
   content: '';
   position: absolute;
   width: 12px;

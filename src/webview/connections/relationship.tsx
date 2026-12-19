@@ -429,12 +429,12 @@ export function Relationship(props: EdgeProps<ConnectorEdge>) {
           finish={() => actions.edit()}
         />
       )}
-      <ViewportPortal>
-        <svg
-          className="connector-controls-layer"
-          data-connection-controls={props.id}
-        >
-          {props.selected && !actions.disabled && !actions.editing && (
+      {props.selected && !actions.disabled && !actions.editing && (
+        <ViewportPortal>
+          <svg
+            className="connector-controls-layer"
+            data-connection-controls={props.id}
+          >
             <EndpointHandles
               source={sourceAttachment}
               target={targetAttachment}
@@ -520,11 +520,7 @@ export function Relationship(props: EdgeProps<ConnectorEdge>) {
                 );
               }}
             />
-          )}
-          {props.selected &&
-            !actions.disabled &&
-            !actions.editing &&
-            points.length >= 4 && (
+            {points.length >= 4 && (
               <SegmentHandles
                 points={
                   gesture.current?.handles ?? gesture.current?.points ?? points
@@ -642,8 +638,9 @@ export function Relationship(props: EdgeProps<ConnectorEdge>) {
                 }
               />
             )}
-        </svg>
-      </ViewportPortal>
+          </svg>
+        </ViewportPortal>
+      )}
       {actions.editing !== props.id && props.label && (
         <ConnectionLabel
           id={props.id}

@@ -1241,8 +1241,18 @@ test('relationship handles appear on selection and click creates the previewed c
   const host = await fixture(page);
   const source = card(page, 'Movement system');
   const handle = source.locator('..').locator('[data-handleid="right"]');
-  await expect(handle).toHaveCSS('opacity', '0');
+  await expect(handle).toHaveCSS('visibility', 'hidden');
+  await expect(handle.locator('span')).toHaveCount(0);
   const hiddenFrom = (await handle.boundingBox())!;
+  expect(hiddenFrom.width).toBeGreaterThan(0);
+  expect(
+    await handle.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return document
+        .elementsFromPoint(x + width / 2, y + height / 2)
+        .includes(element);
+    }),
+  ).toBe(false);
   const hiddenTarget = (await card(page, 'Player data')
     .locator('..')
     .locator('[data-handleid="left"]')
@@ -1260,13 +1270,13 @@ test('relationship handles appear on selection and click creates the previewed c
   await page.mouse.up();
   expect(host.getBoard().edges).toHaveLength(0);
   await source.click();
-  await expect(handle).toHaveCSS('opacity', '1');
+  await expect(handle).toBeVisible();
   await expect(
     card(page, 'Player data')
       .locator('..')
       .locator('.relationship-handle')
       .first(),
-  ).toHaveCSS('opacity', '0');
+  ).toHaveCSS('visibility', 'hidden');
   await expect(handle).toHaveCSS('right', '-24px');
   const selectedBox = (await source.boundingBox())!;
   const handleBox = (await handle.boundingBox())!;
@@ -1318,7 +1328,7 @@ test('relationship handles appear on selection and click creates the previewed c
   await page
     .locator('.react-flow__pane')
     .click({ position: { x: 250, y: 30 } });
-  await expect(handle).toHaveCSS('opacity', '0');
+  await expect(handle).toHaveCSS('visibility', 'hidden');
 });
 
 for (const side of ['right', 'left', 'top', 'bottom'] as const) {
