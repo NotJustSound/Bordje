@@ -88,8 +88,8 @@ tested HTML as a separate `bordje-standalone` artifact. The VSIX excludes it.
 The canvas already exchanges typed messages with its host, and the board model,
 Legend operations and layout engine run without VS Code. A local HTML file lets
 someone try Bordje with a browser and a board. A native desktop wrapper would
-also need installers and platform-specific distribution. A hosted editor would
-require deploying and maintaining a site. Neither is required for local editing.
+also need installers and platform-specific distribution. The same HTML runs
+on bordje.dev and directly from disk.
 
 The standalone build injects the browser implementation of `acquireVsCodeApi`.
 It checks each intent and its revision, validates the resulting board, and keeps
@@ -98,14 +98,22 @@ clears history. Settings last until reload. Downloads use browser controls, so
 the app cannot confirm whether a download finished or overwrite an open file
 automatically. Browser permissions govern clipboard access.
 
+On HTTP(S), the standalone host reads one serialized board from IndexedDB
+before sending the first canvas state. It validates the board and embedded
+Legend just as it does on Open. Edits, Undo, Redo and Open write the draft.
+New clears it. A committed draft allows the tab to close while preserving
+the replacement prompt for work without a downloaded copy. Opening the HTML
+via a `file:` URL skips IndexedDB.
+
 The file picker supplies only the chosen JSON. Boards using external Legends or
 custom shapes can look different, and managed images show placeholders.
 References remain in the document. Any future support for workspace assets
 would need an explicit way to select them and validate their paths and contents.
 
 Both browser test scripts build the single-file app and run
-`tests/browser/standalone.spec.ts` offline via a `file:` URL. For a focused run,
-build the HTML first, then run `npx playwright test tests/browser/standalone.spec.ts`.
+the offline and hosted tests. Playwright serves the built HTML locally at an
+intercepted HTTPS URL for draft tests, including a Chromium profile restart.
+For a focused run, build the HTML first, then run `npx playwright test tests/browser/standalone`.
 
 ## Release versioning and board compatibility
 
