@@ -564,23 +564,22 @@ test('maximum zoom matches a fresh rasterization of the canvas', async ({
   const original = structuredClone(host.getBoard());
   const canvas = page.locator('.canvas');
   const viewport = page.locator('.react-flow__viewport');
+  await expect(viewport).toHaveCSS('will-change', 'auto');
   await card(page, 'Movement system').hover();
   await page.mouse.wheel(0, -2400);
   await expect(viewport).toHaveCSS('transform', /matrix\(3, 0, 0, 3,/);
-  // Allow wheel zoom to end and the new scale to paint before comparing it
-  // with a reference paint that explicitly disables the raster cache hint.
+  // Let wheel zoom settle before capturing the final scale.
   await page.waitForTimeout(500);
-  await expect(viewport).toHaveCSS('will-change', 'transform');
+  await expect(viewport).toHaveCSS('will-change', 'auto');
   const zoomed = await canvas.screenshot();
-  await viewport.evaluate((element) => {
-    (element as HTMLElement).style.willChange = 'auto';
+  // Force a fresh paint without changing the geometry React Flow measures.
+  // Some descendants set their own visibility, so hide the entire subtree.
+  const hidden = await page.addStyleTag({
+    content:
+      '.react-flow__viewport, .react-flow__viewport * { visibility: hidden !important; }',
   });
-  await canvas.screenshot();
-  // Compare with the same compositing hint restored: changing the hint alone
-  // can switch text between grayscale and subpixel antialiasing.
-  await viewport.evaluate((element) => {
-    (element as HTMLElement).style.willChange = '';
-  });
+  expect((await canvas.screenshot()).equals(zoomed)).toBe(false);
+  await hidden.evaluate((style) => (style as HTMLStyleElement).remove());
   await expect
     .poll(async () => (await canvas.screenshot()).equals(zoomed))
     .toBe(true);

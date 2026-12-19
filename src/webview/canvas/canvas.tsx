@@ -146,7 +146,6 @@ import {
   renderedConnectionRoutes,
   Relationship,
 } from '../connections/relationship';
-import { ZoomRasterization } from './zoom-rasterization';
 
 const nodeTypes = { object: ObjectCard };
 const edgeTypes = { connector: Relationship };
@@ -2436,7 +2435,6 @@ export function Canvas() {
               }
             >
               {/* Keep dot centers at multiples of the board grid width. */}
-              <ZoomRasterization />
               <Background
                 gap={gridWidth}
                 size={1}
