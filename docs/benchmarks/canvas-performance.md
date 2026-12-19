@@ -60,17 +60,19 @@ otherwise hide the total cost.
 1. Before implementation, benchmark the unmodified base commit with the same
    harness and workloads that will measure the feature. Run serially on the same
    machine, browser, build mode, power settings and viewport, without other tests
-   or heavy applications running. Preserve the baseline:
+   or heavy applications running. Save the baseline in the worktree's persistent,
+   Git-ignored `.local/` directory. Choose a fresh filename for each feature.
 
    ```sh
    npm run test:performance
-   cp test-results/performance-samples.json /tmp/bordje-before-feature.json
+   mkdir -p .local
+   cp -i test-results/performance-samples.json .local/before-feature.json
    ```
 
 2. Implement the feature, then run:
 
    ```sh
-   BORDJE_PERF_BASELINE=/tmp/bordje-before-feature.json npm run test:performance
+   BORDJE_PERF_BASELINE=.local/before-feature.json npm run test:performance
    ```
 
    The explicit baseline stays untouched. The report checks machine/CPU, OS,
