@@ -87,6 +87,11 @@ export type Intent =
   | { type: 'setToolbar'; items: ToolbarItem[] }
   | { type: 'saveShape'; definition: CustomShape; expected: CustomShape }
   | { type: 'copyLegend' }
+  | {
+      type: 'removeLegendEntries';
+      legendRevision: string;
+      entries: LegendEntry[];
+    }
   | { type: 'organizeLegend'; legendRevision: string; rows: LegendRow[] }
   | { type: 'createLegendType'; legendRevision: string; sourceId?: string }
   | {
@@ -110,7 +115,6 @@ export type Intent =
       id: string;
       name: string;
     }
-  | { type: 'deleteType'; legendRevision: string; typeId: string }
   | { type: 'addTypedObject'; typeId: string; position: Position }
   | { type: 'assignType'; id: string; typeId?: string }
   | { type: 'editSelection'; ids: string[]; edit: SelectionEdit }
@@ -365,6 +369,16 @@ export function parseClientMessage(value: unknown): ClientMessage {
       break;
     case 'copyLegend':
       break;
+    case 'removeLegendEntries':
+      invariant(
+        typeof intent.legendRevision === 'string' &&
+          Array.isArray(intent.entries) &&
+          intent.entries.length > 0 &&
+          intent.entries.every((entry) => typeof entry === 'string'),
+        'Invalid Legend selection.',
+      );
+      validateLegendOrder(intent.entries);
+      break;
     case 'organizeLegend':
       invariant(
         typeof intent.legendRevision === 'string',
@@ -423,12 +437,6 @@ export function parseClientMessage(value: unknown): ClientMessage {
       invariant(
         typeof intent.legendRevision === 'string' && isId(intent.id),
         'Invalid object type save.',
-      );
-      break;
-    case 'deleteType':
-      invariant(
-        typeof intent.legendRevision === 'string' && isTypeId(intent.typeId),
-        'Invalid legend edit.',
       );
       break;
     case 'addTypedObject':

@@ -181,7 +181,7 @@ export function convertLegendType(
       'Select Group for an existing ordinary type.',
     );
     oldName = ordinary.name;
-    const detached = editTypes(current, catalog, { remove: ordinary.id });
+    const detached = editTypes(current, catalog, { removeEntries: [entry] });
     after = editTemplate(
       detached,
       detached.legend!,

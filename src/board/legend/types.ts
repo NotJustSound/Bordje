@@ -1,5 +1,9 @@
-import { editTemplate } from './templates';
-import { refreshLegendOrder, type LegendEntry } from './order';
+import {
+  detachGroupInstance,
+  editTemplate,
+  resolveGroupTypes,
+} from './templates';
+import { legendEntries, refreshLegendOrder, type LegendEntry } from './order';
 import { fitObjectText } from '../layout/auto-size';
 import {
   refreshGeometryRoutes,
@@ -319,7 +323,7 @@ export const namedType = (type: ObjectType): ObjectType => ({
 });
 export type LegendChange =
   | { type: ObjectType; previousTypeId?: string }
-  | { remove: string }
+  | { removeEntries: LegendEntry[] }
   | { paste: TypeCatalog };
 
 /** Catalog edits and all instance references change in one renderer-independent edit. */
@@ -328,7 +332,12 @@ export function editTypes(
   original: TypeCatalog,
   change: LegendChange,
 ): Board {
-  const board = structuredClone(current);
+  const removeGroups =
+    'removeEntries' in change &&
+    change.removeEntries.some((entry) => entry.startsWith('template:'));
+  const board = removeGroups
+    ? resolveGroupTypes(current)
+    : structuredClone(current);
   const catalog = structuredClone(original);
   const renames = new Map<LegendEntry, LegendEntry>();
   const scopes = [
@@ -338,10 +347,16 @@ export function editTypes(
       layout: template.layout,
     })),
   ];
-  if ('remove' in change) {
+  if ('removeEntries' in change) {
+    const removed = new Set(change.removeEntries);
+    const available = legendEntries(current, original);
+    for (const entry of removed)
+      invariant(available.has(entry), 'The Legend entries changed. Try again.');
     for (const scope of scopes)
       for (const node of allObjects(scope)) {
-        if (node.typeId !== change.remove) continue;
+        if (node.templateId && removed.has(`template:${node.templateId}`))
+          detachGroupInstance(board, node, scope.layout);
+        if (!node.typeId || !removed.has(`type:${node.typeId}`)) continue;
         scope.layout.objects[node.id] = resolveVisual(
           node,
           scope.layout.objects[node.id],
@@ -349,7 +364,18 @@ export function editTypes(
         );
         delete node.typeId;
       }
-    catalog.types = catalog.types.filter((type) => type.id !== change.remove);
+    if (removeGroups && board.templates)
+      board.templates = board.templates.filter(
+        ({ id }) => !removed.has(`template:${id}`),
+      );
+    catalog.types = catalog.types.filter(
+      ({ id }) => !removed.has(`type:${id}`),
+    );
+    // Removing only Group types must not embed an external ordinary catalog.
+    if (catalog.types.length === original.types.length) {
+      refreshLegendOrder(current, board, original, original);
+      return board;
+    }
   } else {
     const incoming =
       'paste' in change

@@ -125,8 +125,10 @@ export async function editBoard(board: Board, intent: Intent): Promise<Edit> {
           previousTypeId: intent.previousTypeId,
         }),
       };
-    case 'deleteType':
-      return { board: editTypes(board, catalog, { remove: intent.typeId }) };
+    case 'removeLegendEntries':
+      return {
+        board: editTypes(board, catalog, { removeEntries: intent.entries }),
+      };
     case 'createObjectType':
       return {
         board: createObjectType(board, catalog, intent.id, intent.name, uuid),

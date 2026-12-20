@@ -1157,6 +1157,12 @@ test('Legend groups a multi-selection and renames the section with Undo', async 
   await first.click();
   await second.click({ modifiers: ['Shift'] });
   await second.click({ button: 'right' });
+  await expect(page.getByRole('menuitem')).toHaveText([
+    'Edit',
+    'Add to group',
+    'Remove',
+  ]);
+  await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeDisabled();
   await page.getByRole('menuitem', { name: 'Add to group' }).click();
   await expect(group).toBeVisible();
   await group.dblclick();
@@ -1181,6 +1187,99 @@ test('Legend groups a multi-selection and renames the section with Undo', async 
   await expect(first).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(group).toBeVisible();
+});
+
+test('Legend edits individual types and removes mixed selections in one step', async ({
+  page,
+}) => {
+  const host = await fixture(page, true);
+  await newLegendType(page, 'Task');
+  await newLegendType(page, 'Keep');
+  await newLegendType(page, 'Frame');
+  await page.getByRole('button', { name: 'Type shape', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Select shape' })
+    .getByRole('button', { name: 'Group', exact: true })
+    .click();
+  const groupEditor = page.getByRole('dialog', { name: 'Group type editor' });
+  await groupEditor.press('Escape');
+  const task = page.getByRole('button', { name: 'Add Task', exact: true });
+  const keep = page.getByRole('button', { name: 'Add Keep', exact: true });
+  const frame = page.getByRole('button', { name: 'Add Frame', exact: true });
+  const edit = page.getByRole('menuitem', { name: 'Edit' });
+  const remove = page.getByRole('menuitem', { name: 'Remove' });
+  await task.click();
+  await keep.click({ modifiers: ['Control'] });
+  await frame.click({ button: 'right' });
+  await expect(page.getByRole('menuitem')).toHaveText([
+    'Edit',
+    'Add to group',
+    'Remove',
+  ]);
+  await edit.click();
+  await expect(groupEditor).toBeVisible();
+  await groupEditor.press('Escape');
+  await task.click({ button: 'right' });
+  await edit.click();
+  await expect(page.getByLabel('Type name', { exact: true })).toHaveValue(
+    'Task',
+  );
+  await task.click();
+  await frame.click({ modifiers: ['Control'] });
+  await frame.click({ button: 'right' });
+  await expect(edit).toBeDisabled();
+  await page.getByRole('menuitem', { name: 'Add to group' }).click();
+  await expect(page.locator('.legend-group .type-item')).toHaveText([
+    'Task',
+    'Frame',
+  ]);
+  const before = structuredClone(host.getBoard());
+  await task.click({ button: 'right' });
+  await remove.click();
+  await expect(task).toHaveCount(0);
+  await expect(frame).toHaveCount(0);
+  await expect(keep).toBeVisible();
+  await expect(page.locator('.legend-group')).toHaveCount(0);
+  await expect(page.locator('.canvas')).not.toHaveClass(/drawing/);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(frame).toBeVisible();
+  expect(host.getBoard()).toEqual(before);
+  await task.click({ button: 'right' });
+  await remove.click();
+  await expect(task).toHaveCount(0);
+  await expect(frame).toBeVisible();
+  await frame.click({ button: 'right' });
+  await remove.click();
+  await expect(frame).toHaveCount(0);
+  await expect(keep).toBeVisible();
+});
+
+test('Legend section actions rename, regroup and ungroup without deleting types', async ({
+  page,
+}) => {
+  const host = await fixture(page, true);
+  await newLegendType(page, 'Task');
+  const task = page.getByRole('button', { name: 'Add Task', exact: true });
+  await task.click({ button: 'right' });
+  const action = (name: string) =>
+    page.getByRole('menuitem', { name, exact: true });
+  await action('Add to group').click();
+  const section = page.locator('.legend-group-toggle');
+  await section.click({ button: 'right' });
+  await action('Edit').click();
+  await commitField(page.getByLabel('Legend group name'), 'Tasks');
+  await expect(section).toContainText('Tasks');
+  await section.click();
+  await expect(task).toBeHidden();
+  await section.click({ button: 'right' });
+  await action('Add to group').click();
+  await expect(section).toContainText('Unnamed group');
+  await expect(task).toBeVisible();
+  await section.click({ button: 'right' });
+  await action('Remove').click();
+  await expect(section).toHaveCount(0);
+  await expect(task).toBeVisible();
+  expect(host.getBoard().legendOrder).toEqual(['type:Task']);
 });
 
 test('context shortcuts and buttons copy selection modes without changing the board or intercepting text editing', async ({

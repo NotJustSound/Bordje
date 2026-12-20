@@ -460,7 +460,11 @@ export function FloatingTypeEditor({
             send(
               template
                 ? { type: 'deleteTemplate', templateId: template.id }
-                : { type: 'deleteType', typeId: definition.id, legendRevision },
+                : {
+                    type: 'removeLegendEntries',
+                    entries: [`type:${definition.id}`],
+                    legendRevision,
+                  },
             )
           }
         />

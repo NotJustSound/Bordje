@@ -524,7 +524,7 @@ export class BoardEditor
         message.intent.type === 'saveType' ||
         message.intent.type === 'saveObjectType' ||
         message.intent.type === 'createObjectType' ||
-        message.intent.type === 'deleteType' ||
+        message.intent.type === 'removeLegendEntries' ||
         message.intent.type === 'importSvg' ||
         message.intent.type === 'saveShape' ||
         message.intent.type === 'setToolbar' ||
@@ -802,7 +802,7 @@ export class BoardEditor
       );
       return;
     }
-    if (intent.type === 'saveType' || intent.type === 'deleteType') {
+    if (intent.type === 'saveType' || intent.type === 'removeLegendEntries') {
       if (intent.type === 'saveType')
         await this.shapeLibraries.ensure(files, intent.definition.style.shape);
       await this.legends.update(
@@ -810,7 +810,7 @@ export class BoardEditor
         intent.legendRevision,
         intent.type === 'saveType'
           ? { type: intent.definition, previousTypeId: intent.previousTypeId }
-          : { remove: intent.typeId },
+          : { removeEntries: intent.entries },
         document,
       );
       return;

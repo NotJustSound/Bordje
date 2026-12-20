@@ -155,10 +155,16 @@ deleting a type updates its references and supports Undo.
 
 Use Ctrl/Cmd-click to select individual Legend rows or Shift-click to select a
 range. Drag the selection to the blue insertion bar. Drop into a section to join
-it, or between top-level rows to ungroup. Choose **Add to group** in the type
-editor to put that type in a new unnamed section, or use the right-click menu to
-group selected types. Double-click a section heading to rename it. Drag the
-section by its heading to move it.
+it, or between top-level rows to ungroup. Drag a section by its heading to move it.
+
+Right-click an ordinary type or a Group type to **Edit** it. For one or more
+selected types, **Add to group** creates an unnamed section and **Remove**
+deletes the definitions in one Undo step. Placed objects keep their appearance
+and contents. The type editor also offers **Add to group** for a single type.
+
+Right-click a section heading to **Edit** its name, **Add to group** to move
+its entries into a new unnamed section, or **Remove** to return its types to
+the top level. Double-clicking the heading also renames it.
 
 The **⋯** menu contains the three Legend JSON actions, group fold controls,
 and **Hide Legend**. The top toolbar's **⫶☰** button shows or hides the Legend.

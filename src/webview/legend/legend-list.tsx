@@ -1,5 +1,5 @@
 import {
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -12,6 +12,7 @@ import {
   legendRows,
   type LegendEntry,
   type LegendRow,
+  type LegendSection,
 } from '../../board/legend/order';
 import type { LegendState, ObjectType } from '../../board/legend/types';
 import { groupTypeDefinition } from '../../board/legend/templates';
@@ -28,7 +29,8 @@ interface Props {
   legend: LegendState;
   disabled: boolean;
   selectedType?: string;
-  choose(type: ObjectType): void;
+  choose(type?: ObjectType): void;
+  remove(entries: LegendEntry[]): void;
   edit(type: ObjectType): void;
   create(): void;
   add(type: ObjectType): void;
@@ -44,6 +46,7 @@ export function Legend({
   disabled,
   selectedType,
   choose,
+  remove,
   edit,
   create,
   add,
@@ -62,6 +65,7 @@ export function Legend({
     x: number;
     y: number;
     entries?: Set<LegendEntry>;
+    section?: LegendSection;
   }>();
   const menuElement = useRef<HTMLDivElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
@@ -81,11 +85,15 @@ export function Legend({
   const visible = rows.flatMap((row) =>
     typeof row === 'string' ? [row] : collapsed.has(row.id) ? [] : row.entries,
   );
-  useEffect(() => {
-    if (!menu) return;
-    menuElement.current
-      ?.querySelector<HTMLButtonElement>('button:not(:disabled)')
-      ?.focus();
+  useLayoutEffect(() => {
+    const element = menuElement.current;
+    if (!menu || !element) return;
+    const { width, height } = element.getBoundingClientRect();
+    element.style.left =
+      Math.max(8, Math.min(menu.x, window.innerWidth - width - 8)) + 'px';
+    element.style.top =
+      Math.max(8, Math.min(menu.y, window.innerHeight - height - 8)) + 'px';
+    element.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
     const outside = (event: PointerEvent) => {
       if (
         !menuElement.current?.contains(event.target as Node) &&
@@ -221,6 +229,7 @@ export function Legend({
             if (locked) return;
             event.preventDefault();
             const entries = activeSelection(key);
+            choose();
             select(entries);
             anchor.current = key;
             setMenu({ x: event.clientX, y: event.clientY, entries });
@@ -239,9 +248,43 @@ export function Legend({
       </li>
     );
   };
-  const group = (entries: Set<LegendEntry>) => {
-    const next = groupLegendEntries(rows, entries);
-    if (next) organize(next);
+  const entryActions = (entries: Set<LegendEntry>, section?: LegendSection) => {
+    const single = entries.size === 1 ? types.get([...entries][0]) : undefined;
+    return [
+      [
+        'Edit',
+        () => {
+          if (section) rename(section.id);
+          else if (single) edit(single);
+        },
+        locked || (!section && !single),
+      ],
+      [
+        'Add to group',
+        () => {
+          const next = groupLegendEntries(rows, entries);
+          if (next) organize(next);
+        },
+        locked,
+      ],
+      [
+        'Remove',
+        () => {
+          if (section) {
+            organize(
+              rows.flatMap((row) =>
+                row === section ? section.entries : [row],
+              ),
+            );
+          } else {
+            select(new Set());
+            anchor.current = undefined;
+            remove([...entries]);
+          }
+        },
+        locked,
+      ],
+    ] as const;
   };
   return (
     <section
@@ -324,6 +367,19 @@ export function Legend({
                     if (event.detail > 1) return;
                     toggleGroup(row.id);
                   }}
+                  onContextMenu={(event) => {
+                    if (locked) return;
+                    event.preventDefault();
+                    choose();
+                    select(new Set());
+                    anchor.current = undefined;
+                    setMenu({
+                      x: event.clientX,
+                      y: event.clientY,
+                      section: row,
+                      entries: new Set(row.entries),
+                    });
+                  }}
                   onDoubleClick={() => {
                     if (locked) return;
                     toggleGroup(row.id);
@@ -403,16 +459,6 @@ export function Legend({
             aria-label={
               menu.entries ? 'Legend entry actions' : 'Legend options'
             }
-            style={{
-              left: Math.max(8, Math.min(menu.x, window.innerWidth - 180)),
-              top: Math.max(
-                8,
-                Math.min(
-                  menu.y,
-                  window.innerHeight - (menu.entries ? 40 : 200),
-                ),
-              ),
-            }}
             onKeyDown={(event) => {
               if (event.key === 'Escape') {
                 event.stopPropagation();
@@ -421,9 +467,7 @@ export function Legend({
             }}
           >
             {(menu.entries
-              ? ([
-                  ['Add to group', () => group(menu.entries!), locked],
-                ] as const)
+              ? entryActions(menu.entries, menu.section)
               : ([
                   ['Copy Legend .json', copy, locked],
                   ['Paste Legend .json', paste, locked],

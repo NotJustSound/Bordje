@@ -156,6 +156,28 @@ test('standalone supports local Legend types, settings and layout without worksp
   expect(board.layout.connectors[board.edges[0].id].sourceSide).toBe('bottom');
 });
 
+test('standalone removes selected Legend types together and restores them with Undo', async ({
+  page,
+}) => {
+  const add = page.getByRole('button', { name: 'New type', exact: true });
+  await add.click();
+  const first = page.getByRole('button', { name: 'Add New Type', exact: true });
+  await expect(first).toBeVisible();
+  await add.click();
+  const second = page.getByRole('button', {
+    name: 'Add New Type 2',
+    exact: true,
+  });
+  await first.click();
+  await second.click({ modifiers: ['Shift'] });
+  await first.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Remove' }).click();
+  await expect(page.locator('.legend .type-item')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(first).toBeVisible();
+  await expect(second).toBeVisible();
+});
+
 test('standalone downloads the focused edit and treats workspace references as data', async ({
   page,
 }) => {
