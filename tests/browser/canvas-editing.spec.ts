@@ -1009,9 +1009,21 @@ test('optional file links attach, open from modifier click and menu, replace and
   await page
     .getByRole('button', { name: 'File attachment', exact: true })
     .click();
+  const line = page.getByRole('spinbutton', { name: 'Line', exact: true });
+  await line.fill('0');
+  await page.getByRole('button', { name: 'Save location' }).click();
+  await expect(line).toBeFocused();
+  await line.fill('42');
+  await page.getByLabel('Find text', { exact: true }).fill('function play(');
+  await page.getByRole('button', { name: 'Save location' }).click();
+  await expect(page.locator('.file-link')).toContainText(
+    'src/player.ts:42 · function play(',
+  );
   await page
     .getByRole('button', { name: 'Replace file link', exact: true })
     .click();
+  await expect(line).toHaveValue('');
+  await expect.poll(() => host.getBoard().nodes[0].fileTarget).toBeUndefined();
   await expect(
     page.getByRole('button', { name: 'Remove file link', exact: true }),
   ).toBeEnabled();

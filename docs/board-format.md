@@ -188,7 +188,10 @@ ordered list of shape IDs and never changes existing objects.
 
 - `nodes`: objects with stable UUID `id`, multiline `text`, optional free-form
   `objectType`, optional project `typeId` (version 3), and optional workspace-relative
-  `file` reference. Optional `groupId` is a UUID shared by linked group members,
+  `file` reference. A linked object may include `fileTarget` with a positive
+  one-based safe integer `line`, a single nonblank literal `text` of up to 512
+  characters, or both. The path stays separate from the location.
+  Optional `groupId` is a UUID shared by linked group members,
   independent of type-catalog groups and canvas Group membership. Legacy linking merges
   selected groups; unlinking clears membership from every member. Selecting one
   member selects its group; context copying includes their complete semantics and

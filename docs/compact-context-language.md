@@ -31,7 +31,7 @@ VerticalHugging:
 - Type definitions include names, descriptions and default sizes, not colours or
   repeated appearance. Group-template types use their root's default dimensions.
   Missing definitions use `{missing:true}`. Free-form labels use `typeLabel`.
-- Optional comment, file, outside and abbreviated parent metadata
+- Optional comment, file, `fileTarget` (saved line or search text), outside and abbreviated parent metadata
   preserve meaning. Paths reference files, never their contents. Outside endpoints
   retain bounds, text and type but omit comments, file links and expanded contents.
 - `scope all`, `scope selection n1 n2`, and `scope selection n1 n2 + direct`

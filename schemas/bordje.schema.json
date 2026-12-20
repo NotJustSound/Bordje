@@ -297,6 +297,24 @@
         "file": {
           "$ref": "#/$defs/path"
         },
+        "fileTarget": {
+          "type": "object",
+          "description": "Open the linked file at a line or the closest literal text match.",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "line": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 512,
+              "pattern": "^(?=.*\\S)[^\\r\\n]+$"
+            }
+          }
+        },
         "templateId": {
           "$ref": "#/$defs/id",
           "description": "Shared group type identity; geometry, comments and children remain local."
@@ -324,6 +342,7 @@
         }
       },
       "additionalProperties": true,
+      "dependencies": { "fileTarget": ["file"] },
       "allOf": [
         {
           "if": {

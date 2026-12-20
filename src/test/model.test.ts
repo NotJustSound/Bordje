@@ -1005,6 +1005,42 @@ suite('General canvas model', () => {
     assert.equal(moved.edges[0].label, 'updates');
     assert.equal(moved.nodes[0].objectType, 'Data');
   });
+  test('file targets round trip and cannot change the path or survive replacement', () => {
+    const { board, data: id } = fixture();
+    const target = { line: 42, text: 'function play(' };
+    const operation = { type: 'setFileTarget', id, target } as const;
+    delete board.nodes[0].file;
+    assert.throws(() => applyOperation(board, operation), /no file link/);
+    board.nodes[0].file = 'src/example.ts';
+    const linked = parseBoard(serializeBoard(applyOperation(board, operation)));
+    assert.deepEqual(linked.nodes[0].fileTarget, target);
+    for (const invalid of [
+      {},
+      { line: 0 },
+      { line: 1.5 },
+      { line: Number.MAX_SAFE_INTEGER + 1 },
+      { text: ' ' },
+      { text: 'x'.repeat(513) },
+      { text: 'a\nb' },
+      { line: 1, file: '../escape' },
+    ]) {
+      assert.throws(
+        () => applyOperation(board, { ...operation, target: invalid }),
+        /file target/,
+      );
+    }
+    const cleared = applyOperation(linked, { type: 'setFileTarget', id });
+    assert.equal(cleared.nodes[0].fileTarget, undefined);
+    assert.equal(cleared.nodes[0].file, 'src/example.ts');
+    for (const file of ['other.ts', undefined])
+      assert.equal(
+        applyOperation(linked, { type: 'setFile', id, file }).nodes[0]
+          .fileTarget,
+        undefined,
+      );
+    delete linked.nodes[0].file;
+    assert.throws(() => parseBoard(JSON.stringify(linked)), /file target/);
+  });
   test('web links round trip separately from file links and reject unsafe schemes', () => {
     const { board, data } = fixture();
     board.nodes[0].file = 'src/example.ts';

@@ -65,6 +65,8 @@ The VS Code host validates webview messages and owns mutations through native do
 edits with Undo/Redo. Explicit image import creates bounded, validated immutable
 managed assets; ordinary edits never write or delete them.
 User-requested image export writes only to validated destinations.
+A linked object can store a line and/or literal text in `fileTarget`. Only
+opening the link in VS Code resolves the location against the current document.
 Settings auto-save validated edits through host intents. The dialog keeps a separate
 Undo history for successful settings changes.
 The drawing toolbar and its preview use the same validated order. The

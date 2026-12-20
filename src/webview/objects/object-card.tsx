@@ -15,6 +15,7 @@ import {
 import {
   allObjects,
   defaultVisual,
+  fileLabel,
   siblingPosition,
   sides,
   type Side,
@@ -73,6 +74,7 @@ export function ObjectCard({
     if (needsHandleMeasurement) updateNodeInternals(id);
   }, [needsHandleMeasurement, id, updateNodeInternals]);
   const library = useContext(ShapeContext);
+  const linkLabel = data.object.file && fileLabel(data.object);
   const customShape = library.shapes.find((shape) => shape.id === v.shape);
   const connection = useConnection<ObjectNode>();
   const [hoveredSide, setHoveredSide] = useState<Side>();
@@ -268,10 +270,10 @@ export function ObjectCard({
           {data.object.file && (
             <small
               className={`file-link ${data.missing ? 'missing' : ''}`}
-              title={data.object.file}
+              title={linkLabel}
             >
               {data.missing ? 'Missing: ' : '↗ '}
-              {data.object.file}
+              {linkLabel}
             </small>
           )}
         </div>

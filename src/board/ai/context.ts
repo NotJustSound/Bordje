@@ -25,6 +25,7 @@ export interface ContextNode {
   outside?: boolean;
   comment?: string;
   file?: string;
+  fileTarget?: CanvasObject['fileTarget'];
   group?: string | { text: string; outside: boolean };
   pos?: [number, number];
   w?: number;
@@ -325,7 +326,7 @@ export function contextSnapshot(
           : {
               ...(node.comment !== undefined ? { comment: node.comment } : {}),
               ...(options.includeFiles !== false && node.file !== undefined
-                ? { file: node.file }
+                ? { file: node.file, fileTarget: node.fileTarget }
                 : {}),
               ...(parent
                 ? {
@@ -443,6 +444,7 @@ export function serializeContext(context: SemanticContext): string {
         h: node.h,
         comment: node.comment,
         file: node.file,
+        fileTarget: node.fileTarget,
         outside: node.outside,
         kind: node.outside ? node.kind : undefined,
         ...(omittedParent ? { group: omittedParent } : {}),

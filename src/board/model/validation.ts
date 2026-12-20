@@ -113,6 +113,25 @@ function member(value: unknown, choices: readonly string[]): boolean {
 function size(value: unknown): boolean {
   return typeof value === 'number' && Number.isFinite(value) && value >= 40;
 }
+function isFileTarget(value: unknown): boolean {
+  if (
+    !record(value) ||
+    !Object.keys(value).every((key) => key === 'line' || key === 'text')
+  )
+    return false;
+  const { line, text } = value;
+  return (
+    (line !== undefined || text !== undefined) &&
+    (line === undefined ||
+      (typeof line === 'number' && Number.isSafeInteger(line) && line > 0)) &&
+    (text === undefined ||
+      (typeof text === 'string' &&
+        text.length <= 512 &&
+        text.trim().length > 0 &&
+        !/[\r\n]/.test(text)))
+  );
+}
+
 function validateObject(node: unknown): asserts node is CanvasObject {
   invariant(
     record(node) && isId(node.id) && typeof node.text === 'string',
@@ -170,6 +189,11 @@ function validateObject(node: unknown): asserts node is CanvasObject {
   invariant(
     node.file === undefined || isRelativePath(node.file),
     'File paths must be normalized workspace-relative paths.',
+  );
+  invariant(
+    node.fileTarget === undefined ||
+      (node.file !== undefined && isFileTarget(node.fileTarget)),
+    'Invalid file target or missing file link.',
   );
 }
 function validateTextFormatting(value: Record<string, unknown>): void {
@@ -614,6 +638,12 @@ export function validateOperation(value: unknown): asserts value is Operation {
         'Invalid type key.',
       );
       validateLayout(value.visual, value.typeId !== undefined);
+      break;
+    case 'setFileTarget':
+      invariant(
+        value.target === undefined || isFileTarget(value.target),
+        'Invalid file target.',
+      );
       break;
     case 'setFile':
       invariant(

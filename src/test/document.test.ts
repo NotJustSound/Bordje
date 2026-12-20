@@ -19,6 +19,7 @@ import {
 } from '../board/model';
 import { drawingVisual } from '../board/rendering/drawing';
 import { BoardDocument } from '../host/document';
+import { openLinkedFile } from '../host/file-links';
 import { BoardEditor } from '../host/editor';
 import { applyTypeIntent, ProjectLegends } from '../host/legend';
 import { copyBoardContext, pasteBoardContext } from '../host/context';
@@ -279,6 +280,27 @@ suite('VS Code board documents', () => {
     await nativeEdit(document, 'undo');
     assert.deepEqual(parseBoard(document.getText()), detached);
   });
+  test('linked files open at the nearest literal match or the bounded fallback line', async () => {
+    const source = vscode.Uri.file(path.join(directory, 'linked.ts'));
+    const contents =
+      'play()\n// intro\n// moved\nexport function play() {}\n// end';
+    await fs.writeFile(source.fsPath, contents);
+    for (const [target, line, selected] of [
+      [{ line: 2 }, 1, ''],
+      [{ text: 'play()' }, 0, 'play()'],
+      [{ line: 3, text: 'play()' }, 3, 'play()'],
+      [{ line: 99, text: 'missing' }, 4, ''],
+    ] as const) {
+      await vscode.window.showTextDocument(document, vscode.ViewColumn.One);
+      await openLinkedFile(source, target);
+      const editor = vscode.window.activeTextEditor;
+      assert.equal(editor?.document.uri.fsPath, source.fsPath);
+      assert.equal(editor?.selection.start.line, line);
+      assert.equal(editor?.document.getText(editor.selection), selected);
+    }
+    assert.equal(await fs.readFile(source.fsPath, 'utf8'), contents);
+  });
+
   test('file links for a selection apply in one native undo step', async () => {
     const ids = [randomUUID(), randomUUID()];
     await session.applyAll(
