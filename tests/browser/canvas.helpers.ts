@@ -266,7 +266,7 @@ export async function fixture(page: Page, empty = false, initialBoard?: Board) {
     if (
       m.intent.type === 'saveType' ||
       m.intent.type === 'saveObjectType' ||
-      m.intent.type === 'deleteType'
+      m.intent.type === 'removeLegendEntries'
     ) {
       if (m.intent.legendRevision !== legend.revision) {
         await post({
@@ -291,10 +291,14 @@ export async function fixture(page: Page, empty = false, initialBoard?: Board) {
                     type: intent.definition,
                     previousTypeId: intent.previousTypeId,
                   }
-                : { remove: intent.typeId },
+                : { removeEntries: intent.entries },
             );
-      legend = { catalog: board.legend!, revision: crypto.randomUUID() };
+      legend = {
+        catalog: board.legend ?? legend.catalog,
+        revision: crypto.randomUUID(),
+      };
       if (embedded === undefined) delete board.legend;
+      revision++;
       await state();
       await post({ type: 'result', operationId: m.operationId });
       return;

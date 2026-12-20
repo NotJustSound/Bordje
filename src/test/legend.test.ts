@@ -22,8 +22,10 @@ import {
   parseCatalog,
   resolveVisual,
   typedLayout,
+  type LegendChange,
   type ObjectType,
 } from '../board/legend/types';
+import { captureTemplate } from '../board/legend/templates';
 import { parseClientMessage } from '../board/protocol/messages';
 import { applyTypeIntent, ProjectLegends } from '../host/legend';
 import { WorkspaceFiles } from '../host/files';
@@ -310,7 +312,9 @@ suite('Project type model', () => {
       ).bold,
       false,
     );
-    const detached = editTypes(changed, changed.legend!, { remove: type.id });
+    const detached = editTypes(changed, changed.legend!, {
+      removeEntries: [`type:${type.id}`],
+    });
     assert.equal(detached.nodes[0].typeId, undefined);
     assert.equal(detached.layout.objects[ids[0]].fill, '#112233');
     assert.equal(detached.layout.objects[ids[0]].displayName, false);
@@ -557,6 +561,21 @@ suite('Project type model', () => {
       revision: 1,
       intent,
     });
+    const remove = (entries: unknown) =>
+      parseClientMessage(
+        envelope({ type: 'removeLegendEntries', legendRevision: '1', entries }),
+      );
+    assert.doesNotThrow(() =>
+      remove(['type:Task', `template:${randomUUID()}`]),
+    );
+    for (const entries of [
+      [],
+      ['Task'],
+      ['template:invalid'],
+      ['type:Task', 'type:Task'],
+      [{ id: randomUUID(), name: 'Tasks', entries: ['type:Task'] }],
+    ])
+      assert.throws(() => remove(entries));
     assert.doesNotThrow(() =>
       parseClientMessage(
         envelope({
@@ -626,10 +645,7 @@ suite('VS Code board legends', () => {
     );
     return new BoardDocument(text, () => true);
   }
-  async function update(
-    document: BoardDocument,
-    change: { type: ObjectType } | { remove: string },
-  ) {
+  async function update(document: BoardDocument, change: LegendChange) {
     return document.run(async () => {
       const state = await legends.read(files, document);
       await legends.update(files, state.revision, change, document);
@@ -655,7 +671,12 @@ suite('VS Code board legends', () => {
     });
     assert.deepEqual((await legends.read(files, two)).catalog, emptyCatalog());
     await assert.rejects(
-      legends.update(files, initial.revision, { remove: 'function' }, one),
+      legends.update(
+        files,
+        initial.revision,
+        { removeEntries: ['type:function'] },
+        one,
+      ),
       /legend changed/,
     );
     const persisted = parseBoard(
@@ -678,11 +699,101 @@ suite('VS Code board legends', () => {
         ),
       ),
       one.run(() =>
-        legends.update(files, before.revision, { remove: 'function' }, one),
+        legends.update(
+          files,
+          before.revision,
+          { removeEntries: ['type:function'] },
+          one,
+        ),
       ),
     ]);
     assert.equal(outcomes[0].status, 'fulfilled');
     assert.equal(outcomes[1].status, 'rejected');
+  });
+  test('mixed Legend removal detaches nested and captured instances in one native Undo step', async () => {
+    const document = await open('mixed-removal');
+    const board = parseBoard(document.text.getText());
+    const catalog = { ...emptyCatalog(), types: [definition()] };
+    board.legend = catalog;
+    const outer = randomUUID(),
+      frame = randomUUID(),
+      child = randomUUID();
+    board.nodes = [
+      {
+        id: outer,
+        kind: 'group',
+        text: 'Outer',
+        entries: [
+          {
+            id: frame,
+            kind: 'group',
+            text: 'Frame',
+            entries: [{ id: child, text: 'Child', typeId: 'function' }],
+          },
+        ],
+      },
+    ];
+    board.layout.objects[outer] = defaultVisual({ x: 0, y: 0 }, 'group');
+    board.layout.objects[frame] = defaultVisual({ x: 20, y: 20 }, 'group');
+    board.layout.objects[child] = typedLayout(defaultVisual({ x: 40, y: 40 }));
+    const group = captureTemplate(board, catalog, frame, 'Frame', randomUUID());
+    group.icon = '★';
+    group.layout.objects[frame].fill = '#abcdef';
+    board.nodes[0].entries![0].templateId = group.id;
+    const kept = captureTemplate(board, catalog, outer, 'Outer', randomUUID());
+    board.templates = [group, kept];
+    board.legendOrder = [
+      {
+        id: randomUUID(),
+        name: 'Types',
+        entries: ['type:function', `template:${group.id}`],
+      },
+      `template:${kept.id}`,
+    ];
+    const groupsOnly = editTypes({ ...board, legend: undefined }, catalog, {
+      removeEntries: [`template:${group.id}`],
+    });
+    assert.equal(groupsOnly.legend, undefined);
+    assert.equal(
+      groupsOnly.nodes[0].entries![0].entries![0].typeId,
+      'function',
+    );
+    assert.equal(groupsOnly.nodes[0].entries![0].templateId, undefined);
+    await document.replace(document.text.version, board);
+    await vscode.window.showTextDocument(document.text);
+    const before = document.text.getText();
+    await assert.rejects(
+      update(document, { removeEntries: ['type:function', 'type:missing'] }),
+      /entries changed/,
+    );
+    assert.equal(document.text.getText(), before);
+    await update(document, {
+      removeEntries: ['type:function', `template:${group.id}`],
+    });
+    const after = document.text.getText();
+    const next = parseBoard(after);
+    assert.deepEqual(next.legend!.types, []);
+    assert.deepEqual(
+      next.templates!.map((item) => item.id),
+      [kept.id],
+    );
+    assert.deepEqual(next.legendOrder, [`template:${kept.id}`]);
+    for (const { root, layout } of [
+      { root: next.nodes[0], layout: next.layout },
+      next.templates![0],
+    ]) {
+      const instance = root.entries![0];
+      assert.equal(instance.templateId, undefined);
+      assert.equal(layout.objects[frame].icon, '★');
+      assert.equal(layout.objects[frame].fill, '#abcdef');
+      assert.equal(instance.entries![0].typeId, undefined);
+      assert.equal(instance.entries![0].text, 'Child');
+      assert.equal(layout.objects[child].fill, '#223344');
+    }
+    await nativeEdit(document.text, 'undo');
+    assert.equal(document.text.getText(), before);
+    await nativeEdit(document.text, 'redo');
+    assert.equal(document.text.getText(), after);
   });
   test('creates and assigns a type from actuals with one native Undo/Redo step', async () => {
     const document = await open('create-from-object');
@@ -871,7 +982,7 @@ suite('VS Code board legends', () => {
         (await legends.read(files, two)).catalog.types[0].name,
         'Function',
       );
-      await update(two, { remove: 'Function' });
+      await update(two, { removeEntries: ['type:Function'] });
       assert.equal((await legends.read(files, one)).catalog.types.length, 1);
     } finally {
       await vscode.env.clipboard.writeText(previous);
@@ -1036,7 +1147,7 @@ suite('VS Code board legends', () => {
         delete node.typeId;
       }
 
-      await update(document, { remove: 'function' });
+      await update(document, { removeEntries: ['type:function'] });
 
       const after = document.text.getText();
       assert.deepEqual(parseBoard(after), expected);

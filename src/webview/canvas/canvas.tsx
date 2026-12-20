@@ -1903,10 +1903,17 @@ export function Canvas() {
               selectedType={selectedType}
               choose={(definition) => {
                 setTool(undefined);
-                setSelectedType(definition.id);
+                setSelectedType(definition?.id);
                 setDropPreview(undefined);
                 closeTypeEditor();
               }}
+              remove={(entries) =>
+                send({
+                  type: 'removeLegendEntries',
+                  legendRevision: legend.revision,
+                  entries,
+                })
+              }
               edit={openTypeEditor}
               create={() => {
                 setTool(undefined);

@@ -231,7 +231,7 @@ export function detachGroupType(board: Board, templateId: string): void {
         detachGroupInstance(board, node, scope.layout);
 }
 
-function detachGroupInstance(
+export function detachGroupInstance(
   board: Board,
   node: CanvasObject,
   layout: Board['layout'],
