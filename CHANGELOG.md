@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.13
+
+### Improvements
+
+- New objects and Legend types now default to 160 × 90 with Auto height enabled. Existing objects keep their sizes.
+
 ## 1.0.12
 
 ### Improvements
