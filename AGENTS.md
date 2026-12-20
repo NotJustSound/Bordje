@@ -6,6 +6,11 @@ procedures in the linked guides; read those procedures when relevant to the task
 
 ## Scope
 
+The optional `Bordje-Cloud/` checkout is an independent private repository.
+Keep public contracts here and server implementation there. Never import,
+package or publish private files from the public build. Run Git commands,
+checks and PRs separately for each repository.
+
 Use Bordje filenames, settings and storage exclusively; do not add old-name
 migration or compatibility. Board schema versions 2/3 remain supported.
 

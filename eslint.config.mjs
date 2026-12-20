@@ -4,6 +4,7 @@ import tseslint from 'typescript-eslint';
 export default [
   {
     ignores: [
+      'Bordje-Cloud/**',
       'dist/**',
       'builds/**',
       '.continue/skills/**',
