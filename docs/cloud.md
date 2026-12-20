@@ -1,7 +1,7 @@
 # Cloud board boundary
 
 This is a draft for [#56](https://github.com/NotJustSound/Bordje/issues/56).
-No cloud endpoint is active. The standalone editor, offline HTML and VS Code
+Board storage is still pending. The standalone editor, offline HTML and VS Code
 extension require no account or private dependencies.
 
 ## Ownership
@@ -13,6 +13,27 @@ extension require no account or private dependencies.
   operation. It owns persistence, access policy and future live sessions.
 - Upload only boards the user chooses to store online. A workspace link never
   grants permission to read or upload its target.
+
+## Hosted session protocol
+
+Only `https://bordje.dev` enables the account UI. Use the same origin for
+all requests. Browsers manage the secure HttpOnly cookie. Session responses
+must use `Cache-Control: no-store`.
+
+- Open `GET /v1/auth/github` in a new tab. The service redirects to GitHub,
+  handles `GET /v1/auth/callback` and sets a session on success. Return to the
+  editor to refresh the account without replacing in-memory edits.
+- `GET /v1/session` returns 200 with JSON such as
+  `{"id":"github:123","login":"octocat"}`. Treat the ID as opaque and stable.
+  The login is for display. A 401 means guest, invalid, expired or revoked.
+  Recheck on startup, focus and history restoration. An unavailable service
+  leaves guest editing usable.
+- `POST /v1/logout` requires the editor Origin and no body. A 204 confirms
+  revocation and cookie removal. On failure allow a retry.
+
+Account changes never upload, clear or replace the browser draft. There is
+no cloud board or preview cache yet. Future clients must discard account data
+when identity changes or expires and preserve unsaved edits for recovery.
 
 ## Draft v1 snapshot protocol
 

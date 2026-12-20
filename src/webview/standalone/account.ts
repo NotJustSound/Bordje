@@ -1,0 +1,84 @@
+// The editor stays mounted while OAuth runs in a separate tab.
+export function connectAccount() {
+  const bar = document.querySelector<HTMLElement>('#account')!;
+  const label = bar.querySelector('span')!;
+  const login = bar.querySelector('a')!;
+  const logout = bar.querySelector('button')!;
+  let signedIn = false;
+  let revision = 0;
+  let signingOut = false;
+
+  function show(message: string, active: boolean) {
+    signedIn = active;
+    bar.hidden = false;
+    label.textContent = message;
+    login.hidden = active;
+    logout.hidden = !active;
+  }
+
+  async function restore() {
+    if (signingOut) return;
+    const current = ++revision;
+    try {
+      const response = await fetch('/v1/session', {
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+      });
+      if (current !== revision) return;
+      if (response.status === 401) {
+        show(
+          signedIn ? 'Session ended. Sign in again.' : 'Guest · Browser draft',
+          false,
+        );
+        return;
+      }
+      if (response.status !== 200) throw new Error();
+      const user: unknown = await response.json();
+      if (current !== revision) return;
+      if (
+        !user ||
+        typeof user !== 'object' ||
+        !('id' in user) ||
+        typeof user.id !== 'string' ||
+        !user.id ||
+        !('login' in user) ||
+        typeof user.login !== 'string' ||
+        !user.login
+      )
+        throw new Error();
+      show('@' + user.login + ' · Browser draft', true);
+    } catch {
+      // Static deployments without a session endpoint remain guest-only.
+      if (current === revision && !bar.hidden)
+        show(
+          'Could not verify session. Draft stays in this browser.',
+          signedIn,
+        );
+    }
+  }
+
+  logout.addEventListener('click', async () => {
+    signingOut = true;
+    logout.disabled = true;
+    ++revision;
+    try {
+      const response = await fetch('/v1/logout', {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+      });
+      if (response.status !== 204) throw new Error();
+      show('Guest · Browser draft', false);
+    } catch {
+      show('Sign-out unconfirmed. Try again.', true);
+    } finally {
+      logout.disabled = signingOut = false;
+    }
+  });
+  window.addEventListener('focus', restore);
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) void restore();
+  });
+  void restore();
+}

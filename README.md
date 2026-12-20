@@ -84,6 +84,12 @@ boards without VS Code. Bordje saves one draft in this browser profile and
 restores it when you return. **New board** and **Open board** replace the
 draft. Clearing site data can remove it.
 
+When available, **Sign in with GitHub** opens a separate tab. Authorize
+Bordje and return to the editor to see your account. Choose **Sign out** to
+end the session. Editing works as a guest. Signing in does not upload or sync
+boards. The same browser draft remains visible after sign-out and account
+changes, so take care on shared devices.
+
 To work offline, open **bordje.html** in your browser. Get the file from the
 **bordje-standalone** CI artifact or
 [build it locally](docs/development.md#standalone-browser-build).

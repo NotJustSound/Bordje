@@ -45,3 +45,23 @@ dialog pre {
   color: #ffe2aa;
   pointer-events: none;
 }
+#account {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 5px 12px;
+  background: var(--vscode-sideBar-background);
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+#account a,
+#account button {
+  color: #99caff;
+  background: transparent;
+  padding: 3px 6px;
+  font: inherit;
+  border: none;
+  cursor: pointer;
+  text-decoration: underline;
+}

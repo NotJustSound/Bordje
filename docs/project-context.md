@@ -173,6 +173,9 @@ editing through MCP require separate work.
 ## Cloud boundary
 
 The optional ignored `Bordje-Cloud/` checkout has independent Git history and
-tooling. The draft contract in `docs/cloud.md` describes the interface for future
-standalone and VS Code clients. Neither client connects to a service today.
+tooling. The hosted editor checks the same-origin session API on bordje.dev at
+startup and on return to the tab. GitHub sign-in runs in a separate tab.
+The draft stays browser-local across account changes. Offline HTML and
+VS Code skip authentication. See `docs/cloud.md` for the session contract
+and proposed board API.
 The public checkout builds and tests independently.

@@ -1,3 +1,4 @@
+import { connectAccount } from './account';
 import { mountCanvas } from '../main';
 import { parseBoard, type Board } from '../../board/model';
 import { downloadBoard, replaceDocument, status } from './host';
@@ -91,3 +92,5 @@ for (const dialog of document.querySelectorAll('dialog'))
     .querySelector('button')!
     .addEventListener('click', () => dialog.close());
 refresh();
+
+if (location.origin === 'https://bordje.dev') connectAccount();
