@@ -1,14 +1,17 @@
+import { connectLibrary } from './cloud';
 // The editor stays mounted while OAuth runs in a separate tab.
 export function connectAccount(bar: HTMLElement) {
   const label = bar.querySelector('span')!;
   const login = bar.querySelector('a')!;
-  const logout = bar.querySelector('button')!;
+  const logout = bar.querySelector<HTMLButtonElement>('#logout')!;
+  const library = connectLibrary(bar, () => void restore());
   const channel = new BroadcastChannel('bordje-session');
   let signedIn = false;
   let revision = 0;
   let signingOut = false;
 
-  function show(message: string, active: boolean) {
+  function show(message: string, active: boolean, id?: string) {
+    if (!active || id) library.identify(id);
     signedIn = active;
     bar.hidden = false;
     label.textContent = message;
@@ -47,7 +50,7 @@ export function connectAccount(bar: HTMLElement) {
         !user.login
       )
         throw new Error();
-      show('@' + user.login + ' · Browser draft', true);
+      show('@' + user.login, true, user.id);
     } catch {
       // Static deployments without a session endpoint remain guest-only.
       if (current === revision && !bar.hidden)
@@ -59,6 +62,7 @@ export function connectAccount(bar: HTMLElement) {
   }
 
   logout.addEventListener('click', async () => {
+    if (!library.canLeave()) return;
     signingOut = true;
     logout.disabled = true;
     ++revision;
@@ -80,8 +84,10 @@ export function connectAccount(bar: HTMLElement) {
   // A tab may stay focused throughout sign-in. Never trust a broadcast as identity.
   channel.onmessage = () => void restore();
   window.addEventListener('focus', restore);
+  window.addEventListener('online', restore);
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) void restore();
   });
   void restore();
+  return library;
 }

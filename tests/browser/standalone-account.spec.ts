@@ -64,10 +64,10 @@ test('hosted account changes preserve the browser draft and never upload it', as
   login = 'bob';
   await focus();
   await expect(bar).toContainText('@bob');
-  await bar.getByRole('button').click();
+  await bar.getByRole('button', { name: 'Sign out' }).click();
   await expect(bar).toContainText('unconfirmed');
   failed = false;
-  await bar.getByRole('button').click();
+  await bar.getByRole('button', { name: 'Sign out' }).click();
   await expect(bar).toContainText('Guest');
   expect((await download(page)).name).toBe('Private draft');
   expect(new Set(requests)).toEqual(

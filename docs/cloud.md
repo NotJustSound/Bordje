@@ -1,12 +1,44 @@
-# Cloud board boundary
+# Private cloud boards
 
-This is a draft for [#56](https://github.com/NotJustSound/Bordje/issues/56).
-Board storage is still pending. The standalone editor, offline HTML and VS Code
-extension require no account or private dependencies.
+When accounts are enabled, sign in with GitHub in a separate tab and return
+to the editor. Signing in alone leaves the browser draft on this device.
+The standalone editor, offline HTML and VS Code work without an account.
+
+1. Choose **My boards** and **New cloud board**. To upload an existing file,
+   use **Open board** in the browser draft first, then choose **Save browser
+   draft to cloud**. This creates a separate copy including embedded Legends,
+   comments and link paths. It never uploads linked files.
+2. Double-click the title to rename. Edits, Undo and Redo autosave online.
+   Wait for **Saved** before switching devices. Sign in with the same account
+   and open the board from **My boards** or its bookmarked URL. A link does
+   not grant access to anyone else.
+3. **Duplicate** copies the last online version. **Save board** downloads
+   the current document, including pending edits. **Return to browser draft**
+   restores your local board. Signing out returns to that draft too.
+
+The initial limits are 100 boards per account, 1 MiB per upload and 256
+characters per title. Only the latest cloud version is available. It stays
+until deleted. Confirming **Delete** removes it from the service without
+an undo option. Operational backups may retain data temporarily. Downloads,
+browser drafts and pending recovery copies on devices remain separate.
+
+## Recovering work
+
+Pending edits are stored in this browser by account, board and editing
+session. Reconnect or use **Retry save** after a failure. If signed out,
+sign back into the same account. Reopen the URL or choose **Recover** in
+**My boards** on the original device. If another save won, **Save as copy**
+keeps both versions. **Reload remote** discards your pending edits after
+confirmation. Download first if unsure. For a deleted board, save a copy.
+
+Browser storage is local to the profile and can be inspected by people with
+access to that profile. Use separate profiles on shared devices. Clearing
+site data removes drafts and recovery copies. If storage is unavailable or
+full, download before closing the tab. Offline HTML always uses downloads.
 
 ## Ownership
 
-- The public repository owns the board format, API contract and future client
+- The public repository owns the board format, API contract and client
   logic shared by the standalone and VS Code hosts. Each host manages its own
   login session and local storage.
 - The private service verifies identity, board access and quotas on every
@@ -36,26 +68,33 @@ must use `Cache-Control: no-store`.
 - `POST /v1/logout` requires the editor Origin and no body. A 204 confirms
   revocation and cookie removal. On failure allow a retry.
 
-Account changes never upload, clear or replace the browser draft. There is
-no cloud board or preview cache yet. Future clients must discard account data
-when identity changes or expires and preserve unsaved edits for recovery.
+Account changes clear the cloud view and board list. Each board request
+includes `X-Bordje-Account` with the stable user ID from the session
+response. A mismatch returns 401. Only the verified
+session authorizes access. Mutations require the editor Origin. All responses
+use no-store. Missing and inaccessible IDs both return 404.
 
-## Draft v1 snapshot protocol
+## v1 snapshot protocol
 
-| Request                    | Successful response                                      |
-| -------------------------- | -------------------------------------------------------- |
-| `POST /v1/boards`          | 201 with a new snapshot, even for a repeated document ID |
-| `GET /v1/boards/{boardId}` | 200 with the current snapshot                            |
-| `PUT /v1/boards/{boardId}` | 200 with the newly committed snapshot                    |
+| Request                       | Successful response                                                         |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| `GET /v1/boards`              | 200 with an array of boardId, name, revision and modified (Unix ms) records |
+| `DELETE /v1/boards/{boardId}` | 204 with no body                                                            |
+| `POST /v1/boards`             | 201 with a new snapshot, even for a repeated document ID                    |
+| `GET /v1/boards/{boardId}`    | 200 with the current snapshot                                               |
+| `PUT /v1/boards/{boardId}`    | 200 with the newly committed snapshot                                       |
 
 POST and PUT take a [board document](../schemas/bordje.schema.json) as JSON.
 The [snapshot](../schemas/cloud-snapshot.schema.json) wraps the document with
 an opaque storage ID and revision. These values stay out of downloaded
 `.bordje.json` files. API and board format versions evolve independently.
 
-Return the revision as a quoted strong ETag. Require it in `If-Match` on PUT.
+Return the revision as a quoted strong ETag. Require it in `If-Match` on PUT and DELETE.
 Atomically reject a stale revision with 412 or a missing precondition with 428. Clients retain unsaved edits for recovery. Never retry by silently
-overwriting another session's changes.
+overwriting another session's changes. Duplicate by POSTing a fetched board and rename
+via PUT. Invalid documents return 400, oversized bodies 413, unsupported
+media types 415 and account quota exhaustion 409. The editor uses
+`/?board={boardId}` for private links.
 
 ## Local development
 

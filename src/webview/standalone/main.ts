@@ -2,6 +2,7 @@ import { connectAccount } from './account';
 import { mountCanvas } from '../main';
 import { parseBoard, type Board } from '../../board/model';
 import { downloadBoard, replaceDocument, status } from './host';
+import { hasVolatileEdits } from './sync';
 import { hosted } from './draft';
 import './style.css';
 
@@ -36,13 +37,15 @@ function refresh() {
 }
 window.addEventListener('bordje-status', refresh);
 window.addEventListener('beforeunload', (event) => {
-  if (status().dirty || status().pending) {
+  const { dirty, pending, unsavedGuest } = status();
+  if (dirty || pending || unsavedGuest || hasVolatileEdits()) {
     event.preventDefault();
     event.returnValue = true;
   }
 });
 
 function open(board?: Board) {
+  if (library && !library.leaveForFile()) return;
   if (replaceDocument(board)) mountCanvas();
 }
 window.addEventListener('bordje-standalone-new', () => open());
@@ -94,4 +97,7 @@ for (const dialog of document.querySelectorAll('dialog'))
 refresh();
 
 const account = document.querySelector<HTMLElement>('#account')!;
-if (location.origin === account.dataset.origin) connectAccount(account);
+const library =
+  location.origin === account.dataset.origin
+    ? connectAccount(account)
+    : undefined;

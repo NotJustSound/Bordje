@@ -65,3 +65,60 @@ dialog pre {
   cursor: pointer;
   text-decoration: underline;
 }
+#account,
+.board-actions {
+  flex-wrap: wrap;
+}
+#sync {
+  margin-right: auto;
+}
+#library {
+  color: #eef2fa;
+  max-height: 80vh;
+}
+#library h2 {
+  margin-top: 0;
+}
+.board-actions,
+#board-list section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#board-list section {
+  padding: 12px 0;
+  border-top: 1px solid #41454d;
+  flex-wrap: wrap;
+}
+#board-list section div {
+  flex: 1;
+  min-width: 140px;
+  overflow-wrap: anywhere;
+}
+#board-list small {
+  display: block;
+  color: #bbc4d0;
+}
+#library button {
+  background: #353b45;
+  color: inherit;
+  cursor: pointer;
+  border: none;
+}
+#library button:hover {
+  background: #465062;
+}
+#library #create,
+#board-list button:first-of-type {
+  background: #1367bc;
+}
+#library button:disabled {
+  opacity: 0.55;
+}
+#library button:first-child {
+  float: right;
+}
+#library .board-actions button,
+#board-list button {
+  float: none;
+}

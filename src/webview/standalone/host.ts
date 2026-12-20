@@ -25,11 +25,43 @@ import { defaultUiPreferences } from '../settings/ui-settings';
 import { editBoard, type Edit } from './edits';
 import { hosted, openDraft, writeDraft } from './draft';
 
-function blankBoard() {
+export function blankBoard() {
   return {
     ...createBoard(crypto.randomUUID(), 'Untitled'),
     legend: emptyCatalog(),
   };
+}
+
+interface CloudDocument {
+  save(text: string): void;
+  dirty(): boolean;
+}
+let cloud: CloudDocument | undefined;
+let guest: { board: Board; saved: Board; dirty: boolean } | undefined;
+export function currentBoard() {
+  return board;
+}
+
+export function displayCloud(next?: Board, target?: CloudDocument) {
+  invariant(
+    !pending && !restoring && !writing,
+    'Finish the current edit first.',
+  );
+  if (next && target) {
+    const previous = { board, saved, dirty: status().dirty };
+    load(next);
+    guest ??= previous;
+    saved = board;
+    cloud = target;
+  } else if (guest) {
+    load(guest.board);
+    saved = guest.saved;
+    if (!guest.dirty) draftRevision = revision;
+    guest = cloud = undefined;
+  } else return;
+  past.length = future.length = 0;
+  copied = undefined;
+  changed();
 }
 
 let board: Board = blankBoard();
@@ -58,7 +90,7 @@ const settings: Pick<
 };
 
 let restoring = hosted;
-const ready = restoreDraft();
+export const ready = restoreDraft();
 
 async function restoreDraft() {
   if (!hosted) return;
@@ -81,6 +113,7 @@ async function restoreDraft() {
 
 // Reuse the edit's serialized board where available. New clears the draft.
 async function autosave(text?: string | null) {
+  if (cloud) return cloud.save(text ?? serializeBoard(board));
   if (!db) return;
   const current = revision;
   writing = true;
@@ -103,10 +136,16 @@ async function autosave(text?: string | null) {
 export function status() {
   return {
     name: board.name,
-    dirty: writing || (board !== saved && revision !== draftRevision),
+    writing,
+    unsavedGuest: guest?.dirty,
+    dirty: cloud
+      ? cloud.dirty()
+      : writing || (board !== saved && revision !== draftRevision),
     pending,
     restoring,
-    warning: warning && warning + ' Use Save board to download a copy.',
+    warning: cloud
+      ? ''
+      : warning && warning + ' Use Save board to download a copy.',
   };
 }
 
@@ -142,6 +181,7 @@ function load(next: Board) {
 }
 
 export function replaceDocument(next?: Board) {
+  invariant(!cloud, 'Return to the browser draft first.');
   invariant(!pending, 'Finish the current edit first.');
   if (
     board !== saved &&

@@ -90,6 +90,11 @@ end the session. Editing works as a guest. Signing in does not upload or sync
 boards. The same browser draft remains visible after sign-out and account
 changes, so take care on shared devices.
 
+Choose **My boards** to create a private cloud board or save the current
+browser draft online. Wait for **Saved** before opening its URL on another
+device with the same account. See [cloud boards and recovery](docs/cloud.md)
+for limits, deletion and what to do if another tab saves first.
+
 To work offline, open **bordje.html** in your browser. Get the file from the
 **bordje-standalone** CI artifact or
 [build it locally](docs/development.md#standalone-browser-build).

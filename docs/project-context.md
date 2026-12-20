@@ -177,6 +177,10 @@ tooling. The hosted editor checks the same-origin session API on bordje.dev at
 startup and on return to the tab. GitHub sign-in runs in a separate tab.
 The draft stays browser-local across account changes. Offline HTML and
 VS Code skip authentication. See `docs/cloud.md` for the session contract
-and proposed board API.
+and board API. My boards uses same-origin snapshots with conditional
+writes. Cloud edits bypass the guest draft and keep pending documents in
+localStorage keyed by account, board and editing session. The standalone
+host swaps back to the guest document when leaving a cloud board. A conflict
+requires an explicit copy or reload.
 The separate `--local-account` standalone build targets loopback for testing.
 The public checkout builds and tests independently.

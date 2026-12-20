@@ -17,11 +17,27 @@
     <p id="storage-warning" role="alert" hidden></p>
     <aside id="account" data-origin="ACCOUNT_ORIGIN" hidden>
       <span role="status"></span>
+      <span id="sync" role="status"></span>
+      <button id="retry" hidden>Retry save</button>
+      <button id="copy" hidden>Save as copy</button>
+      <button id="reload" hidden>Reload remote</button>
+      <button id="boards" hidden>My boards</button>
       <a href="/v1/auth/github" target="_blank" rel="noopener noreferrer"
         >Sign in with GitHub</a
       >
-      <button hidden>Sign out</button>
+      <button id="logout" hidden>Sign out</button>
     </aside>
+    <dialog id="library" aria-labelledby="library-title">
+      <button>Close</button>
+      <h2 id="library-title">My boards</h2>
+      <div class="board-actions">
+        <button id="create">New cloud board</button>
+        <button id="upload">Save browser draft to cloud</button>
+        <button id="guest">Return to browser draft</button>
+      </div>
+      <p role="status"></p>
+      <div id="board-list"></div>
+    </dialog>
     <div id="root"></div>
     <dialog id="json-view">
       <button>Close</button>
