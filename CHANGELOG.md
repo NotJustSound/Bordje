@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.15
+
+### Bug fixes
+
+- Fix the Legend ordering reference so JSON Schema validators can resolve the board schema.
+
 ## 1.0.14
 
 ### Features
