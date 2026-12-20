@@ -19,12 +19,20 @@ export interface CanvasObject {
   /** Shared group type metadata; contents and geometry remain instance-owned. */
   templateId?: string;
   file?: string;
+  fileTarget?: { line?: number; text?: string };
   /** Optional HTTP(S) reference, independent of the workspace file link. */
   url?: string;
   /** Managed workspace-relative image asset, independent of code file links. */
   image?: string;
   [key: string]: unknown;
 }
+export function fileLabel({ file, fileTarget }: CanvasObject): string {
+  if (!file) return '';
+  const line = fileTarget?.line ? `:${fileTarget.line}` : '';
+  const text = fileTarget?.text ? ` · ${fileTarget.text}` : '';
+  return file + line + text;
+}
+
 export interface Connector {
   id: string;
   source: string;
@@ -211,6 +219,7 @@ export type Operation =
       id: string;
       placement: 'foreground' | 'background';
     }
+  | { type: 'setFileTarget'; id: string; target?: CanvasObject['fileTarget'] }
   | { type: 'setFile'; id: string; file?: string }
   | { type: 'updateVisual'; id: string; changes: Partial<ObjectVisual> }
   | {

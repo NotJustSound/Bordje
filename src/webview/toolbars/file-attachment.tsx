@@ -17,6 +17,56 @@ export function FileAttachment({
   return (
     <div className="object-links">
       <p className="linked-path">{object.file}</p>
+      <form
+        key={JSON.stringify([object.id, object.file, object.fileTarget])}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const fields = new FormData(event.currentTarget);
+          const line = Number(fields.get('line'));
+          const text = String(fields.get('text')).trim();
+          send({
+            type: 'operation',
+            operation: {
+              type: 'setFileTarget',
+              id: object.id,
+              target:
+                line || text
+                  ? { ...(line ? { line } : {}), ...(text ? { text } : {}) }
+                  : undefined,
+            },
+          });
+        }}
+      >
+        <label>
+          Line
+          <input
+            type="number"
+            name="line"
+            min={1}
+            max={Number.MAX_SAFE_INTEGER}
+            placeholder="Optional"
+            defaultValue={object.fileTarget?.line}
+            disabled={disabled}
+          />
+        </label>
+        <label>
+          Find text
+          <input
+            name="text"
+            maxLength={512}
+            placeholder="e.g. function calculateTotal("
+            defaultValue={object.fileTarget?.text}
+            disabled={disabled}
+          />
+        </label>
+        <small>
+          Opens the closest exact match to the line. Leave both blank to link
+          the whole file.
+        </small>
+        <button type="submit" disabled={disabled}>
+          Save location
+        </button>
+      </form>
       <div className="file-attachment-actions">
         <button
           type="button"

@@ -878,6 +878,7 @@ export function buildAiEdit(
         void _position;
         const node = object(edit.id);
         Object.assign(node, semantic);
+        if (file !== undefined && file !== node.file) delete node.fileTarget;
         if (file === null) delete node.file;
         else if (file !== undefined) node.file = file;
         const visual = board.layout.objects[node.id];

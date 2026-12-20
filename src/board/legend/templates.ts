@@ -554,6 +554,7 @@ export function captureTemplate(
   const layout: Board['layout'] = { objects: {}, connectors: {} };
   for (const node of nodes) {
     delete node.file;
+    delete node.fileTarget;
     // Links outside the captured group never become implicit members.
     if (
       node.groupId &&

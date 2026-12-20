@@ -49,6 +49,11 @@ function example() {
     id: ids[0],
     file: 'src/example.ts',
   });
+  board = applyOperation(board, {
+    type: 'setFileTarget',
+    id: ids[0],
+    target: { line: 3 },
+  });
   const edge = randomUUID();
   board = applyOperation(board, {
     type: 'addConnector',

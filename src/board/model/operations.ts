@@ -354,8 +354,14 @@ export function applyOperation(current: Board, operation: Operation): Board {
       invariant(node, 'Object no longer exists.');
       Object.assign(node, operation.changes);
       break;
+    case 'setFileTarget':
+      invariant(node?.file, 'Object has no file link.');
+      if (operation.target === undefined) delete node.fileTarget;
+      else node.fileTarget = { ...operation.target };
+      break;
     case 'setFile':
       invariant(node, 'Object no longer exists.');
+      delete node.fileTarget;
       if (operation.file === undefined) delete node.file;
       else node.file = operation.file;
       break;

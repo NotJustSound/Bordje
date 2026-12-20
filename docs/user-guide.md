@@ -286,6 +286,18 @@ same existing workspace file to each selected object.
 **Shift+drag** from Explorer creates linked objects; if the workbench opens a tab
 instead, use the paperclip.
 
+To point to a function, open the paperclip again, enter a **Line** (starting at 1),
+**Find text** such as `function calculateTotal(`, or both, and click **Save location**.
+Clear both fields and save to return to a whole-file link. Replacing the file
+also clears the location.
+
+When you open the link, VS Code searches just that file for the exact,
+case-sensitive text. It selects the match nearest the saved line (earlier on a
+tie), or the first match if you left the line blank. If the text disappears,
+Bordje warns you and opens the saved line or line 1. Lines past the end open
+at the last line. The search text is stored in the board. Renaming a function
+or moving it to another file may require updating the link.
+
 Right-click **Compact to new board** to move an object or selection into a new
 board. A linked object replaces it, and outside relationships reconnect through
 that object. Undo restores the original selection and keeps the new board file.

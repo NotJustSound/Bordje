@@ -20,6 +20,7 @@ export {
   type ConnectorPosition,
   createBoard,
   allObjects,
+  fileLabel,
   linkedSelectionIds,
   selectionIds,
   hasRenderingOrder,

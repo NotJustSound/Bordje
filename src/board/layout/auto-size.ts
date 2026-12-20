@@ -1,4 +1,4 @@
-import type { CanvasObject, ObjectLayout } from '../model';
+import { fileLabel, type CanvasObject, type ObjectLayout } from '../model';
 import { textSizePixels } from '../rendering/text-formatting';
 import { resolveVisual, type TypeCatalog } from '../legend/types';
 
@@ -98,7 +98,7 @@ export function fitObjectText(
         (object.typeId ? `Missing type: ${object.typeId}` : ''));
   if (label) rows.unshift({ text: label.toUpperCase(), font: 12, bold: false });
   if (object.file)
-    rows.push({ text: `Missing: ${object.file}`, font: 10, bold: false });
+    rows.push({ text: `Missing: ${fileLabel(object)}`, font: 10, bold: false });
   // Match the canvas content insets, including flowchart symbols.
   const [insetX, insetY] =
     shape === 'diamond' || shape === 'decision' || shape === 'sort'

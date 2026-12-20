@@ -41,6 +41,7 @@ import {
 import { copyBoardContext, pasteBoardContext } from './context';
 import { BoardDocument } from './document';
 import { WorkspaceFiles } from './files';
+import { openLinkedFile } from './file-links';
 import { dropFiles } from './drop';
 import {
   emptyCatalog,
@@ -911,9 +912,9 @@ export class BoardEditor
     }
     if (intent.type === 'openFile') {
       invariant(node.file, 'Object has no file link.');
-      await vscode.window.showTextDocument(
+      await openLinkedFile(
         vscode.Uri.file(await files.requireFile(node.file)),
-        { viewColumn: vscode.ViewColumn.Beside },
+        node.fileTarget,
       );
       return;
     }
