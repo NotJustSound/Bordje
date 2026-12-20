@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; img-src data: blob:; connect-src https://bordje.dev/v1/; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; img-src data: blob:; connect-src ACCOUNT_ORIGIN/v1/; base-uri 'none'; form-action 'none'"
     />
     <title>Bordje</title>
     <style>
@@ -15,7 +15,7 @@
   <body>
     <input type="file" id="file" accept=".json" hidden />
     <p id="storage-warning" role="alert" hidden></p>
-    <aside id="account" hidden>
+    <aside id="account" data-origin="ACCOUNT_ORIGIN" hidden>
       <span role="status"></span>
       <a href="/v1/auth/github" target="_blank" rel="noopener noreferrer"
         >Sign in with GitHub</a

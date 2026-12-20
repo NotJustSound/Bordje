@@ -178,4 +178,5 @@ startup and on return to the tab. GitHub sign-in runs in a separate tab.
 The draft stays browser-local across account changes. Offline HTML and
 VS Code skip authentication. See `docs/cloud.md` for the session contract
 and proposed board API.
+The separate `--local-account` standalone build targets loopback for testing.
 The public checkout builds and tests independently.

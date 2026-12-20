@@ -43,13 +43,18 @@ test('hosted account changes preserve the browser draft and never upload it', as
   await bar.getByRole('link').click();
   const tab = await popup;
   await tab.waitForLoadState();
+  await tab.evaluate(() => {
+    const channel = new BroadcastChannel('bordje-session');
+    channel.postMessage('changed');
+    channel.close();
+  });
+  await expect(bar).toContainText('@alice');
   await tab.close();
   const focus = () =>
     page.evaluate(() => {
       window.dispatchEvent(new Event('focus'));
     });
-  await focus();
-  await expect(bar).toContainText('@alice');
+
   await expect(page.locator('.board-name')).toHaveText('Private draft');
   await page.reload();
   await expect(bar).toContainText('@alice');

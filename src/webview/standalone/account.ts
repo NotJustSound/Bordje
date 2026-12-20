@@ -1,9 +1,9 @@
 // The editor stays mounted while OAuth runs in a separate tab.
-export function connectAccount() {
-  const bar = document.querySelector<HTMLElement>('#account')!;
+export function connectAccount(bar: HTMLElement) {
   const label = bar.querySelector('span')!;
   const login = bar.querySelector('a')!;
   const logout = bar.querySelector('button')!;
+  const channel = new BroadcastChannel('bordje-session');
   let signedIn = false;
   let revision = 0;
   let signingOut = false;
@@ -70,12 +70,15 @@ export function connectAccount() {
       });
       if (response.status !== 204) throw new Error();
       show('Guest · Browser draft', false);
+      channel.postMessage('changed');
     } catch {
       show('Sign-out unconfirmed. Try again.', true);
     } finally {
       logout.disabled = signingOut = false;
     }
   });
+  // A tab may stay focused throughout sign-in. Never trust a broadcast as identity.
+  channel.onmessage = () => void restore();
   window.addEventListener('focus', restore);
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) void restore();

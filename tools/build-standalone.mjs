@@ -3,6 +3,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
 export async function buildStandalone(webview) {
+  const local = process.argv.includes('--local-account');
+  const origin = local ? 'http://127.0.0.1:8787' : 'https://bordje.dev';
+  const output = local ? 'builds/local/index.html' : 'builds/bordje.html';
   const source = 'src/webview/standalone';
   const { outputFiles } = await build({
     ...webview,
@@ -21,13 +24,14 @@ export async function buildStandalone(webview) {
   );
   const template = await readFile(source + '/index.html', 'utf8');
   const html = template
+    .replaceAll('ACCOUNT_ORIGIN', origin)
     .replace('SCRIPT_HASH', hash)
     .replace('/* STYLE */', () => css)
     .replace('<!-- LICENCES -->', () =>
       notices.join('\n\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;'),
     )
     .replace('<!-- SCRIPT -->', () => '<script>' + js + '</script>');
-  await mkdir('builds', { recursive: true });
-  await writeFile('builds/bordje.html', html);
-  process.stdout.write('Built builds/bordje.html\n');
+  await mkdir(local ? 'builds/local' : 'builds', { recursive: true });
+  await writeFile(output, html);
+  process.stdout.write('Built ' + output + '\n');
 }

@@ -16,13 +16,18 @@ extension require no account or private dependencies.
 
 ## Hosted session protocol
 
-Only `https://bordje.dev` enables the account UI. Use the same origin for
+The normal build enables accounts only on `https://bordje.dev`.
+For a local service, run `npm run build:standalone -- --local-account`.
+Serve the separate `builds/local/index.html` at `http://127.0.0.1:8787/`.
+This build restricts account requests to that loopback address. Use the same origin for
 all requests. Browsers manage the secure HttpOnly cookie. Session responses
 must use `Cache-Control: no-store`.
 
 - Open `GET /v1/auth/github` in a new tab. The service redirects to GitHub,
   handles `GET /v1/auth/callback` and sets a session on success. Return to the
-  editor to refresh the account without replacing in-memory edits.
+  editor without replacing in-memory edits. On success the callback page
+  sends `changed` on the same-origin `bordje-session` BroadcastChannel.
+  Sign-out sends the same signal. Receiving tabs recheck the session API.
 - `GET /v1/session` returns 200 with JSON such as
   `{"id":"github:123","login":"octocat"}`. Treat the ID as opaque and stable.
   The login is for display. A 401 means guest, invalid, expired or revoked.

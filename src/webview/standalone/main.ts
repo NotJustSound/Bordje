@@ -93,4 +93,5 @@ for (const dialog of document.querySelectorAll('dialog'))
     .addEventListener('click', () => dialog.close());
 refresh();
 
-if (location.origin === 'https://bordje.dev') connectAccount();
+const account = document.querySelector<HTMLElement>('#account')!;
+if (location.origin === account.dataset.origin) connectAccount(account);
