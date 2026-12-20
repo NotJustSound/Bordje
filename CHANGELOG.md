@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.14
+
+### Features
+
+- Link a board object to a line or a snippet of text in a workspace file. When code moves, Bordje selects the matching text closest to the saved line.
+- Right-click a Legend type to edit it, or select several types to group or remove them together. Removing a section keeps its types in the Legend.
+
 ## 1.0.13
 
 ### Improvements
