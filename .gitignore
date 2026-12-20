@@ -30,3 +30,6 @@ test-results/
 
 # Private test files
 .local/
+
+# Independent private checkout
+/Bordje-Cloud/

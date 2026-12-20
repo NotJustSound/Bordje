@@ -169,3 +169,10 @@ only this update skips publication. See [release setup](development.md#marketpla
 Scanning, source generation, integrated AI, custom fields, alignment commands,
 MCP selection auto-arrangement, connector styling syntax and shared group-template
 editing through MCP require separate work.
+
+## Cloud boundary
+
+The optional ignored `Bordje-Cloud/` checkout has independent Git history and
+tooling. The draft contract in `docs/cloud.md` describes the interface for future
+standalone and VS Code clients. Neither client connects to a service today.
+The public checkout builds and tests independently.
