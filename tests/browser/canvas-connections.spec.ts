@@ -42,10 +42,11 @@ for (const side of ['top', 'right', 'bottom', 'left'] as const) {
     await host.apply({
       type: 'addObject',
       node: { id: tail, text: 'Tail' },
-      visual: defaultVisual({
+      visual: {
+        ...source,
         x: 450 + (horizontal ? step * sign * 2 : 0),
         y: 300 + (horizontal ? 0 : step * sign * 2),
-      }),
+      },
     });
     await page.getByRole('button', { name: 'Zoom Out', exact: true }).click();
     await card(page, 'Movement system').click();

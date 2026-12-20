@@ -780,7 +780,7 @@ test('connection names stay above resting content and below selected connectors'
     await host.apply({
       type: 'addObject',
       node: { id: objectId, text: '' },
-      visual: defaultVisual({ x: 290, y }),
+      visual: { ...defaultVisual({ x: 290, y }), width: 200 },
     });
     await expect(page.getByTestId(`rf__node-${objectId}`)).toBeVisible();
   }
@@ -849,7 +849,7 @@ test('connection names stay above resting content and below selected connectors'
   await host.apply({
     type: 'addObject',
     node: { id: randomUUID(), text: 'Foreground object' },
-    visual: { ...defaultVisual({ x: 290, y: 150 }), zIndex: 100 },
+    visual: { ...defaultVisual({ x: 290, y: 150 }), width: 200, zIndex: 100 },
   });
   await expect(card(page, 'Foreground object')).toBeVisible();
   await assertInFront();

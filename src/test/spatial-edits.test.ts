@@ -368,7 +368,7 @@ suite('Spatial AI edits', () => {
     const positions = group
       .entries!.map((n) => result.candidate.layout.objects[n.id].y)
       .sort((a, b) => a - b);
-    assert.deepEqual(positions, [400, 520, 640]);
+    assert.deepEqual(positions, [400, 490, 580]);
     assert.equal(result.candidate.edges.length, 1);
   });
 });

@@ -10,6 +10,7 @@ import {
   type Position,
   type Side,
 } from '../model';
+import { defaultShapeSize } from '../rendering/shapes';
 import { connectorStub, stub } from './routing';
 
 export interface PlacementIntent {
@@ -462,8 +463,13 @@ export function placeNear(
 export function inspectPlacement(
   board: Board,
   ids: string[],
-  size = { width: 200, height: 120 },
+  requested: Partial<Pick<Box, 'width' | 'height'>> = {},
 ) {
+  const defaults = defaultShapeSize('rectangle');
+  const size = {
+    width: requested.width ?? defaults.width,
+    height: requested.height ?? defaults.height,
+  };
   invariant(
     ids.length > 0 && ids.length <= 20 && new Set(ids).size === ids.length,
     'Inspect between one and twenty distinct objects.',

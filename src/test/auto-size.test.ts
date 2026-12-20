@@ -31,6 +31,8 @@ suite('Auto object dimensions', () => {
   test('new ordinary objects default to Auto height above their configured minimum', () => {
     const id = randomUUID();
     const visual = newObjectVisual({ x: 0, y: 0 });
+    assert.equal(visual.width, 160);
+    assert.equal(visual.height, 90);
     assert.equal(visual.heightMode, 'auto');
     assert.equal(visual.widthMode, undefined);
     const board = applyOperation(createBoard(randomUUID(), 'Defaults'), {

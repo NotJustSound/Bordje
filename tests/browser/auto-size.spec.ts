@@ -216,6 +216,12 @@ test('new Legend types save independent Auto defaults', async ({ page }) => {
   await expect(
     editor.getByRole('button', { name: 'Auto width', exact: true }),
   ).toHaveAttribute('aria-pressed', 'false');
+  await expect(editor.getByLabel('Type width', { exact: true })).toHaveValue(
+    '160',
+  );
+  await expect(editor.getByLabel('Type height', { exact: true })).toHaveValue(
+    '90',
+  );
   await editor.getByRole('button', { name: 'Auto width', exact: true }).click();
   await editor.getByLabel('Type width', { exact: true }).fill('240');
   await editor.getByLabel('Type width', { exact: true }).press('Enter');

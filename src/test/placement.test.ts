@@ -317,7 +317,7 @@ suite('Incremental AI placement', () => {
       },
     ]);
     const b = next.nodes.find((n) => n.text === 'B')!;
-    assert.equal(next.layout.objects[b.id].x, 0);
+    assert.equal(next.layout.objects[b.id].x, 20);
     assert.ok(next.layout.objects[b.id].y > 120);
     assert.equal(next.layout.connectors[next.edges[0].id].sourceSide, 'bottom');
     assert.equal(next.layout.connectors[next.edges[0].id].targetSide, 'top');
@@ -358,7 +358,7 @@ suite('Incremental AI placement', () => {
       { type: 'addObject', id: 'new', text: 'New', placement: { anchor: b } },
     ]);
     const n = next.nodes.find((n) => n.text === 'New')!;
-    assert.equal(next.layout.objects[n.id].x, 0);
+    assert.equal(next.layout.objects[n.id].x, 20);
     assert.equal(next.layout.objects[n.id].y, 400);
     const explicit = build([
       {
@@ -414,7 +414,7 @@ suite('Incremental AI placement', () => {
       },
     ]);
     const n = next.nodes.find((n) => n.text === 'Predecessor')!;
-    assert.equal(next.layout.objects[n.id].y, 0);
+    assert.equal(next.layout.objects[n.id].y, 15);
     assert.ok(next.layout.objects[n.id].x > 400);
   });
   test('AI edits clear obsolete detours when the new facing route fits', () => {
@@ -478,8 +478,8 @@ suite('Incremental AI placement', () => {
     ]);
     const inserted = next.nodes.find((n) => n.text === 'Inserted')!;
     assert.equal(next.layout.objects[inserted.id].y, 120);
-    assert.equal(next.layout.objects[b].y, 240);
-    assert.equal(next.layout.objects[c].y, 360);
+    assert.equal(next.layout.objects[b].y, 210);
+    assert.equal(next.layout.objects[c].y, 330);
     assert.equal(next.edges.length, 0);
     assert.equal(board.layout.objects[b].y, 120);
   });
@@ -502,7 +502,7 @@ suite('Incremental AI placement', () => {
     ]);
     const group = allObjects(next).find((n) => n.id === frame.id)!;
     assert.equal(group.entries?.length, 3);
-    assert.equal(next.layout.objects[b].y, 280);
+    assert.equal(next.layout.objects[b].y, 250);
     assert.equal(next.layout.objects[a].x, 40);
   });
   test('rejects hugging reflow that collides with unrelated objects without mutating input', () => {

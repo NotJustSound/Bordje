@@ -361,9 +361,10 @@ suite('Native AI edits', () => {
     assert.deepEqual(inspection.anchors[0].bounds, {
       x: 0,
       y: 0,
-      width: 200,
-      height: 120,
+      width: 160,
+      height: 90,
     });
+    assert.deepEqual(inspection.anchors[0].forSize, { width: 160, height: 90 });
     const before = document.getText();
     const next = {
       ...input(snapshot.revision, snapshot.legendRevision),
@@ -390,7 +391,7 @@ suite('Native AI edits', () => {
     };
     await aiEdits.apply(next);
     const changed = parseBoard(document.getText());
-    assert.equal(changed.layout.objects[changed.nodes[0].id].y, 200);
+    assert.equal(changed.layout.objects[changed.nodes[0].id].y, 170);
     assert.equal(
       changed.layout.connectors[changed.edges[0].id].sourceSide,
       'bottom',

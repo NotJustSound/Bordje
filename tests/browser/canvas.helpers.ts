@@ -101,15 +101,17 @@ export async function fixture(page: Page, empty = false, initialBoard?: Board) {
     system = randomUUID();
   let board = initialBoard ?? createBoard(randomUUID(), 'Movement system');
   if (!empty) {
+    // Saved routes and gesture coordinates assume these bounds.
+    const size = { width: 200, height: 120 };
     board = applyOperation(board, {
       type: 'addObject',
       node: { id: data, text: 'Player data', objectType: 'Data' },
-      visual: defaultVisual({ x: 80, y: 150 }, 'cylinder'),
+      visual: { ...defaultVisual({ x: 80, y: 150 }, 'cylinder'), ...size },
     });
     board = applyOperation(board, {
       type: 'addObject',
       node: { id: system, text: 'Movement system', objectType: 'System' },
-      visual: defaultVisual({ x: 500, y: 150 }),
+      visual: { ...defaultVisual({ x: 500, y: 150 }), ...size },
     });
   }
   let clipboard: Board | undefined;

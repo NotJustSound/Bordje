@@ -1,4 +1,5 @@
 import { copySelection } from '../editing/clipboard';
+import { defaultShapeSize } from '../rendering/shapes';
 import { fitObjectText } from '../layout/auto-size';
 import {
   allObjects,
@@ -60,8 +61,9 @@ export function compactSelection(
   const owner =
     ownerId && allObjects(source).find((node) => node.id === ownerId);
   (owner ? (owner.entries ??= []) : source.nodes).push(link);
-  const width = Math.max(40, Math.min(200, right - left)),
-    height = Math.max(40, Math.min(120, bottom - top));
+  const defaults = defaultShapeSize('rounded');
+  const width = Math.max(40, Math.min(defaults.width, right - left)),
+    height = Math.max(40, Math.min(defaults.height, bottom - top));
   source.layout.objects[linkId] = {
     ...newObjectVisual(
       { x: (left + right - width) / 2, y: (top + bottom - height) / 2 },

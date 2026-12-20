@@ -37,6 +37,24 @@ suite('VS Code board documents', () => {
   let uri: vscode.Uri;
   let document: vscode.TextDocument;
   let session: BoardDocument;
+  // A native edit resolves on the content change. The canvas queues its save
+  // separately, so closing the editor then can race with the file write.
+  async function savedNativeEdit(command: 'undo' | 'redo'): Promise<void> {
+    await waitUntil(() => !document.isDirty);
+    let savedVersion: number | undefined;
+    const subscription = vscode.workspace.onDidSaveTextDocument((saved) => {
+      if (saved === document) savedVersion = saved.version;
+    });
+    try {
+      await nativeEdit(document, command);
+      await waitUntil(
+        () => savedVersion === document.version && !document.isDirty,
+      );
+    } finally {
+      subscription.dispose();
+    }
+  }
+
   setup(async () => {
     const workspace = vscode.workspace.workspaceFolders?.[0];
     assert.ok(workspace);
@@ -175,9 +193,9 @@ suite('VS Code board documents', () => {
         'function',
       );
       await vscode.window.showTextDocument(document);
-      await nativeEdit(document, 'undo');
+      await savedNativeEdit('undo');
       assert.equal(document.getText(), before);
-      await nativeEdit(document, 'redo');
+      await savedNativeEdit('redo');
       assert.equal(
         parseBoard(document.getText()).layout.objects[id].fill,
         'function',
@@ -329,7 +347,10 @@ suite('VS Code board documents', () => {
     const external = parseBoard(await fs.readFile(uri.fsPath, 'utf8'));
     external.nodes[0].text = 'AI updated this object';
     external.name = 'AI updated board';
-    await fs.writeFile(uri.fsPath, serializeBoard(external));
+    // Publish one complete revision so the watcher cannot observe a truncated file.
+    const replacement = path.join(directory, 'external.tmp');
+    await fs.writeFile(replacement, serializeBoard(external));
+    await fs.rename(replacement, uri.fsPath);
     await waitUntil(() => document.version !== revision);
     assert.deepEqual(parseBoard(document.getText()), external);
     assert.equal(document.isDirty, false);
@@ -365,11 +386,9 @@ suite('VS Code board documents', () => {
       visual: defaultVisual({ x: 0, y: 0 }),
     });
     const after = document.getText();
-    await nativeEdit(document, 'undo');
-    await waitUntil(() => !document.isDirty);
+    await savedNativeEdit('undo');
     assert.equal(await fs.readFile(uri.fsPath, 'utf8'), before);
-    await nativeEdit(document, 'redo');
-    await waitUntil(() => !document.isDirty);
+    await savedNativeEdit('redo');
     assert.equal(await fs.readFile(uri.fsPath, 'utf8'), after);
   });
   test('save-on-edit can be disabled without losing pending edits', async () => {
@@ -615,7 +634,7 @@ suite('VS Code board documents', () => {
       assert.equal(board.layout.objects[board.nodes[1].id].x, 52);
       assert.ok((await vscode.env.clipboard.readText()).includes('Panel copy'));
       await vscode.window.showTextDocument(document);
-      await nativeEdit(document, 'undo');
+      await savedNativeEdit('undo');
       assert.equal(parseBoard(document.getText()).nodes.length, 1);
     } finally {
       panel.dispose();
@@ -884,7 +903,7 @@ suite('VS Code board documents', () => {
     });
     const after = parseBoard(document.getText());
     assert.equal(after.nodes[0].entries?.length, 3);
-    assert.equal(after.layout.objects[lower].y, 340);
+    assert.equal(after.layout.objects[lower].y, 310);
     assert.equal(after.edges.length, 0);
     await nativeEdit(document, 'undo');
     assert.deepEqual(parseBoard(document.getText()), before);
@@ -1224,9 +1243,9 @@ suite('VS Code board documents', () => {
       );
       assert.equal(parseBoard(document.getText()).nodes[0].file, file);
       await vscode.window.showTextDocument(document);
-      await nativeEdit(document, 'undo');
+      await savedNativeEdit('undo');
       assert.equal(parseBoard(document.getText()).nodes[0].url, undefined);
-      await nativeEdit(document, 'redo');
+      await savedNativeEdit('redo');
       assert.equal(
         parseBoard(document.getText()).nodes[0].url,
         'https://example.com/reference',
@@ -1291,12 +1310,12 @@ suite('VS Code board documents', () => {
         true,
       );
       await vscode.window.showTextDocument(document);
-      await nativeEdit(document, 'undo');
+      await savedNativeEdit('undo');
       assert.equal(
         parseBoard(document.getText()).nodes[0].typeId,
         'Native type',
       );
-      await nativeEdit(document, 'redo');
+      await savedNativeEdit('redo');
       assert.equal(
         parseBoard(document.getText()).nodes[0].objectType,
         'Local type',
