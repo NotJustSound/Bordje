@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.16
+
+### Improvements
+
+- The extension icon now uses the rainbow Bordje logo on a transparent background.
+
 ## 1.0.15
 
 ### Bug fixes
