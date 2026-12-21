@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.19
+
+### Improvements
+
+- Bordje opens sign-in in a compact window and closes it automatically after success when the browser allows it.
+
+## 1.0.18
+
+### Features
+
+- Paste a copied web image or its HTTPS address onto the canvas. Bordje saves the link and displays the image without creating a local asset.
+
 ## 1.0.17
 
 ### Features
