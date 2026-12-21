@@ -1,3 +1,4 @@
+import { equalJson } from '../../board/model';
 import {
   createContext,
   useEffect,
@@ -26,9 +27,11 @@ export function ShapeLibraryProvider({ children }: { children: ReactNode }) {
         event.data.revision >= revision.current
       ) {
         revision.current = event.data.revision;
-        setLibrary(
-          event.data.shapeLibrary ?? { shapes: [], toolbar: defaultToolbar() },
-        );
+        const next = event.data.shapeLibrary ?? {
+          shapes: [],
+          toolbar: defaultToolbar(),
+        };
+        setLibrary((old) => (equalJson(old, next) ? old : next));
       }
     };
     window.addEventListener('message', receive);

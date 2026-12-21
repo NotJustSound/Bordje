@@ -38,6 +38,7 @@ export {
   isWebLink,
   invariant,
   record,
+  equalJson,
   isId,
   isTypeId,
   isPosition,

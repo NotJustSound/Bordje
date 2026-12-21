@@ -113,6 +113,11 @@ approaches in narrow gaps. Obstacle detours retain explicit bends.
 Exact positions and explicit sides remain authoritative. ELK runs only for
 explicit layout commands.
 
+Each canvas reconciles host snapshots by stable ID. Metadata-only updates reuse
+graph geometry. Controlled selection, measurements and gesture previews stay
+separate from the host snapshot. Relationships subscribe to their own shared
+lane within the cached routing pass.
+
 On boards with at least 200 objects and connections combined, the canvas
 keeps React Flow wrappers, handles, route and label registrations for the full
 graph. It culls artwork outside a 240 px viewport margin that expands

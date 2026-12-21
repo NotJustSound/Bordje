@@ -775,3 +775,23 @@ export function validateOperation(value: unknown): asserts value is Operation {
       throw new Error('Unsupported operation.');
   }
 }
+
+/** Object key order is irrelevant; catalog and array ordering remains meaningful. */
+export function equalJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b))
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => equalJson(item, b[index]))
+    );
+  return (
+    record(a) &&
+    record(b) &&
+    Object.keys(a).length === Object.keys(b).length &&
+    Object.keys(a).every(
+      (key) => Object.hasOwn(b, key) && equalJson(a[key], b[key]),
+    )
+  );
+}
