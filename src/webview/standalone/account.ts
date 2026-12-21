@@ -6,6 +6,31 @@ export function connectAccount(bar: HTMLElement) {
   const logout = bar.querySelector<HTMLButtonElement>('#logout')!;
   const remove = bar.querySelector<HTMLButtonElement>('#delete-account')!;
   const error = bar.querySelector<HTMLElement>('#account-error')!;
+  const profile = document.querySelector<HTMLButtonElement>('#profile')!;
+  const name = profile.querySelector('span')!;
+  const photo = profile.querySelector('img')!;
+  photo.onload = () => {
+    photo.hidden = !photo.hasAttribute('src');
+  };
+  photo.onerror = () => {
+    photo.hidden = true;
+  };
+  function display(text = '', avatar?: unknown) {
+    name.textContent = text;
+    name.hidden = !text;
+    profile.title = text ? 'Account · ' + text : 'Account';
+    profile.setAttribute('aria-description', text);
+    const src =
+      typeof avatar === 'string' &&
+      avatar.length <= 45000 &&
+      /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(avatar)
+        ? avatar
+        : '';
+    if (src === (photo.getAttribute('src') ?? '')) return;
+    photo.hidden = true;
+    if (src) photo.src = src;
+    else photo.removeAttribute('src');
+  }
   let owner = '';
   let identity = '';
   const library = connectLibrary(bar, () => void restore());
@@ -21,6 +46,7 @@ export function connectAccount(bar: HTMLElement) {
       identity = message;
       library.identify(id);
     }
+    if (!active) display();
     remove.hidden = !owner;
     signedIn = active;
     label.textContent = message;
@@ -55,10 +81,7 @@ export function connectAccount(bar: HTMLElement) {
         typeof user !== 'object' ||
         !('id' in user) ||
         typeof user.id !== 'string' ||
-        !user.id ||
-        !('login' in user) ||
-        typeof user.login !== 'string' ||
-        !user.login
+        !user.id
       )
         throw new Error();
       const provider = 'provider' in user ? user.provider : undefined;
@@ -68,7 +91,20 @@ export function connectAccount(bar: HTMLElement) {
           : provider === 'microsoft'
             ? 'Microsoft · '
             : '@';
-      show(prefix + user.login, true, user.id);
+      const login =
+        'login' in user && typeof user.login === 'string'
+          ? user.login.trim()
+          : '';
+      const fullName =
+        'displayName' in user && typeof user.displayName === 'string'
+          ? user.displayName.trim()
+          : '';
+      const identity = login ? prefix + login : 'Signed in';
+      show(identity, true, user.id);
+      display(
+        fullName || login || identity,
+        'avatar' in user ? user.avatar : undefined,
+      );
     } catch {
       // Static deployments without a session endpoint remain guest-only.
       if (current === revision)

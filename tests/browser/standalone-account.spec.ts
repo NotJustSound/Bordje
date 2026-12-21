@@ -158,3 +158,55 @@ test('deletion confirms the owner and preserves local work on cancel, failure an
   await page.locator('.settings-close:visible').click();
   expect(await download(page)).toEqual(before);
 });
+
+test('profile handles long names, invalid photos, switching and expiry', async ({
+  page,
+}) => {
+  const long = 'Long name '.repeat(20).trim();
+  let user: object | undefined = {
+    id: 'github:21',
+    login: 'alice',
+    displayName: long,
+    avatar:
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  };
+  await page.route('https://bordje.dev/**', (route) => {
+    if (new URL(route.request().url()).pathname === '/')
+      return route.fulfill({
+        path: 'builds/bordje.html',
+        contentType: 'text/html',
+      });
+    return user
+      ? route.fulfill({ json: user })
+      : route.fulfill({ status: 401 });
+  });
+  await page.goto('https://bordje.dev/');
+  const profile = page.locator('#profile');
+  const focus = () =>
+    page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(profile.locator('img')).toBeVisible();
+  await expect(profile.locator('span')).toHaveText(long);
+  expect(await profile.evaluate((el) => el.clientWidth)).toBeLessThan(230);
+  await page.setViewportSize({ width: 360, height: 720 });
+  await expect(page.locator('#boards')).toBeInViewport();
+  await expect(profile).toBeInViewport();
+  await expect(profile.locator('span')).toBeHidden();
+  await profile.press('Enter');
+  await expect(page.locator('#session')).toContainText('@alice');
+  user = {
+    id: 'google:b',
+    provider: 'google',
+    login: 'Bob',
+    avatar: 'data:image/png;base64,AAAA',
+  };
+  await focus();
+  await expect(profile).toHaveAttribute('title', 'Account · Bob');
+  await expect(profile.locator('svg')).toBeVisible();
+  user = { id: 'microsoft:c', provider: 'microsoft' };
+  await focus();
+  await expect(profile).toHaveAttribute('title', 'Account · Signed in');
+  user = undefined;
+  await focus();
+  await expect(profile).toHaveAttribute('title', 'Account');
+  await expect(profile.locator('img')).not.toHaveAttribute('src', /.+/);
+});

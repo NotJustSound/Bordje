@@ -233,3 +233,34 @@ dialog pre {
 #account-error {
   color: var(--vscode-errorForeground, #ff9494);
 }
+#profile:has(span:not([hidden])) {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  gap: 7px;
+  padding-inline: 5px 9px;
+}
+#profile img {
+  border-radius: 50%;
+  object-fit: cover;
+}
+#profile:has(img:not([hidden])) svg {
+  display: none;
+}
+#profile span {
+  max-width: min(18vw, 170px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#session {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  #profile span {
+    display: none;
+  }
+  #profile:has(span:not([hidden])) {
+    padding-inline: 4px;
+  }
+}
