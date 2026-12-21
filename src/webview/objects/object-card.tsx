@@ -7,6 +7,7 @@ import { adjacentPosition } from '../canvas/connected-placement';
 import { placeNear } from '../../board/layout/placement';
 import {
   useContext,
+  use,
   useEffect,
   useState,
   useLayoutEffect,
@@ -22,7 +23,6 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import {
-  allObjects,
   defaultVisual,
   fileLabel,
   siblingPosition,
@@ -34,7 +34,7 @@ import { ShapeContext } from '../shapes/shape-library';
 import { ShapeArtwork } from '../shapes/shape-artwork';
 import { useThemedVisual } from '../controls/theme-colours';
 import { DrawingArtwork } from '../canvas/pen';
-import { ActionsContext } from '../canvas/canvas-actions';
+import { ActionsContext, BoardContext } from '../canvas/canvas-actions';
 import { positions } from '../connections/connection-geometry';
 import { textStyle, InlineText } from './inline-text';
 import { AdjacentPreview } from './adjacent-preview';
@@ -57,18 +57,7 @@ export function ObjectCard({
 }: NodeProps<ObjectNode>) {
   const a = useContext(ActionsContext);
   const flow = useReactFlow<ObjectNode, ConnectorEdge>();
-  const selected =
-    rawSelected &&
-    !flow
-      .getNodes()
-      .some(
-        (n) =>
-          n.selected &&
-          n.data.object.kind === 'group' &&
-          allObjects({ nodes: n.data.object.entries ?? [] }).some(
-            (child) => child.id === id,
-          ),
-      );
+  const selected = rawSelected && !data.selectedByFrame;
   const v = useThemedVisual(data.visual);
   const needsHandleMeasurement = useStore((state) => {
     const node = state.nodeLookup.get(id);
@@ -90,13 +79,14 @@ export function ObjectCard({
   const library = useContext(ShapeContext);
   const linkLabel = data.object.file && fileLabel(data.object);
   const customShape = library.shapes.find((shape) => shape.id === v.shape);
-  const connection = useConnection<ObjectNode>();
+  const connecting = useConnection((state) => state.inProgress);
+  const board = selected ? use(BoardContext) : undefined;
   const [hoveredSide, setHoveredSide] = useState<Side>();
   const [addingSibling, setAddingSibling] = useState(false);
   const previewSide =
-    selected && !a.disabled && !connection.inProgress ? hoveredSide : undefined;
+    selected && !a.disabled && !connecting ? hoveredSide : undefined;
   const connectedPosition = (side: Side) =>
-    a.board ? placeNear(a.board, id, v, { side }) : adjacentPosition(v, side);
+    board ? placeNear(board, id, v, { side }) : adjacentPosition(v, side);
   const createAdjacent = (side: Side, sibling = false) => {
     if (!selected || a.disabled) return;
     const initialPosition = sibling

@@ -5,7 +5,7 @@ import { legacyTextSizes, textAlignments } from '../rendering/text-formatting';
 import {
   allObjects,
   isTypeId,
-  record,
+  equalJson,
   type Board,
   validateBoard,
 } from '../model';
@@ -19,6 +19,7 @@ import {
   type TypeCatalog,
 } from './types';
 
+export { equalJson };
 const name = z
   .string()
   .min(1)
@@ -69,26 +70,6 @@ export const replaceLegendInputSchema = readLegendInputSchema.extend({
   catalog: catalogInputSchema,
   renames: z.array(z.strictObject({ from: name, to: name })).optional(),
 });
-
-/** Object key order is irrelevant; catalog and array ordering remains meaningful. */
-export function equalJson(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (Array.isArray(a) || Array.isArray(b))
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((item, index) => equalJson(item, b[index]))
-    );
-  return (
-    record(a) &&
-    record(b) &&
-    Object.keys(a).length === Object.keys(b).length &&
-    Object.keys(a).every(
-      (key) => Object.hasOwn(b, key) && equalJson(a[key], b[key]),
-    )
-  );
-}
 
 /** Explicit identity mapping makes a rename unambiguous when both id and name change. */
 export function replaceLegend(

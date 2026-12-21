@@ -43,7 +43,6 @@ import { captureBoardImage } from '../images/inspect-board';
 import {
   groupTypeDefinition,
   templateKey,
-  resolveGroupTypes,
   type BoardTemplate,
 } from '../../board/legend/templates';
 import {
@@ -55,6 +54,7 @@ import type { AiEditSummary } from '../../board/ai/ai-edits';
 import { GridSettingsEditor } from '../settings/grid-settings';
 import {
   useCallback,
+  memo,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -69,6 +69,7 @@ import {
   ConnectionLineType,
   Controls,
   ReactFlow,
+  type ReactFlowProps,
   SelectionMode,
   useEdgesState,
   useNodesState,
@@ -105,6 +106,10 @@ import {
 import {
   graph,
   elevateSelection,
+  type GraphSnapshot,
+  reuseArray,
+  reconcileEdges,
+  reconcileNodes,
   type ConnectorEdge,
   type ObjectNode,
 } from './graph';
@@ -151,12 +156,13 @@ import {
   Relationship,
 } from '../connections/relationship';
 
-const nodeTypes = { object: ObjectCard };
-const edgeTypes = { connector: Relationship };
+const nodeTypes = { object: memo(ObjectCard) };
+const edgeTypes = { connector: memo(Relationship) };
 export function Canvas() {
   const { resolve: resolveColour } = useThemeColours();
   const themeResolver = useRef(resolveColour);
   themeResolver.current = resolveColour;
+  const snapshot = useRef<GraphSnapshot>(undefined);
   const [board, setBoard] = useState<Board>();
   const [aiEdit, setAiEdit] = useState<AiEditSummary>();
   const lastAiEdit = useRef<string | undefined>(undefined);
@@ -223,10 +229,18 @@ export function Canvas() {
     Map<string, { x: number; y: number; width: number; height: number }>
   >(new Map());
   const [edges, setEdges, onEdgesChange] = useEdgesState<ConnectorEdge>([]);
-  const elevated = useMemo(
-    () => elevateSelection(nodes, edges),
-    [nodes, edges],
-  );
+  const lastPresentation =
+    useRef<ReturnType<typeof elevateSelection>>(undefined);
+  const elevated = useMemo(() => {
+    const next = elevateSelection(nodes, edges);
+    return {
+      nodes: reuseArray(lastPresentation.current?.nodes, next.nodes),
+      edges: reuseArray(lastPresentation.current?.edges, next.edges),
+    };
+  }, [nodes, edges]);
+  useLayoutEffect(() => {
+    lastPresentation.current = elevated;
+  }, [elevated]);
   const highlightedNodes = useMemo(
     () =>
       aiHighlights.size
@@ -573,9 +587,6 @@ export function Canvas() {
         const first = !received.current;
         received.current = true;
         revision.current = message.revision;
-        setBoard(
-          message.board ? resolveGroupTypes(message.board) : message.board,
-        );
         setFatal(undefined);
         setLegend(message.legend);
         setGridWidth(message.gridWidth ?? gridSize);
@@ -587,51 +598,30 @@ export function Canvas() {
           message.missing,
           message.legend.catalog,
           themeResolver.current,
+          snapshot.current,
         );
+        snapshot.current = next;
+        setBoard(next.board);
         setEditing((id) =>
+          id &&
           [...next.nodes, ...next.edges].some(
             (element) => element.id === id && !element.hidden,
           )
             ? id
             : undefined,
         );
-        setNodes((previous) => {
-          const selected = new Set(
-            next.nodes
-              .filter(
-                (n) =>
-                  !n.hidden &&
-                  (previous.find((p) => p.id === n.id)?.selected ??
-                    initial.selected?.includes(n.id)),
-              )
-              .map((n) => n.id),
-          );
-          return next.nodes.map((n) => {
-            const old = previous.find((p) => p.id === n.id);
-            const measured =
-              flowStore.getState().nodeLookup.get(n.id)?.measured ??
-              old?.measured;
-            return {
-              ...n,
-              // React Flow needs these to retain handle bounds across document
-              // refreshes. Unchanged DOM sizes do not trigger ResizeObserver.
-              ...(measured ? { measured } : {}),
-              selected: !n.hidden && selected.has(n.id),
-              ...(gesture.current !== undefined && old
-                ? { position: old.position, style: old.style }
-                : {}),
-            };
-          });
-        });
-        setEdges((previous) =>
-          next.edges.map((e) => ({
-            ...e,
-            selected:
-              !e.hidden &&
-              (previous.find((p) => p.id === e.id)?.selected ??
-                initial.selected?.includes(e.id)),
-          })),
+        const selected = new Set<string>(initial.selected);
+        const active = gesture.current !== undefined;
+        setNodes((previous) =>
+          reconcileNodes(
+            previous,
+            next.nodes,
+            selected,
+            active,
+            flowStore.getState().nodeLookup,
+          ),
         );
+        setEdges((previous) => reconcileEdges(previous, next.edges, selected));
         if (first && !initial.viewport && next.nodes.length)
           requestAnimationFrame(() => {
             void flow.fitView({ padding: 0.3, maxZoom: 1 });
@@ -642,7 +632,7 @@ export function Canvas() {
         setFatal(message.error);
         setEditing(undefined);
         gesture.current = undefined;
-        pinnedRoutes.current.clear();
+        pinnedRoutes.current = new Map();
         dragPositions.current.clear();
         setGuides([]);
       } else if (
@@ -660,20 +650,29 @@ export function Canvas() {
         const focusId = message.focusId ?? editId;
         if (focusId && !message.error)
           setNodes((items) =>
-            items.map((item) => ({
-              ...item,
-              selected: item.id === focusId,
-            })),
+            items.map((item) =>
+              item.selected === (item.id === focusId)
+                ? item
+                : { ...item, selected: item.id === focusId },
+            ),
           );
         const selectionIds = message.selectionIds ?? pendingSelection.current;
         pendingSelection.current = undefined;
         if (selectionIds && !message.error) {
           const ids = new Set(selectionIds);
           setNodes((items) =>
-            items.map((item) => ({ ...item, selected: ids.has(item.id) })),
+            items.map((item) =>
+              item.selected === ids.has(item.id)
+                ? item
+                : { ...item, selected: ids.has(item.id) },
+            ),
           );
           setEdges((items) =>
-            items.map((item) => ({ ...item, selected: ids.has(item.id) })),
+            items.map((item) =>
+              item.selected === ids.has(item.id)
+                ? item
+                : { ...item, selected: ids.has(item.id) },
+            ),
           );
         }
         if (editId && !message.error) {
@@ -973,7 +972,7 @@ export function Canvas() {
       moved,
       pinnedRoutes.current,
     );
-    pinnedRoutes.current.clear();
+    pinnedRoutes.current = new Map();
     if (items.length)
       operate({ type: 'transform', items, connectorPositions }, expected);
     else setEdges(originalDragEdges.current);
@@ -1671,10 +1670,11 @@ export function Canvas() {
               keyboardNodes.current.map((node) => [node.id, node.position]),
             );
             setNodes((current) =>
-              current.map((node) => ({
-                ...node,
-                position: moved.get(node.id) ?? node.position,
-              })),
+              current.map((node) =>
+                moved.has(node.id)
+                  ? { ...node, position: moved.get(node.id)! }
+                  : node,
+              ),
             );
           }
         }}
@@ -2172,7 +2172,7 @@ export function Canvas() {
                 setDropPreview(undefined);
             }}
           >
-            <ReactFlow<ObjectNode, ConnectorEdge>
+            <CanvasFlow
               {...pan.handlers}
               onPointerDownCapture={(event) => {
                 if (pan.start(event)) return;
@@ -2594,7 +2594,7 @@ export function Canvas() {
                 showInteractive={false}
                 fitViewOptions={fitViewOptions}
               />
-            </ReactFlow>
+            </CanvasFlow>
             {object && showToolbar && activeTab === 'objects' && (
               <ObjectToolbar
                 linkGroup={linkGroup}
@@ -2756,4 +2756,61 @@ export function Canvas() {
       </main>
     </CanvasActionsProvider>
   );
+}
+
+// React Flow publishes each changed gesture handler to every store subscriber.
+// Forward events to the latest committed props without replacing those handlers.
+type FlowProps = ReactFlowProps<ObjectNode, ConnectorEdge>;
+type FlowEvents = Required<
+  Pick<
+    FlowProps,
+    | 'onMove'
+    | 'onMoveEnd'
+    | 'onConnect'
+    | 'onConnectStart'
+    | 'onConnectEnd'
+    | 'isValidConnection'
+    | 'onNodesChange'
+    | 'onEdgesChange'
+    | 'onNodeDragStart'
+    | 'onNodeDragStop'
+    | 'onSelectionDragStart'
+    | 'onSelectionDragStop'
+    | 'onNodeClick'
+    | 'onEdgeClick'
+    | 'onEdgeDoubleClick'
+    | 'onNodeContextMenu'
+    | 'onEdgeContextMenu'
+  >
+>;
+function CanvasFlow(props: FlowProps & FlowEvents) {
+  const latest = useRef(props);
+  useLayoutEffect(() => {
+    latest.current = props;
+  }, [props]);
+  const handlers = useMemo<FlowEvents>(
+    () => ({
+      onMove: (...args) => latest.current.onMove(...args),
+      onMoveEnd: (...args) => latest.current.onMoveEnd(...args),
+      onConnect: (...args) => latest.current.onConnect(...args),
+      onConnectStart: (...args) => latest.current.onConnectStart(...args),
+      onConnectEnd: (...args) => latest.current.onConnectEnd(...args),
+      isValidConnection: (...args) => latest.current.isValidConnection(...args),
+      onNodesChange: (...args) => latest.current.onNodesChange(...args),
+      onEdgesChange: (...args) => latest.current.onEdgesChange(...args),
+      onNodeDragStart: (...args) => latest.current.onNodeDragStart(...args),
+      onNodeDragStop: (...args) => latest.current.onNodeDragStop(...args),
+      onSelectionDragStart: (...args) =>
+        latest.current.onSelectionDragStart(...args),
+      onSelectionDragStop: (...args) =>
+        latest.current.onSelectionDragStop(...args),
+      onNodeClick: (...args) => latest.current.onNodeClick(...args),
+      onEdgeClick: (...args) => latest.current.onEdgeClick(...args),
+      onEdgeDoubleClick: (...args) => latest.current.onEdgeDoubleClick(...args),
+      onNodeContextMenu: (...args) => latest.current.onNodeContextMenu(...args),
+      onEdgeContextMenu: (...args) => latest.current.onEdgeContextMenu(...args),
+    }),
+    [],
+  );
+  return <ReactFlow<ObjectNode, ConnectorEdge> {...props} {...handlers} />;
 }

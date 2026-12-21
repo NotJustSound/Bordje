@@ -1962,3 +1962,49 @@ test('native palette drag adds exactly one object; keyboard addition and type re
     true,
   );
 });
+
+test('two views keep independent selections through a rename and external edit', async ({
+  page,
+  context,
+}) => {
+  const first = await fixture(page);
+  const other = await context.newPage();
+  const second = await fixture(other, true, first.getBoard());
+  await card(page, 'Player data').click();
+  await card(other, 'Movement system').click();
+  const board = structuredClone(first.getBoard());
+  const refresh = async (revision: number) =>
+    Promise.all(
+      [first, second].map((view) =>
+        view.post({
+          type: 'state',
+          revision,
+          board,
+          missing: [],
+          legend: first.getLegend(),
+        }),
+      ),
+    );
+  board.name = 'Shared board';
+  await refresh(2);
+  for (const view of [page, other])
+    await expect(view.locator('.board-name')).toHaveText(board.name);
+  board.nodes[0].text = 'Updated player';
+  board.layout.objects[first.system].x = 540;
+  await refresh(3);
+  for (const [view, id] of [
+    [page, first.data],
+    [other, first.system],
+  ] as const) {
+    await expect(card(view, 'Updated player')).toBeVisible();
+    await expect(view.locator('.react-flow__node.selected')).toHaveAttribute(
+      'data-id',
+      id,
+    );
+    await expect(view.getByTestId('rf__node-' + first.system)).toHaveCSS(
+      'transform',
+      'matrix(1, 0, 0, 1, 540, 150)',
+    );
+  }
+  await other.close();
+});

@@ -2,23 +2,16 @@ import { ViewportPortal } from '../canvas/portal-roots';
 import { pathPoints } from './path-points';
 import { BandedEdge } from './banded-edge';
 import { ConnectionBundlingContext } from '../settings/ui-settings';
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   getSmoothStepPath,
   getStraightPath,
-  useInternalNode,
+  type ReactFlowState,
   useReactFlow,
   useStore,
   type EdgeProps,
 } from '@xyflow/react';
-import { sides, type Side } from '../../board/model';
+import { equalJson, sides, type Side } from '../../board/model';
 import {
   alignParallelRoutes,
   alignedSegments,
@@ -51,6 +44,93 @@ const sharedLaneCache = new WeakMap<
   object,
   WeakMap<object, Map<string, { x: number; y: number }[]>>
 >();
+function sharedLanes({
+  edges,
+  nodes: routingNodes,
+  nodeLookup,
+}: ReactFlowState) {
+  let snapshots = sharedLaneCache.get(edges);
+  if (!snapshots) {
+    snapshots = new WeakMap();
+    sharedLaneCache.set(edges, snapshots);
+  }
+  const cached = snapshots.get(routingNodes);
+  if (cached) return cached;
+  const routes = edges.flatMap((edge) => {
+    const data = edge.data as ConnectorEdge['data'];
+    if (
+      edge.hidden ||
+      edge.source === edge.target ||
+      data?.visual.routing !== 'elbow' ||
+      data.visual.bendPoints
+    )
+      return [];
+    const source = nodeLookup.get(edge.source),
+      target = nodeLookup.get(edge.target);
+    if (!source || !target) return [];
+    const attachment = (node: typeof source, side: Side) => {
+      const point = sidePoint(
+        node.internals.positionAbsolute,
+        node.measured.width ?? Number(node.style?.width ?? 0),
+        node.measured.height ?? Number(node.style?.height ?? 0),
+        side,
+      );
+      return {
+        x:
+          point.x +
+          (side === 'right'
+            ? relationshipGap
+            : side === 'left'
+              ? -relationshipGap
+              : 0),
+        y:
+          point.y +
+          (side === 'bottom'
+            ? relationshipGap
+            : side === 'top'
+              ? -relationshipGap
+              : 0),
+      };
+    };
+    const a = attachment(source, data.visual.sourceSide),
+      b = attachment(target, data.visual.targetSide);
+    if (closeFacingRoute(a, b, data.visual.sourceSide, data.visual.targetSide))
+      return [];
+    // Duplicate relationships retain their deliberately separated lanes.
+    if (data.offset) return [];
+    const [path] = getSmoothStepPath({
+      sourceX: a.x,
+      sourceY: a.y,
+      targetX: b.x,
+      targetY: b.y,
+      sourcePosition: positions[data.visual.sourceSide],
+      targetPosition: positions[data.visual.targetSide],
+      borderRadius: 0,
+      offset: 30,
+    });
+    const bends = pathPoints(path);
+    return [
+      {
+        id: edge.id,
+        points: customRoute(
+          a,
+          b,
+          data.visual.sourceSide,
+          data.visual.targetSide,
+          bends.slice(1, -1),
+        ),
+      },
+    ];
+  });
+  const aligned = alignParallelRoutes(routes, gridSize);
+  // Keep the original path (including its label placement) when no lane moved.
+  for (const route of routes) {
+    if (JSON.stringify(aligned.get(route.id)) === JSON.stringify(route.points))
+      aligned.delete(route.id);
+  }
+  snapshots.set(routingNodes, aligned);
+  return aligned;
+}
 // Rendered paths include automatic shared lanes, saved bends, loops and straight
 // connections. Hidden/unmounted relationships leave the registry.
 export const renderedConnectionRoutes = new Map<
@@ -104,100 +184,17 @@ export function Relationship(props: EdgeProps<ConnectorEdge>) {
   useEffect(() => {
     cancel();
   }, [props.data?.visual, props.selected, actions.disabled, cancel]);
-  const sourceNode = useInternalNode(props.source);
-  const nodeLookup = useStore((state) => state.nodeLookup);
-  const edges = useStore((state) => state.edges);
-  const routingNodes = useStore((state) => state.nodes);
+  const sourceNode = useStore((state) =>
+    props.source === props.target
+      ? state.nodeLookup.get(props.source)
+      : undefined,
+  );
   const bundleConnections = useContext(ConnectionBundlingContext);
-  const sharedRoutes = useMemo(() => {
-    if (!bundleConnections)
-      return new Map<string, { x: number; y: number }[]>();
-    let snapshots = sharedLaneCache.get(edges);
-    if (!snapshots) {
-      snapshots = new WeakMap();
-      sharedLaneCache.set(edges, snapshots);
-    }
-    const cached = snapshots.get(routingNodes);
-    if (cached) return cached;
-    const routes = edges.flatMap((edge) => {
-      const data = edge.data as ConnectorEdge['data'];
-      if (
-        edge.hidden ||
-        edge.source === edge.target ||
-        data?.visual.routing !== 'elbow' ||
-        data.visual.bendPoints
-      )
-        return [];
-      const source = nodeLookup.get(edge.source),
-        target = nodeLookup.get(edge.target);
-      if (!source || !target) return [];
-      const attachment = (node: typeof source, side: Side) => {
-        const point = sidePoint(
-          node.internals.positionAbsolute,
-          node.measured.width ?? Number(node.style?.width ?? 0),
-          node.measured.height ?? Number(node.style?.height ?? 0),
-          side,
-        );
-        return {
-          x:
-            point.x +
-            (side === 'right'
-              ? relationshipGap
-              : side === 'left'
-                ? -relationshipGap
-                : 0),
-          y:
-            point.y +
-            (side === 'bottom'
-              ? relationshipGap
-              : side === 'top'
-                ? -relationshipGap
-                : 0),
-        };
-      };
-      const a = attachment(source, data.visual.sourceSide),
-        b = attachment(target, data.visual.targetSide);
-      if (
-        closeFacingRoute(a, b, data.visual.sourceSide, data.visual.targetSide)
-      )
-        return [];
-      // Duplicate relationships retain their deliberately separated lanes.
-      if (data.offset) return [];
-      const [path] = getSmoothStepPath({
-        sourceX: a.x,
-        sourceY: a.y,
-        targetX: b.x,
-        targetY: b.y,
-        sourcePosition: positions[data.visual.sourceSide],
-        targetPosition: positions[data.visual.targetSide],
-        borderRadius: 0,
-        offset: 30,
-      });
-      const bends = pathPoints(path);
-      return [
-        {
-          id: edge.id,
-          points: customRoute(
-            a,
-            b,
-            data.visual.sourceSide,
-            data.visual.targetSide,
-            bends.slice(1, -1),
-          ),
-        },
-      ];
-    });
-    const aligned = alignParallelRoutes(routes, gridSize);
-    // Keep the original path (including its label placement) when no lane moved.
-    for (const route of routes) {
-      if (
-        JSON.stringify(aligned.get(route.id)) === JSON.stringify(route.points)
-      )
-        aligned.delete(route.id);
-    }
-    snapshots.set(routingNodes, aligned);
-    return aligned;
-  }, [edges, nodeLookup, routingNodes, bundleConnections]);
+  const sharedRoute = useStore(
+    (state) =>
+      bundleConnections ? sharedLanes(state).get(props.id) : undefined,
+    equalJson,
+  );
   const sourceSide = props.data?.visual.sourceSide ?? 'right';
   const targetSide = props.data?.visual.targetSide ?? 'left';
   const sourceAttachment = edgeAttachment(
@@ -332,7 +329,7 @@ export function Relationship(props: EdgeProps<ConnectorEdge>) {
             targetSide,
           )
         : undefined) ??
-      sharedRoutes.get(props.id) ??
+      sharedRoute ??
       closeRoute ??
       customRoute(
         sourceAttachment,
@@ -346,7 +343,7 @@ export function Relationship(props: EdgeProps<ConnectorEdge>) {
       moving ||
       draft ||
       props.data.visual.bendPoints ||
-      sharedRoutes.has(props.id) ||
+      sharedRoute ||
       closeRoute
     )
       [path, x, y] = polyline(points);
