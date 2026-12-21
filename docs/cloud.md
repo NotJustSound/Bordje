@@ -1,5 +1,7 @@
 # Private cloud boards
 
+Read the [privacy policy](https://bordje.dev/?privacy) in Account before or after signing in.
+
 Open **Account** and choose GitHub, Google or Microsoft (including personal
 Outlook.com accounts). Each provider has separate boards, even if you use the
 same email address. Return with the same provider and account. Authorize Bordje in

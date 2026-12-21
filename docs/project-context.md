@@ -193,3 +193,4 @@ The public checkout builds and tests independently.
 Account deletion removes cloud boards and revokes all sessions for that identity.
 The hosted header uses session display names and optional inline raster avatars.
 Account settings request the current board count on demand and after membership changes.
+The hosted privacy policy is embedded in the editor and opens directly at `/?privacy`.

@@ -2,7 +2,27 @@ import { connectLibrary } from './cloud';
 // The editor stays mounted while OAuth runs in a separate tab.
 export function connectAccount(bar: HTMLElement) {
   const label = bar.querySelector('span')!;
-  const providers = bar.querySelectorAll('a');
+  const providers = bar.querySelectorAll<HTMLAnchorElement>(
+    'a[href^="/v1/auth/"]',
+  );
+  const privacy = document.querySelector<HTMLDialogElement>('#privacy')!;
+  bar.querySelector('#privacy-link')!.addEventListener('click', (event) => {
+    event.preventDefault();
+    privacy.showModal();
+  });
+  const url = new URL(location.href);
+  if (url.searchParams.has('privacy')) {
+    privacy.showModal();
+    privacy.addEventListener(
+      'close',
+      () => {
+        const current = new URL(location.href);
+        current.searchParams.delete('privacy');
+        history.replaceState(null, '', current);
+      },
+      { once: true },
+    );
+  }
   const logout = bar.querySelector<HTMLButtonElement>('#logout')!;
   const remove = bar.querySelector<HTMLButtonElement>('#delete-account')!;
   const error = bar.querySelector<HTMLElement>('#account-error')!;
@@ -171,7 +191,7 @@ export function connectAccount(bar: HTMLElement) {
           'Permanently delete the Bordje account for ' +
             identity +
             '?\n\n' +
-            'All its cloud boards will be deleted and all devices signed out. This cannot be undone. Backups may retain copies for up to 30 days.\n\n' +
+            'All its cloud boards will be deleted and all devices signed out. This cannot be undone. Deleted data can remain in database recovery copies for up to seven days.\n\n' +
             'Your provider account is unaffected. Browser drafts, local recovery copies and downloads stay on your devices.',
         )
       )

@@ -116,7 +116,80 @@
       <button id="logout" hidden>Sign out</button>
       <button id="delete-account" hidden>Delete account…</button>
       <p role="alert" id="account-error" hidden></p>
+      <a id="privacy-link" href="/?privacy">Privacy policy</a>
     </div>
+    <dialog id="privacy" aria-labelledby="privacy-title">
+      <button aria-label="Close privacy policy">Close</button>
+      <h2 id="privacy-title">Bordje privacy policy</h2>
+      <p>This policy covers the hosted editor at bordje.dev.</p>
+      <h3>Working on this device</h3>
+      <p>
+        As a guest, you have one draft in this browser’s IndexedDB. Opening
+        another file or starting a local board replaces it. The offline HTML
+        editor and VS Code do not use this sign-in or cloud storage.
+      </p>
+      <h3>Signing in</h3>
+      <p>
+        GitHub, Google or Microsoft verifies your identity. We use a provider
+        identifier to keep your boards private. We use your username or display
+        name and an available GitHub or Google photo to show which account is
+        active. Each provider creates a separate identity. Bordje does not keep
+        your provider password or access token.
+      </p>
+      <p>
+        A temporary cookie connects the sign-in tab to this browser for up to
+        ten minutes. A session cookie keeps you signed in for up to seven days.
+        We store a digest of the session identifier, the account identifier,
+        profile details and expiry. Signing out removes that session. Expired
+        sessions stop working immediately and are cleared at the next successful
+        sign-in to the service.
+      </p>
+      <h3>What goes online</h3>
+      <p>
+        Signing in alone leaves your draft on this device. While signed in, new
+        boards and your first edit to a draft or opened file create cloud boards
+        unless marked Local only. You can also upload a draft explicitly. We
+        store the latest document, including text, comments, layout, Legend and
+        file links, with its owner, board ID, revision and edit time so you can
+        reopen and sync it. Linked files stay on your device.
+      </p>
+      <p>
+        Cloudflare processes network requests, including your IP address, to
+        deliver the editor and run the account and board service. Cloudflare
+        hosts the database. Your sign-in provider handles authentication under
+        its own privacy policy.
+      </p>
+      <h3>Keeping and deleting data</h3>
+      <p>
+        Boards stay online until you delete them. Download any copies you want
+        first. Choose Delete in a board’s menu to remove that board. Account →
+        Delete account removes all your cloud boards and sessions for that
+        identity. There is no undo. Signing in again starts an empty library.
+        Bordje uses Cloudflare’s Free plan. Its database recovery window is
+        <a
+          href="https://developers.cloudflare.com/d1/platform/limits/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >seven days</a
+        >. Deleted data can remain in recovery copies during that time.
+      </p>
+      <p>
+        To recover unsaved edits, the editor keeps pending copies in this
+        browser’s local storage until saved or discarded. People with access to
+        your browser profile may see them. Signing out or deleting your account
+        leaves these copies, drafts and downloads on your devices. Clear site
+        data on each device to remove drafts and recovery copies. Delete
+        downloaded files separately.
+      </p>
+      <h3>Privacy requests</h3>
+      <p>
+        For privacy questions or requests about your data, email the Bordje
+        maintainer at
+        <a href="mailto:matthias@notjustsound.studio"
+          >matthias@notjustsound.studio</a
+        >. Please leave out passwords, sign-in codes and private board contents.
+      </p>
+    </dialog>
     <dialog id="library" aria-labelledby="library-title">
       <div class="settings-header">
         <h2 id="library-title">Boards</h2>
