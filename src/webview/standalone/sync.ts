@@ -134,6 +134,7 @@ function remove(key: string, expected?: Pending) {
 export class Sync {
   private key: string;
   private timer?: number;
+  private feedbackTimer?: number;
   private text?: string;
   private sending = false;
   private stopped = false;
@@ -170,7 +171,24 @@ export class Sync {
       this.durable = false;
     }
   }
+  get feedback() {
+    if (this.message !== 'Pending' && this.message !== 'Saving…')
+      return this.message;
+    return this.feedbackTimer !== undefined && this.durable
+      ? 'Saved'
+      : 'Pending';
+  }
+  get canRetry() {
+    return !this.sending && !this.blocked;
+  }
   save(text: string) {
+    // Only the first edit starts the grace period, independent of PUT debounce.
+    if (!this.dirty()) {
+      this.feedbackTimer = window.setTimeout(() => {
+        this.feedbackTimer = undefined;
+        this.refresh(this);
+      }, 5000);
+    }
     this.text = text;
     this.persist();
     if (!this.blocked) {
@@ -182,6 +200,7 @@ export class Sync {
   }
   stop(discard = false) {
     this.stopped = true;
+    clearTimeout(this.feedbackTimer);
     clearTimeout(this.timer);
     if (discard) this.clearRecovery();
   }
@@ -217,6 +236,7 @@ export class Sync {
       this.revision = next.revision;
       if (this.text === sent) {
         this.clearRecovery();
+        clearTimeout(this.feedbackTimer);
         this.text = undefined;
         this.message = 'Saved';
       } else {

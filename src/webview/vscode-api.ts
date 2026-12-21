@@ -8,6 +8,7 @@ interface EditorState {
 }
 interface VSCodeApi {
   readonly standalone?: boolean;
+  readonly account?: HTMLElement;
   postMessage(message: ClientMessage): void;
   getState(): EditorState | undefined;
   setState(state: EditorState): void;

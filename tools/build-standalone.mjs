@@ -9,6 +9,7 @@ export async function buildStandalone(webview) {
   const source = 'src/webview/standalone';
   const { outputFiles } = await build({
     ...webview,
+    loader: { ...webview.loader, '.svg': 'dataurl' },
     entryPoints: [source + '/main.ts'],
     inject: [source + '/host.ts'],
     write: false,

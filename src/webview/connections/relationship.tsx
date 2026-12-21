@@ -370,12 +370,13 @@ export function Relationship(props: EdgeProps<ConnectorEdge>) {
     y = point.y;
   }
   useEffect(() => {
+    if (actions.preview) return;
     const route = pathPoints(path);
     renderedConnectionRoutes.set(props.id, route);
     return () => {
       renderedConnectionRoutes.delete(props.id);
     };
-  }, [props.id, path]);
+  }, [props.id, path, actions.preview]);
   return (
     <>
       {alignmentGuide && (
