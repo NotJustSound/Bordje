@@ -1,3 +1,4 @@
+import { allowedImageLinks } from './images/image-links';
 import { ImageAssetsProvider } from './images/image-assets';
 import { createRoot } from 'react-dom/client';
 import { ReactFlowProvider } from '@xyflow/react';
@@ -15,6 +16,7 @@ const root = createRoot(document.getElementById('root')!);
 let generation = 0;
 // A different document needs fresh selection, viewport and gesture state.
 export function mountCanvas() {
+  allowedImageLinks.clear();
   root.render(
     <ReactFlowProvider key={generation++}>
       <ThemeColourProvider publish={publishPalette}>

@@ -1,3 +1,4 @@
+import { allowedImageLinks } from './image-links';
 import {
   createContext,
   useContext,
@@ -9,6 +10,7 @@ import {
 import type { HostMessage } from '../../board/protocol/messages';
 import {
   imageAssetLimits,
+  isImageLink,
   type ImageAssetsState,
 } from '../../board/images/assets';
 
@@ -65,14 +67,38 @@ export function ImageArtwork({
   const assets = useContext(ImageAssetsContext);
   const asset = assets[reference];
   const [failed, setFailed] = useState<string>();
-  const src = localData(asset?.src) ? asset.src : undefined;
+  const [approved, setApproved] = useState<string>();
+  const remote = isImageLink(reference);
+  if (remote && approved !== reference && !allowedImageLinks.has(reference)) {
+    return (
+      <div className="image-artwork">
+        <button
+          type="button"
+          className="image-placeholder nodrag"
+          title={reference}
+          onClick={() => {
+            allowedImageLinks.add(reference);
+            setApproved(reference);
+          }}
+        >
+          Load image from {new URL(reference).host}
+        </button>
+      </div>
+    );
+  }
+  const src = remote
+    ? reference
+    : localData(asset?.src)
+      ? asset.src
+      : undefined;
   return (
     <div className="image-artwork">
       {src && failed !== src ? (
         <img
           className="object-image"
+          referrerPolicy="no-referrer"
           src={src}
-          alt={caption || 'Imported image'}
+          alt={caption || (remote ? 'Linked image' : 'Imported image')}
           draggable={false}
           onError={() => setFailed(src)}
         />
@@ -82,8 +108,10 @@ export function ImageArtwork({
           role="img"
           aria-label="Image unavailable"
           title={
-            asset?.error ??
-            'Missing or corrupt image asset. Restore the referenced asset to display it.'
+            remote
+              ? 'Unable to load the linked image.'
+              : (asset?.error ??
+                'Missing or corrupt image asset. Restore the referenced asset to display it.')
           }
         >
           <span aria-hidden="true">▧</span>

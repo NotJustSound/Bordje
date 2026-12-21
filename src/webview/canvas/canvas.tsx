@@ -1,3 +1,5 @@
+import { allowedImageLinks, pastedImageLink } from '../images/image-links';
+import { initialImageFrame } from '../../board/images/assets';
 import { BoardName } from '../toolbars/board-name';
 import { DrawingTools } from '../toolbars/drawing-tools';
 import { usePanGesture } from './pan-gesture';
@@ -80,6 +82,7 @@ import {
   allObjects,
   selectionIds,
   linkedSelectionIds,
+  defaultVisual,
   newObjectVisual,
   sides,
   styledColors,
@@ -457,6 +460,7 @@ export function Canvas() {
             (intent.operation.type === 'addLinkedObject' ||
               intent.operation.type === 'addSiblingObject' ||
               (intent.operation.type === 'addObject' &&
+                !intent.operation.node.image &&
                 !intent.operation.visual.drawing))
           ? intent.operation.node.id
           : undefined;
@@ -1180,12 +1184,15 @@ export function Canvas() {
       ...(shape === 'text' ? { color: fill } : {}),
     };
   };
-  const add = (shape: Shape, position?: { x: number; y: number }) => {
+  const canvasCenter = () => {
     const bounds = canvasElement.current?.getBoundingClientRect();
-    const center = flow.screenToFlowPosition({
+    return flow.screenToFlowPosition({
       x: bounds ? bounds.left + bounds.width / 2 : window.innerWidth / 2,
       y: bounds ? bounds.top + bounds.height / 2 : window.innerHeight / 2,
     });
+  };
+  const add = (shape: Shape, position?: { x: number; y: number }) => {
+    const center = canvasCenter();
     const visual = newObjectVisual(position ?? center, shape);
     if (!position) {
       visual.x -= visual.width / 2;
@@ -1405,6 +1412,46 @@ export function Canvas() {
       bundleConnections={uiPreferences.bundleConnections}
     >
       <main
+        onPaste={(event) => {
+          const target = event.target as HTMLElement;
+          if (
+            disabled ||
+            customizing ||
+            !target.closest('.canvas') ||
+            target.closest(
+              'input,textarea,select,[contenteditable],[role="dialog"]',
+            )
+          )
+            return;
+          event.preventDefault();
+          const position = canvasCenter();
+          const image = pastedImageLink(event.clipboardData);
+          if (!image) {
+            if (
+              Array.from(event.clipboardData.files).some((file) =>
+                file.type.startsWith('image/'),
+              )
+            ) {
+              setError(
+                'This image has no web address. Copy its HTTPS image address and paste again.',
+              );
+              return;
+            }
+            send({ type: 'pasteContext', position });
+            return;
+          }
+          allowedImageLinks.add(image);
+          operate({
+            type: 'addObject',
+            node: { id: crypto.randomUUID(), text: '', image },
+            visual: {
+              ...defaultVisual(position, 'rectangle'),
+              ...initialImageFrame(320, 200, position),
+              widthMode: 'fixed',
+              heightMode: 'fixed',
+            },
+          });
+        }}
         onBlurCapture={() => {
           keyboardSequence.current = undefined;
         }}
@@ -1467,6 +1514,15 @@ export function Canvas() {
           }
           const action = match.action;
           if (!action) return;
+          // Native paste exposes the image HTML even when the clipboard text is empty.
+          if (
+            action === 'paste' &&
+            (e.ctrlKey || e.metaKey) &&
+            e.key.toLowerCase() === 'v' &&
+            !e.shiftKey &&
+            !e.altKey
+          )
+            return;
           // Let focused controls and native dialogs also handle cancellation.
           if (action !== 'cancel') {
             e.preventDefault();
@@ -1548,18 +1604,7 @@ export function Canvas() {
                 action === 'copySelection' ? 'selection' : 'connections',
               );
           } else if (action === 'paste') {
-            const bounds = canvasElement.current?.getBoundingClientRect();
-            send({
-              type: 'pasteContext',
-              position: flow.screenToFlowPosition({
-                x: bounds
-                  ? bounds.left + bounds.width / 2
-                  : window.innerWidth / 2,
-                y: bounds
-                  ? bounds.top + bounds.height / 2
-                  : window.innerHeight / 2,
-              }),
-            });
+            send({ type: 'pasteContext', position: canvasCenter() });
           } else if (action === 'toggleGroup') {
             if (selected.length === 1 && hasLinkedGroup) unlinkGroup();
             else linkGroup();
@@ -1700,14 +1745,7 @@ export function Canvas() {
             importImage={() => {
               setTool(undefined);
               setSelectedType(undefined);
-              const bounds = canvasElement.current!.getBoundingClientRect();
-              send({
-                type: 'importImage',
-                position: flow.screenToFlowPosition({
-                  x: bounds.left + bounds.width / 2,
-                  y: bounds.top + bounds.height / 2,
-                }),
-              });
+              send({ type: 'importImage', position: canvasCenter() });
             }}
             penColour={penColour}
             setPenColour={setPenColour}

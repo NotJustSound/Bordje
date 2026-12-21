@@ -170,9 +170,21 @@ suite('Local image assets', () => {
         (node) => node.image === allObjects(board)[1].image,
       ),
     );
+    const linked = structuredClone(board);
+    const url = 'https://example.org/photo?id=1&size=2';
+    allObjects(linked)[1].image = url;
+    assert.equal(allObjects(parseBoard(serializeBoard(linked)))[1].image, url);
+    assert.deepEqual(await imageAssetsState(files, linked), {});
     for (const invalid of [
       '../photo.png',
-      'https://example.com/a.png',
+      'http://example.org/a.png',
+      'https://user:password@example.org/a.png',
+      'https:///missing-host',
+      'https://example.org:invalid/a.png',
+      'https://example.org/a.png\n',
+      'https://example.org/' + 'a'.repeat(8192),
+      'data:image/png;base64,abc',
+      'javascript:alert(1)',
       'bordje.assets/images/photo.png',
       '/tmp/a.png',
       `${allObjects(board)[1].image}\n`,

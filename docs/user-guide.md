@@ -254,12 +254,20 @@ in **Settings → UI** to draw each independently.
 
 ## Images
 
+Copy a web image or its direct HTTPS image address, click the canvas and paste
+with **Ctrl+V** (**Cmd+V** on macOS). If the clipboard contains only pixels,
+choose **Copy image address** in your browser and try again. Bordje saves the
+URL in the board, including any query parameters. Anyone with the board can
+read it. Pasting contacts the image host. When reopening the board, click
+**Load image** to allow the request. Hosts can block requests or change images.
+Image exports show a placeholder for remote images.
+
 Use **Import image** for a static local PNG, JPEG or WebP. The original stays
 untouched; Bordje creates a copy in `bordje.assets/images/`. Images support
 captions, connections, grouping, resizing and native Undo/Redo. Move the assets
 with your boards when relocating the workspace.
 
-Limits: 8 MiB, 8192 pixels per side and 16 million pixels per image. Animated
+Local import limits are 8 MiB, 8192 pixels per side and 16 million pixels per image. Animated
 images, GIF and SVG photos are unsupported; use custom SVG import for shapes.
 Missing/corrupt assets show a recoverable placeholder. Large boards can reach the
 preview budget (32 MiB reads / 64 million decoded pixels per update). Deletion and

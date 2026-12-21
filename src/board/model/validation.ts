@@ -1,4 +1,4 @@
-import { isImageAssetPath } from '../images/assets';
+import { isImageAssetPath, isImageLink } from '../images/assets';
 import { validateLegendOrder } from '../legend/order';
 import {
   isNumericTextSize,
@@ -180,11 +180,11 @@ function validateObject(node: unknown): asserts node is CanvasObject {
   );
   invariant(
     node.image === undefined ||
-      (isImageAssetPath(node.image) &&
+      ((isImageAssetPath(node.image) || isImageLink(node.image)) &&
         node.kind === undefined &&
         node.typeId === undefined &&
         node.templateId === undefined),
-    'Images require a managed asset reference on an untyped ordinary object.',
+    'Images require a managed asset reference or HTTPS link on an untyped ordinary object.',
   );
   invariant(
     node.file === undefined || isRelativePath(node.file),
