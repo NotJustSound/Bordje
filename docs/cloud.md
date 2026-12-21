@@ -87,7 +87,7 @@ must use `Cache-Control: no-store`.
 - `GET /v1/session` returns 200 with JSON such as
   `{"id":"github:123","login":"octocat"}`. Treat the ID as opaque and stable.
   Google and Microsoft responses also include `provider` set to `google` or
-  `microsoft`. The login is for display only. A 401 means guest, invalid, expired or revoked.
+  `microsoft`. Optional `displayName` and `avatar` (base64 PNG, JPEG or WebP data URL, up to 32 KiB decoded) personalize the header. The login is for display only. A 401 means guest, invalid, expired or revoked.
   Recheck on startup, focus and history restoration. An unavailable service
   leaves guest editing usable.
 - `DELETE /v1/account` requires the editor Origin and `X-Bordje-Account`
