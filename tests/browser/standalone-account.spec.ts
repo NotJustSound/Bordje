@@ -234,6 +234,10 @@ test('privacy policy opens directly and from Account before and after sign-in', 
   await page.goto('https://bordje.dev/?privacy');
   const policy = page.getByRole('dialog', { name: 'Bordje privacy policy' });
   await expect(policy).toContainText('Cloudflare');
+  await expect(policy.getByRole('link', { name: 'seven days' })).toBeVisible();
+  await expect(
+    policy.getByRole('link', { name: 'matthias@notjustsound.studio' }),
+  ).toHaveAttribute('href', 'mailto:matthias@notjustsound.studio');
   await policy.getByRole('button', { name: 'Close privacy policy' }).click();
   await expect(page).toHaveURL('https://bordje.dev/');
   await page.locator('#profile').click();

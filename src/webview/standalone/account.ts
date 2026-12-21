@@ -191,7 +191,7 @@ export function connectAccount(bar: HTMLElement) {
           'Permanently delete the Bordje account for ' +
             identity +
             '?\n\n' +
-            'All its cloud boards will be deleted and all devices signed out. This cannot be undone. Database recovery copies can remain for 7 days on Free or 30 days on Paid.\n\n' +
+            'All its cloud boards will be deleted and all devices signed out. This cannot be undone. Deleted data can remain in database recovery copies for up to seven days.\n\n' +
             'Your provider account is unaffected. Browser drafts, local recovery copies and downloads stay on your devices.',
         )
       )
