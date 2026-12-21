@@ -1,38 +1,46 @@
 import { parseBoard, serializeBoard, type Board } from '../../board/model';
 import { mountCanvas } from '../main';
-import { blankBoard, currentBoard, displayCloud, ready, status } from './host';
+import {
+  downloadBoard,
+  renameCurrent,
+  blankBoard,
+  currentBoard,
+  displayCloud,
+  ready,
+  status,
+} from './host';
 import { Client, Sync, recoveries, type Recovery, type Snapshot } from './sync';
 
-interface Summary {
-  boardId: string;
-  revision: string;
-  modified: number;
-  name: string;
-}
+import { gallery, type Summary } from './gallery';
+import { editBoard } from './edits';
+
 const button = (id: string) =>
   document.querySelector<HTMLButtonElement>('#' + id)!;
 export function connectLibrary(bar: HTMLElement, restore: () => void) {
   const dialog = document.querySelector<HTMLDialogElement>('#library')!;
   const info = dialog.querySelector('p')!;
   const list = dialog.querySelector<HTMLElement>('#board-list')!;
-  const label = bar.querySelector<HTMLElement>('#sync')!;
+  const label = document.querySelector<HTMLElement>('#sync')!;
   const root = document.querySelector<HTMLElement>('#root')!;
+  const boards = gallery(dialog, list);
   let client: Client | undefined;
   let sync: Sync | undefined;
   let busy = false;
+  let listing = 0;
   let notice = '';
   let lastOwner: string | undefined;
   let direct = new URL(location.href).searchParams.get('board');
 
   function refresh() {
-    button('boards').hidden = !client;
+    button('create').hidden = !client;
     button('guest').hidden = !sync;
-    button('upload').hidden = !!sync;
+    button('upload').hidden = !client || !!sync;
     button('retry').hidden =
       !sync?.dirty() || sync.blocked || sync.message === 'Saving…';
     button('copy').hidden = button('reload').hidden = !sync?.dirty();
-    for (const id of ['boards', 'retry', 'copy', 'reload', 'logout'])
+    for (const id of ['boards', 'retry', 'copy', 'reload'])
       button(id).disabled = busy;
+    bar.querySelector<HTMLButtonElement>('#logout')!.disabled = busy;
     dialog
       .querySelectorAll('.board-actions button, section button')
       .forEach((el) => el.toggleAttribute('disabled', busy));
@@ -97,6 +105,7 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
           notice = '';
           window.dispatchEvent(new Event('bordje-status'));
           refresh();
+          if (!sender.dirty() && dialog.open) void library(api);
         }
       },
       recovery,
@@ -189,9 +198,9 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
     list.append(section);
   }
   async function library(api: Client) {
-    list.replaceChildren();
+    boards.clear();
     info.textContent = 'Loading…';
-    dialog.showModal();
+    const request = ++listing;
     for (const recovery of recoveries(api)) {
       if (recovery.id === sync?.id) continue;
       let name: string;
@@ -201,46 +210,112 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
         continue;
       }
       row(name, 'Unsaved in this browser', {
-        Recover: () => void run((a) => open(a, recovery.id, recovery)),
+        Recover: () => {
+          if (canLeave()) void run((a) => open(a, recovery.id, recovery));
+        },
       });
     }
-    const items = (await api.request()) as Summary[];
+    let items: Summary[];
+    try {
+      items = (await api.request()) as Summary[];
+    } catch (error) {
+      if (api.active && request === listing)
+        info.textContent =
+          error instanceof Error
+            ? error.message
+            : 'Could not load cloud boards.';
+      return;
+    }
+    if (!dialog.open || request !== listing || !api.active) return;
     info.textContent = items.length
-      ? 'Private to your account. Open a board and double-click its title to rename it.'
+      ? 'Private to your account'
       : 'No boards saved online yet.';
-    for (const item of items) {
+    for (const item of items.sort((a, b) => b.modified - a.modified)) {
       const { boardId: id, name, revision } = item;
-      row(name, new Date(item.modified).toLocaleString(), {
-        Open: () => {
+      boards.card(
+        api,
+        item,
+        () => {
           if (sync?.id === id) dialog.close();
-          else void run((a) => open(a, id));
+          else if (canLeave()) void run((a) => open(a, id));
         },
-        Duplicate: () =>
-          void run(async (a) => {
-            const original = await a.snapshot('GET', id);
-            await create(a, {
-              ...original.board,
-              name: original.board.name + ' copy',
+        {
+          Rename: () =>
+            void run(async (a) => {
+              const next = prompt('Cloud board name', name)?.trim();
+              if (!next || next === name) return;
+              if (sync?.id === id) {
+                await renameCurrent(next);
+                if (sync?.id === id) {
+                  await sync.flush();
+                  if (sync.dirty()) info.textContent = sync.message;
+                }
+                return;
+              }
+              const original = await a.snapshot('GET', id);
+              const edit = await editBoard(original.board, {
+                type: 'renameBoard',
+                name: next,
+              });
+              await a.snapshot('PUT', id, serializeBoard(edit.board), revision);
+              if (dialog.open) void library(a);
+            }),
+          Duplicate: () => {
+            if (canLeave())
+              void run(async (a) => {
+                const original = await a.snapshot('GET', id);
+                await create(a, {
+                  ...original.board,
+                  name: original.board.name + ' copy',
+                });
+              });
+          },
+          Download: () =>
+            void run(async (a) => {
+              downloadBoard(
+                sync?.id === id
+                  ? currentBoard()
+                  : (await a.snapshot('GET', id)).board,
+              );
+            }),
+          'Open in new tab': () => {
+            const url = new URL(location.href);
+            url.searchParams.set('board', id);
+            window.open(url, '_blank', 'noopener,noreferrer');
+          },
+          Delete: () => {
+            if (sync?.id === id && !canLeave()) return;
+            void run(async (a) => {
+              if (!confirm('Permanently delete “' + name + '” from Boards?'))
+                return;
+              await a.request('DELETE', id, undefined, revision);
+              if (sync?.id === id) {
+                guest();
+                dialog.showModal();
+              }
+              if (dialog.open) void library(a);
             });
-          }),
-        Delete: () =>
-          void run(async (a) => {
-            if (!confirm('Permanently delete “' + name + '” from My boards?'))
-              return;
-            await a.request('DELETE', id, undefined, revision);
-            if (sync?.id === id) guest();
-            await library(a);
-          }),
-      });
+          },
+        },
+      );
     }
   }
   button('boards').onclick = () => {
-    if (canLeave()) void run(library);
+    dialog.showModal();
+    if (client) void library(client);
+    else {
+      info.textContent = 'Sign in through Account to save boards online.';
+    }
   };
-  button('create').onclick = () => void run((api) => create(api, blankBoard()));
-  button('upload').onclick = () =>
-    void run((api) => create(api, currentBoard()));
-  button('guest').onclick = () => guest();
+  button('create').onclick = () => {
+    if (canLeave()) void run((api) => create(api, blankBoard()));
+  };
+  button('upload').onclick = () => {
+    if (canLeave()) void run((api) => create(api, currentBoard()));
+  };
+  button('guest').onclick = () => {
+    if (canLeave()) guest();
+  };
   button('retry').onclick = () => {
     notice = '';
     void sync?.flush();
@@ -267,7 +342,8 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
     client = undefined;
     busy = false;
     notice = '';
-    list.replaceChildren();
+    ++listing;
+    boards.forget();
     info.textContent = '';
     dialog.close();
     document.querySelector<HTMLDialogElement>('#json-view')!.close();

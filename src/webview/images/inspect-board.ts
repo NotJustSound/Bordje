@@ -24,12 +24,13 @@ export function includedInImage(element: Element, ids: Set<string>): boolean {
 export async function captureBoardImage(
   plan: BoardImagePlan,
   options?: { settings: ImageExportOptions; ids: Set<string> },
+  scope: ParentNode = document,
 ): Promise<string> {
   await document.fonts.ready;
   await new Promise<void>((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
   );
-  let source = document.querySelector<HTMLElement>('.react-flow__viewport');
+  let source = scope.querySelector<HTMLElement>('.react-flow__viewport');
   if (!source)
     throw new Error(
       'The canvas is not ready. Wait for it to render, then retry.',

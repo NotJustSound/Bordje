@@ -38,7 +38,13 @@ test('hosted account changes preserve the browser draft and never upload it', as
   await page.locator('.board-name').dblclick();
   await page.getByLabel('Board name').fill('Private draft');
   await page.getByLabel('Board name').press('Enter');
-  const bar = page.locator('#account');
+  await expect(page.locator('.standalone-file-actions')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Account' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  const bar = page.locator('#session');
   const popup = context.waitForEvent('page');
   await bar.getByRole('link').click();
   const tab = await popup;
@@ -57,6 +63,7 @@ test('hosted account changes preserve the browser draft and never upload it', as
 
   await expect(page.locator('.board-name')).toHaveText('Private draft');
   await page.reload();
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
   await expect(bar).toContainText('@alice');
   login = '';
   await focus();
@@ -69,6 +76,7 @@ test('hosted account changes preserve the browser draft and never upload it', as
   failed = false;
   await bar.getByRole('button', { name: 'Sign out' }).click();
   await expect(bar).toContainText('Guest');
+  await page.locator('.shape-manager .settings-close').click();
   expect((await download(page)).name).toBe('Private draft');
   expect(new Set(requests)).toEqual(
     new Set(['GET /v1/session', 'GET /v1/auth/github', 'POST /v1/logout']),

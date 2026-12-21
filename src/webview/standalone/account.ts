@@ -13,7 +13,6 @@ export function connectAccount(bar: HTMLElement) {
   function show(message: string, active: boolean, id?: string) {
     if (!active || id) library.identify(id);
     signedIn = active;
-    bar.hidden = false;
     label.textContent = message;
     login.hidden = active;
     logout.hidden = !active;
@@ -53,7 +52,7 @@ export function connectAccount(bar: HTMLElement) {
       show('@' + user.login, true, user.id);
     } catch {
       // Static deployments without a session endpoint remain guest-only.
-      if (current === revision && !bar.hidden)
+      if (current === revision)
         show(
           'Could not verify session. Draft stays in this browser.',
           signedIn,

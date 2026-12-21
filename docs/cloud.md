@@ -1,20 +1,26 @@
 # Private cloud boards
 
-When accounts are enabled, sign in with GitHub in a separate tab and return
-to the editor. Signing in alone leaves the browser draft on this device.
+Open **Account** and choose **Sign in with GitHub**. Authorize Bordje in
+the new tab and return to the editor. Signing in alone leaves the browser draft on this device.
 The standalone editor, offline HTML and VS Code work without an account.
 
-1. Choose **My boards** and **New cloud board**. To upload an existing file,
-   use **Open board** in the browser draft first, then choose **Save browser
+1. Choose **Boards** and **New cloud board**. To upload an existing file,
+   use **Open local board** in the browser draft first, then choose **Save browser
    draft to cloud**. This creates a separate copy including embedded Legends,
    comments and link paths. It never uploads linked files.
 2. Double-click the title to rename. Edits, Undo and Redo autosave online.
    Wait for **Saved** before switching devices. Sign in with the same account
-   and open the board from **My boards** or its bookmarked URL. A link does
+   and open the board from **Boards** or its bookmarked URL. A link does
    not grant access to anyone else.
-3. **Duplicate** copies the last online version. **Save board** downloads
+3. Recently edited boards appear first. Right-click a card or use its three-dot
+   button to rename, duplicate, download, open in a new tab or delete that board.
+   **Duplicate** copies the last online version. **Save local copy** downloads
    the current document, including pending edits. **Return to browser draft**
    restores your local board. Signing out returns to that draft too.
+
+Previews load as you scroll. Boards with more than 500 objects and connections
+combined, or boards that exceed the image capture limits, still open from
+their cards without a preview.
 
 The initial limits are 100 boards per account, 1 MiB per upload and 256
 characters per title. Only the latest cloud version is available. It stays
@@ -27,7 +33,7 @@ browser drafts and pending recovery copies on devices remain separate.
 Pending edits are stored in this browser by account, board and editing
 session. Reconnect or use **Retry save** after a failure. If signed out,
 sign back into the same account. Reopen the URL or choose **Recover** in
-**My boards** on the original device. If another save won, **Save as copy**
+**Boards** on the original device. If another save won, **Save as copy**
 keeps both versions. **Reload remote** discards your pending edits after
 confirmation. Download first if unsure. For a deleted board, save a copy.
 

@@ -1,3 +1,4 @@
+import { vscode } from '../vscode-api';
 import { connectAccount } from './account';
 import { mountCanvas } from '../main';
 import { parseBoard, type Board } from '../../board/model';
@@ -97,7 +98,21 @@ for (const dialog of document.querySelectorAll('dialog'))
 refresh();
 
 const account = document.querySelector<HTMLElement>('#account')!;
-const library =
-  location.origin === account.dataset.origin
-    ? connectAccount(account)
-    : undefined;
+const library = vscode.account ? connectAccount(vscode.account) : undefined;
+if (library) {
+  account.hidden = false;
+  document.querySelector('#save-help')!.textContent =
+    'Boards → Save local copy';
+  const dialog = document.querySelector<HTMLDialogElement>('#library')!;
+  document
+    .querySelector('#profile')!
+    .addEventListener('click', () =>
+      window.dispatchEvent(new Event('bordje-account')),
+    );
+  for (const action of ['save', 'open', 'new']) {
+    document.getElementById('local-' + action)!.onclick = () => {
+      dialog.close();
+      window.dispatchEvent(new Event('bordje-standalone-' + action));
+    };
+  }
+}

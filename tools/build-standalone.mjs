@@ -25,6 +25,10 @@ export async function buildStandalone(webview) {
   const template = await readFile(source + '/index.html', 'utf8');
   const html = template
     .replaceAll('ACCOUNT_ORIGIN', origin)
+    .replace(
+      'BORDJE_LOGO',
+      (await readFile('docs/images/icon.png')).toString('base64'),
+    )
     .replace('SCRIPT_HASH', hash)
     .replace('/* STYLE */', () => css)
     .replace('<!-- LICENCES -->', () =>

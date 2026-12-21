@@ -81,16 +81,17 @@ to help fund improvements and bug fixes.
 
 Open [bordje.dev](https://bordje.dev) in a desktop Chromium browser to edit
 boards without VS Code. Bordje saves one draft in this browser profile and
-restores it when you return. **New board** and **Open board** replace the
+restores it when you return. **New board** and **Open local board** replace the
 draft. Clearing site data can remove it.
 
-When available, **Sign in with GitHub** opens a separate tab. Authorize
+In **Account**, **Sign in with GitHub** opens a separate tab. Authorize
 Bordje and return to the editor to see your account. Choose **Sign out** to
 end the session. Editing works as a guest. Signing in does not upload or sync
 boards. The same browser draft remains visible after sign-out and account
 changes, so take care on shared devices.
 
-Choose **My boards** to create a private cloud board or save the current
+Choose **Boards** in the top bar to open a local file, save a local copy or
+start a new board. Sign in to create a private cloud board or save the current
 browser draft online. Wait for **Saved** before opening its URL on another
 device with the same account. See [cloud boards and recovery](docs/cloud.md)
 for limits, deletion and what to do if another tab saves first.
@@ -100,6 +101,7 @@ To work offline, open **bordje.html** in your browser. Get the file from the
 [build it locally](docs/development.md#standalone-browser-build).
 
 When working offline or if browser storage is unavailable, changes stay in
-the tab. Use **Save board** or **Ctrl/Cmd+S** to download a copy at any time.
+the tab. Use **Save board** offline, **Save local copy** online or
+**Ctrl/Cmd+S** to download a copy at any time.
 The original file stays untouched. Workspace files, managed images, custom workspace
 shapes and MCP tools require the VS Code extension.

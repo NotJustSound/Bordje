@@ -5,6 +5,7 @@ import type { MovingRoute } from '../../board/layout/routing';
 import type { ResizeParams } from './snapping';
 
 export interface Actions {
+  preview?: boolean;
   board?: Board;
   routeDrafts: Map<string, { x: number; y: number }[]>;
   movingRoutes: Map<string, MovingRoute>;

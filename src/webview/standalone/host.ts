@@ -199,20 +199,21 @@ export function replaceDocument(next?: Board) {
   return true;
 }
 
-function download(blob: Blob, extension: string) {
+function download(blob: Blob, extension: string, name = board.name) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download =
-    board.name.replace(/[\\/:*?"<>|]/g, '-').slice(0, 100) + extension;
+  link.download = name.replace(/[\\/:*?"<>|]/g, '-').slice(0, 100) + extension;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
-export function downloadBoard() {
+export function downloadBoard(source = board) {
   download(
-    new Blob([serializeBoard(board)], { type: 'application/json' }),
+    new Blob([serializeBoard(source)], { type: 'application/json' }),
     '.bordje.json',
+    source.name,
   );
+  if (source !== board) return;
   saved = board;
   changed();
 }
@@ -335,12 +336,17 @@ async function handle(message: Extract<ClientMessage, { type: 'intent' }>) {
     publish();
     send(result);
   }
+  return result.error;
 }
 
 // Injected by esbuild only in the standalone entry point.
 export function acquireVsCodeApi(): typeof import('../vscode-api').vscode {
   return {
     standalone: true,
+    account:
+      location.origin === document.getElementById('account')?.dataset.origin
+        ? document.getElementById('session')!
+        : undefined,
     getState: () => undefined,
     setState: () => {},
     postMessage(message) {
@@ -379,4 +385,14 @@ export function acquireVsCodeApi(): typeof import('../vscode-api').vscode {
       }
     },
   };
+}
+
+export async function renameCurrent(name: string) {
+  const error = await handle({
+    type: 'intent',
+    intent: { type: 'renameBoard', name },
+    revision,
+    operationId: crypto.randomUUID(),
+  });
+  if (error) throw new Error(error);
 }

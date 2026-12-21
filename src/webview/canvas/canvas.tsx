@@ -303,7 +303,13 @@ export function Canvas() {
   const closeTypeEditor = useCallback(() => setTypeEditor(undefined), []);
   const lastObject = useRef<string>(undefined);
   const shapeLibrary = useContext(ShapeContext);
-  const [customizing, setCustomizing] = useState(false);
+  const [customizing, setCustomizing] = useState<'ui' | 'account'>();
+  useEffect(() => {
+    if (!vscode.account) return;
+    const account = () => setCustomizing('account');
+    window.addEventListener('bordje-account', account);
+    return () => window.removeEventListener('bordje-account', account);
+  }, []);
   const [uiPreferences, setUiPreferences] = useState(defaultUiPreferences);
   const labelForShape = (shape: Shape) => shapeName(shape, shapeLibrary.shapes);
   const [dropPreview, setDropPreview] = useState<DropPreviewData>();
@@ -1627,7 +1633,7 @@ export function Canvas() {
         }}
       >
         <header className="toolbar" role="toolbar" aria-label="Drawing tools">
-          {vscode.standalone && (
+          {vscode.standalone && !vscode.account && (
             <div className="standalone-file-actions">
               <button
                 className="toolbar-button"
@@ -1775,7 +1781,7 @@ export function Canvas() {
                   disabled={disabled}
                   aria-label="Settings"
                   title="Settings: canvas display, toolbar and hotkeys."
-                  onClick={() => setCustomizing(true)}
+                  onClick={() => setCustomizing('ui')}
                 >
                   <ToolbarIcon name="settings" />
                 </button>
@@ -1876,7 +1882,8 @@ export function Canvas() {
             disabled={disabled}
             hostError={error}
             send={send}
-            close={() => setCustomizing(false)}
+            initialTab={customizing}
+            close={() => setCustomizing(undefined)}
             hotkeys={
               <HotkeySettingsEditor hotkeys={hotkeys} disabled={disabled} />
             }
