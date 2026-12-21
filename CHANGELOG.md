@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.20
+
+### Performance
+
+- Large boards skip offscreen artwork while you pan and zoom. Connections crossing the view and labels moved away from their lines stay visible.
+
 ## 1.0.19
 
 ### Improvements
