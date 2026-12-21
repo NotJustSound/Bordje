@@ -16,7 +16,10 @@ export function exportScope(
   const ids = new Set(
     [...allObjects(snapshot), ...snapshot.edges].map((item) => item.id),
   );
-  const viewport = document.querySelector<HTMLElement>('.react-flow__viewport');
+  return { ids, bounds: renderedBounds(document, ids) };
+}
+export function renderedBounds(scope: ParentNode, ids: Set<string>) {
+  const viewport = scope.querySelector<HTMLElement>('.react-flow__viewport');
   if (!viewport)
     throw new Error('Wait for the canvas to render before exporting.');
   const origin = viewport.getBoundingClientRect();
@@ -43,13 +46,10 @@ export function exportScope(
   const right = Math.max(...boxes.map((box) => box.right));
   const bottom = Math.max(...boxes.map((box) => box.bottom));
   return {
-    ids,
-    bounds: {
-      x: (left - origin.left) / zoom - 24,
-      y: (top - origin.top) / zoom - 24,
-      width: (right - left) / zoom + 48,
-      height: (bottom - top) / zoom + 48,
-    },
+    x: (left - origin.left) / zoom - 24,
+    y: (top - origin.top) / zoom - 24,
+    width: (right - left) / zoom + 48,
+    height: (bottom - top) / zoom + 48,
   };
 }
 

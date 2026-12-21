@@ -1,4 +1,4 @@
-import { hasWorkspace } from '../vscode-api';
+import { hasWorkspace, vscode } from '../vscode-api';
 import type { ToolbarItem } from '../../board/rendering/toolbar';
 import { ToolbarSettings } from './toolbar-settings';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -51,6 +51,7 @@ function ShapeGroupCheckbox({
   );
 }
 export function SettingsDialog({
+  initialTab,
   hotkeys,
   grid,
   appearance,
@@ -59,6 +60,7 @@ export function SettingsDialog({
   close,
   hostError,
 }: {
+  initialTab: string;
   hostError?: string;
   disabled: boolean;
   send(intent: Intent): void;
@@ -67,11 +69,31 @@ export function SettingsDialog({
   grid: ReactNode;
   appearance: ReactNode;
 }) {
-  const [tab, setTab] = useState('ui');
+  const [tab, setTab] = useState(initialTab);
+  useEffect(() => {
+    setTab(initialTab);
+    if (initialTab === 'account')
+      document.getElementById('settings-tab-' + initialTab)?.focus();
+  }, [initialTab]);
   const tabs = [
     { id: 'ui', label: 'UI' },
     { id: 'hotkeys', label: 'Hotkeys' },
   ];
+  const account = vscode.account;
+  useEffect(() => {
+    if (!account) return;
+    const select = () => {
+      setTab('account');
+      document.getElementById('settings-tab-account')?.focus();
+    };
+    window.addEventListener('bordje-account', select);
+    return () => window.removeEventListener('bordje-account', select);
+  }, [account]);
+  useEffect(() => {
+    if (account && tab === 'account')
+      account.dispatchEvent(new Event('account-visible'));
+  }, [account, tab]);
+  if (account) tabs.push({ id: 'account', label: 'Account' });
   const library = useContext(ShapeContext);
   const order = library.toolbar.filter(isShape);
   function update(items: ToolbarItem[]) {
@@ -247,6 +269,20 @@ export function SettingsDialog({
       </div>
       <div className="settings-content">
         <SettingsEdit.Provider value={edit}>
+          {account && (
+            <section
+              role="tabpanel"
+              id="settings-panel-account"
+              aria-labelledby="settings-tab-account"
+              hidden={tab !== 'account'}
+              ref={(node) => {
+                if (node && account.parentElement !== node) {
+                  node.append(account);
+                  account.hidden = false;
+                }
+              }}
+            />
+          )}
           <section
             role="tabpanel"
             id="settings-panel-hotkeys"

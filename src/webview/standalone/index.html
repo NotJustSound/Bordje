@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; img-src data: blob:; connect-src ACCOUNT_ORIGIN/v1/; base-uri 'none'; form-action 'none'"
     />
     <title>Bordje</title>
     <style>
@@ -15,6 +15,218 @@
   <body>
     <input type="file" id="file" accept=".json" hidden />
     <p id="storage-warning" role="alert" hidden></p>
+    <aside id="account" data-origin="ACCOUNT_ORIGIN" hidden>
+      <strong>Bordje</strong>
+      <span id="sync" role="status"></span>
+      <button id="retry" hidden>Retry save</button>
+      <button id="save-local" hidden>Save local copy</button>
+      <button id="copy" hidden>Save as copy</button>
+      <button id="reload" hidden>Reload remote</button>
+      <button
+        class="toolbar-button"
+        id="boards"
+        title="Boards"
+        aria-label="Boards"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" />
+          <rect x="14" y="3" width="7" height="7" />
+          <rect x="3" y="14" width="7" height="7" />
+          <rect x="14" y="14" width="7" height="7" />
+        </svg>
+      </button>
+      <button
+        class="toolbar-button"
+        id="profile"
+        title="Account"
+        aria-label="Account"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 21a8 7 0 0 1 16 0Z" />
+        </svg>
+        <img hidden alt="" width="24" height="24" />
+        <span hidden></span>
+      </button>
+    </aside>
+    <div id="session" hidden>
+      <h3>Account</h3>
+      <span role="status">Checking session…</span>
+      <a
+        hidden
+        href="/v1/auth/github"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path
+            d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.82-.26.82-.58v-2.24c-3.34.73-4.04-1.42-4.04-1.42-.55-1.39-1.34-1.76-1.34-1.76-1.09-.74.08-.73.08-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.34-5.47-5.94 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.65 1.66.24 2.88.12 3.18.77.84 1.23 1.91 1.23 3.22 0 4.61-2.81 5.63-5.48 5.93.43.37.82 1.1.82 2.22v3.31c0 .32.22.69.83.57A12 12 0 0 0 12 .3Z"
+          /></svg
+        >Sign in with GitHub</a
+      >
+      <a
+        hidden
+        href="/v1/auth/google"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path
+            fill="#4285f4"
+            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.56c2.08-1.92 3.28-4.74 3.28-8.09Z"
+          />
+          <path
+            fill="#34a853"
+            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.56-2.76c-.98.66-2.23 1.05-3.72 1.05-2.86 0-5.29-1.93-6.16-4.53H2.17v2.84A11 11 0 0 0 12 23Z"
+          />
+          <path
+            fill="#fbbc05"
+            d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.17a11 11 0 0 0 0 9.88Z"
+          />
+          <path
+            fill="#ea4335"
+            d="M12 5.37c1.62 0 3.06.56 4.2 1.64l3.15-3.15A10.58 10.58 0 0 0 12 1a11 11 0 0 0-9.83 6.06L5.84 9.9C6.71 7.3 9.14 5.37 12 5.37Z"
+          /></svg
+        >Sign in with Google</a
+      >
+      <a
+        hidden
+        href="/v1/auth/microsoft"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <svg viewBox="0 0 21 21" width="20" height="20" aria-hidden="true">
+          <path fill="#f25022" d="M0 0h10v10H0z" />
+          <path fill="#7fba00" d="M11 0h10v10H11z" />
+          <path fill="#00a4ef" d="M0 11h10v10H0z" />
+          <path fill="#ffb900" d="M11 11h10v10H11z" /></svg
+        >Sign in with Microsoft</a
+      >
+      <section id="usage" hidden>
+        <strong role="status">Loading usage…</strong>
+        <progress aria-label="Cloud boards used" hidden></progress>
+        <small>Each board can be up to 1 MiB per upload.</small>
+      </section>
+      <button id="logout" hidden>Sign out</button>
+      <button id="delete-account" hidden>Delete account…</button>
+      <p role="alert" id="account-error" hidden></p>
+      <a id="privacy-link" href="/?privacy">Privacy policy</a>
+    </div>
+    <dialog id="privacy" aria-labelledby="privacy-title">
+      <button aria-label="Close privacy policy">Close</button>
+      <h2 id="privacy-title">Bordje privacy policy</h2>
+      <p>This policy covers the hosted editor at bordje.dev.</p>
+      <h3>Working on this device</h3>
+      <p>
+        As a guest, you have one draft in this browser’s IndexedDB. Opening
+        another file or starting a local board replaces it. The offline HTML
+        editor and VS Code do not use this sign-in or cloud storage.
+      </p>
+      <h3>Signing in</h3>
+      <p>
+        GitHub, Google or Microsoft verifies your identity. We use a provider
+        identifier to keep your boards private. We use your username or display
+        name and an available GitHub or Google photo to show which account is
+        active. Each provider creates a separate identity. Bordje does not keep
+        your provider password or access token.
+      </p>
+      <p>
+        A temporary cookie connects the sign-in tab to this browser for up to
+        ten minutes. A session cookie keeps you signed in for up to seven days.
+        We store a digest of the session identifier, the account identifier,
+        profile details and expiry. Signing out removes that session. Expired
+        sessions stop working immediately and are cleared at the next successful
+        sign-in to the service.
+      </p>
+      <h3>What goes online</h3>
+      <p>
+        Signing in alone leaves your draft on this device. While signed in, new
+        boards and your first edit to a draft or opened file create cloud boards
+        unless marked Local only. You can also upload a draft explicitly. We
+        store the latest document, including text, comments, layout, Legend and
+        file links, with its owner, board ID, revision and edit time so you can
+        reopen and sync it. Linked files stay on your device.
+      </p>
+      <p>
+        Cloudflare processes network requests, including your IP address, to
+        deliver the editor and run the account and board service. Cloudflare
+        hosts the database. Your sign-in provider handles authentication under
+        its own privacy policy.
+      </p>
+      <h3>Keeping and deleting data</h3>
+      <p>
+        Boards stay online until you delete them. Download any copies you want
+        first. Choose Delete in a board’s menu to remove that board. Account →
+        Delete account removes all your cloud boards and sessions for that
+        identity. There is no undo. Signing in again starts an empty library.
+        Bordje uses Cloudflare’s Free plan. Its database recovery window is
+        <a
+          href="https://developers.cloudflare.com/d1/platform/limits/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >seven days</a
+        >. Deleted data can remain in recovery copies during that time.
+      </p>
+      <p>
+        To recover unsaved edits, the editor keeps pending copies in this
+        browser’s local storage until saved or discarded. People with access to
+        your browser profile may see them. Signing out or deleting your account
+        leaves these copies, drafts and downloads on your devices. Clear site
+        data on each device to remove drafts and recovery copies. Delete
+        downloaded files separately.
+      </p>
+      <h3>Privacy requests</h3>
+      <p>
+        For privacy questions or requests about your data, email the Bordje
+        maintainer at
+        <a href="mailto:matthias@notjustsound.studio"
+          >matthias@notjustsound.studio</a
+        >. Please leave out passwords, sign-in codes and private board contents.
+      </p>
+    </dialog>
+    <dialog id="library" aria-labelledby="library-title">
+      <div class="settings-header">
+        <h2 id="library-title">Boards</h2>
+        <button class="settings-close" aria-label="Close">×</button>
+      </div>
+      <div class="settings-content">
+        <div class="board-actions">
+          <button
+            id="local-save"
+            class="toolbar-button"
+            aria-label="Save local copy"
+            title="Save local copy (Ctrl/Cmd+S)"
+          ></button>
+          <button
+            id="local-open"
+            class="toolbar-button"
+            aria-label="Open local board"
+            title="Open local board"
+          ></button>
+          <button hidden id="upload">Save browser draft to cloud</button>
+        </div>
+        <p role="status"></p>
+        <div class="board-grid">
+          <button
+            id="local-new"
+            class="board-card"
+            aria-label="New board"
+            title="Start a new browser draft"
+          >
+            <span class="board-preview"></span>
+            <strong>New board</strong>
+            <small>Browser draft</small>
+          </button>
+          <div id="board-list"></div>
+        </div>
+      </div>
+    </dialog>
     <div id="root"></div>
     <dialog id="json-view">
       <button>Close</button>
@@ -33,8 +245,9 @@
         it.
       </p>
       <p>
-        Use Save board (Ctrl/Cmd+S) to download a copy. The original file stays
-        untouched. Check your downloads before closing this tab.
+        Use <span id="save-help">Save board</span> (Ctrl/Cmd+S) to download a
+        copy. The original file stays untouched. Check your downloads before
+        closing this tab.
       </p>
       <p>
         Settings and Undo history last for this session. Use the VS Code

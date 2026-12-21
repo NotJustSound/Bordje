@@ -1,6 +1,11 @@
 [hidden] {
   display: none !important;
 }
+/* The transparent toolbar shows the root background. Keep floating panels opaque. */
+:root {
+  --bordje-toolbar-background: #1e1e1e;
+  background: var(--bordje-toolbar-background);
+}
 body {
   display: flex;
   flex-direction: column;
@@ -10,7 +15,15 @@ body {
   --vscode-button-background: #1367bc;
   --vscode-button-hoverBackground: #1b79d0;
 }
-dialog button {
+/* The image inspector also reads the editor background from body for thumbnails. */
+body:has(> #account:not([hidden])) {
+  --vscode-editor-background: var(--bordje-toolbar-background);
+  --vscode-sideBar-background: var(--bordje-toolbar-background);
+}
+#account:not([hidden]) ~ #root :is(.legend, .shape-manager) {
+  --bordje-widget-border: var(--vscode-panel-border);
+}
+dialog:not(#library) button {
   padding: 6px 12px;
   border-radius: 5px;
 }
@@ -25,7 +38,7 @@ dialog {
 dialog::backdrop {
   background: #0008;
 }
-dialog button {
+dialog:not(#library) button {
   float: right;
 }
 dialog pre {
@@ -44,4 +57,244 @@ dialog pre {
   background: var(--vscode-editor-background);
   color: #ffe2aa;
   pointer-events: none;
+}
+#account,
+#library {
+  --bordje-action-size: 32px;
+}
+#account,
+#account strong,
+.board-actions,
+#session a:not(#privacy-link) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#account {
+  flex: none;
+  padding: 4px 8px;
+  gap: 4px;
+  background: var(--bordje-toolbar-background);
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+#account strong {
+  margin-right: auto;
+  font-size: 15px;
+}
+#account strong::before {
+  content: '';
+  width: 32px;
+  height: 32px;
+  mask: url('../../../docs/images/logo.svg') center / contain no-repeat;
+  background: linear-gradient(
+    90deg,
+    #ff708d 9%,
+    #ffb357 23%,
+    #e1ee69 36%,
+    #4de3c0 52%,
+    #62baff 66%,
+    #cb86ff 86%
+  );
+}
+#sync,
+.board-grid small,
+#library p,
+#session span,
+.board-preview {
+  color: var(--vscode-descriptionForeground, #abb1bc);
+  font-size: 12px;
+}
+#sync {
+  margin-right: 8px;
+}
+#library {
+  --vscode-sideBar-background: #272727;
+  width: min(940px, 94vw);
+  max-height: 85vh;
+  color: inherit;
+  background: var(--vscode-editor-background);
+  padding: 0;
+  box-shadow: 0 4px 16px var(--bordje-widget-shadow);
+}
+#library[open] {
+  display: flex;
+  flex-direction: column;
+}
+#library .settings-content {
+  padding-top: 18px;
+}
+#local-open {
+  margin-right: auto;
+}
+#library .settings-close {
+  font-size: 21px;
+}
+#board-list {
+  display: contents;
+}
+#local-new .board-preview svg {
+  width: 84px;
+  height: 84px;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+#local-new:is(:hover, :focus-visible) .board-preview {
+  color: var(--vscode-focusBorder, #6cbcff);
+}
+.board-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  gap: 14px;
+}
+#board-list section {
+  position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#board-list .toolbar-button {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  border-radius: 6px;
+  background: var(--vscode-sideBar-background);
+}
+#board-list .toolbar-button:hover {
+  background: var(--vscode-button-secondaryHoverBackground, #45494e);
+}
+.board-card {
+  display: block;
+  width: 100%;
+  padding: 0 0 10px;
+  text-align: left;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid var(--vscode-panel-border);
+  background: var(--vscode-sideBar-background);
+}
+.board-card:hover:not(:disabled) {
+  border-color: var(--vscode-focusBorder, #6cbcff);
+}
+.board-preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16/9;
+  background: var(--vscode-editor-background);
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+.board-preview img {
+  display: block;
+  width: 100%;
+}
+.board-card strong,
+.board-grid small {
+  display: block;
+  margin: 0 12px;
+}
+.board-card strong {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 10px;
+}
+#session {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+#session h3 {
+  margin-bottom: 0;
+}
+#session a:not(#privacy-link) {
+  box-sizing: border-box;
+  width: min(230px, 100%);
+  border: 1px solid var(--vscode-panel-border);
+  padding: 9px 14px;
+  border-radius: 5px;
+  font-weight: 600;
+  color: inherit;
+  background: #272727;
+  text-decoration: none;
+}
+#session a:not(#privacy-link):hover {
+  background: #353535;
+}
+#session a:focus-visible,
+#library button:focus-visible,
+#account button:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #6cbcff);
+  outline-offset: -2px;
+}
+
+#delete-account,
+#account-error {
+  color: var(--vscode-errorForeground, #ff9494);
+}
+#profile:has(span:not([hidden])) {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  gap: 7px;
+  padding-inline: 5px 9px;
+}
+#profile img {
+  border-radius: 50%;
+  object-fit: cover;
+}
+#profile:has(img:not([hidden])) svg {
+  display: none;
+}
+#profile span {
+  max-width: min(18vw, 170px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#session {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  #profile span {
+    display: none;
+  }
+  #profile:has(span:not([hidden])) {
+    padding-inline: 4px;
+  }
+}
+#usage {
+  display: grid;
+  gap: 7px;
+  width: min(320px, 100%);
+  padding-block: 10px;
+}
+#usage progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--vscode-focusBorder, #6cbcff);
+}
+#usage small {
+  color: var(--vscode-descriptionForeground, #abb1bc);
+}
+#privacy {
+  box-sizing: border-box;
+  max-height: 85vh;
+  background: var(--bordje-toolbar-background);
+  color: inherit;
+}
+#privacy h2 {
+  margin-top: 0;
+}
+#privacy h3 {
+  margin-bottom: 4px;
+}
+#privacy p {
+  margin-top: 0;
+}
+#privacy a,
+#privacy-link {
+  color: var(--vscode-textLink-foreground, #79beff);
+  text-decoration: underline;
 }

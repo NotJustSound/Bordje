@@ -25,11 +25,43 @@ import { defaultUiPreferences } from '../settings/ui-settings';
 import { editBoard, type Edit } from './edits';
 import { hosted, openDraft, writeDraft } from './draft';
 
-function blankBoard() {
+export function blankBoard() {
   return {
     ...createBoard(crypto.randomUUID(), 'Untitled'),
     legend: emptyCatalog(),
   };
+}
+
+interface CloudDocument {
+  save(text: string): void;
+  dirty(): boolean;
+}
+let cloud: CloudDocument | undefined;
+let guest: { board: Board; saved: Board; dirty: boolean } | undefined;
+export function currentBoard() {
+  return board;
+}
+
+export function displayCloud(next?: Board, target?: CloudDocument) {
+  invariant(
+    !pending && !restoring && !writing,
+    'Finish the current edit first.',
+  );
+  if (next && target) {
+    const previous = { board, saved, dirty: status().dirty };
+    load(next);
+    guest ??= previous;
+    saved = board;
+    cloud = target;
+  } else if (guest) {
+    load(guest.board);
+    saved = guest.saved;
+    if (!guest.dirty) draftRevision = revision;
+    guest = cloud = undefined;
+  } else return;
+  past.length = future.length = 0;
+  copied = undefined;
+  changed();
 }
 
 let board: Board = blankBoard();
@@ -38,6 +70,15 @@ let saved = board;
 let draftRevision = -1;
 let db: IDBDatabase | undefined;
 let writing = false;
+let localOnly = false;
+let creating = false;
+let startCloud:
+  ((text: string) => Promise<CloudDocument | 'local' | undefined>) | undefined;
+
+export function setCloudAutosave(start: typeof startCloud) {
+  startCloud = start;
+}
+
 let warning = '';
 let revision = 0;
 let legendRevision = 0;
@@ -58,13 +99,14 @@ const settings: Pick<
 };
 
 let restoring = hosted;
-const ready = restoreDraft();
+export const ready = restoreDraft();
 
 async function restoreDraft() {
   if (!hosted) return;
   try {
     const stored = await openDraft();
     db = stored.db;
+    localOnly = stored.localOnly;
     if (stored.text !== undefined) {
       invariant(typeof stored.text === 'string', 'Invalid draft.');
       load(parseBoard(stored.text));
@@ -79,13 +121,47 @@ async function restoreDraft() {
   }
 }
 
+// Keep the canvas and undo history alive while the first cloud revision is created.
+// Edits during the POST are coalesced into a single follow-up save.
+async function saveEdit(previous: Board, text?: string) {
+  if (creating) return;
+  if (!cloud && !localOnly && startCloud) {
+    const original = {
+      board: previous,
+      saved,
+      dirty: previous !== saved && revision - 1 !== draftRevision,
+    };
+    const first = board;
+    writing = false;
+    creating = true;
+    const target = await startCloud(text ?? serializeBoard(first));
+    creating = false;
+    if (target === 'local') localOnly = true;
+    else if (target) {
+      guest = original;
+      cloud = target;
+      saved = first;
+      if (first !== board) target.save(serializeBoard(board));
+      changed();
+      return;
+    }
+    text = undefined;
+  }
+  await autosave(text);
+}
+
 // Reuse the edit's serialized board where available. New clears the draft.
 async function autosave(text?: string | null) {
+  if (cloud) return cloud.save(text ?? serializeBoard(board));
   if (!db) return;
   const current = revision;
   writing = true;
   try {
-    await writeDraft(db, text === undefined ? serializeBoard(board) : text);
+    await writeDraft(
+      db,
+      text === undefined ? serializeBoard(board) : text,
+      localOnly,
+    );
     if (current !== revision) return;
     draftRevision = current;
     warning = '';
@@ -103,10 +179,17 @@ async function autosave(text?: string | null) {
 export function status() {
   return {
     name: board.name,
-    dirty: writing || (board !== saved && revision !== draftRevision),
+    writing: writing || creating,
+    localOnly,
+    unsavedGuest: guest?.dirty,
+    dirty: cloud
+      ? cloud.dirty()
+      : creating || writing || (board !== saved && revision !== draftRevision),
     pending,
     restoring,
-    warning: warning && warning + ' Use Save board to download a copy.',
+    warning: cloud
+      ? ''
+      : warning && warning + ' Use Save board to download a copy.',
   };
 }
 
@@ -141,7 +224,8 @@ function load(next: Board) {
   revision++;
 }
 
-export function replaceDocument(next?: Board) {
+export function replaceDocument(next?: Board, keepLocal = false) {
+  invariant(!cloud, 'Return to the browser draft first.');
   invariant(!pending, 'Finish the current edit first.');
   if (
     board !== saved &&
@@ -151,6 +235,7 @@ export function replaceDocument(next?: Board) {
   )
     return false;
   load(next ?? blankBoard());
+  localOnly = keepLocal;
   saved = board;
   past.length = future.length = 0;
   copied = undefined;
@@ -159,20 +244,21 @@ export function replaceDocument(next?: Board) {
   return true;
 }
 
-function download(blob: Blob, extension: string) {
+function download(blob: Blob, extension: string, name = board.name) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download =
-    board.name.replace(/[\\/:*?"<>|]/g, '-').slice(0, 100) + extension;
+  link.download = name.replace(/[\\/:*?"<>|]/g, '-').slice(0, 100) + extension;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
-export function downloadBoard() {
+export function downloadBoard(source = board) {
   download(
-    new Blob([serializeBoard(board)], { type: 'application/json' }),
+    new Blob([serializeBoard(source)], { type: 'application/json' }),
     '.bordje.json',
+    source.name,
   );
+  if (source !== board) return;
   saved = board;
   changed();
 }
@@ -283,7 +369,7 @@ async function handle(message: Extract<ClientMessage, { type: 'intent' }>) {
         past.push(previous);
         if (past.length > 50) past.shift();
         future.length = 0;
-        void autosave(text);
+        void saveEdit(previous, text);
       }
       result.focusId = edit.focusId;
       result.selectionIds = edit.selectionIds;
@@ -295,12 +381,17 @@ async function handle(message: Extract<ClientMessage, { type: 'intent' }>) {
     publish();
     send(result);
   }
+  return result.error;
 }
 
 // Injected by esbuild only in the standalone entry point.
 export function acquireVsCodeApi(): typeof import('../vscode-api').vscode {
   return {
     standalone: true,
+    account:
+      location.origin === document.getElementById('account')?.dataset.origin
+        ? document.getElementById('session')!
+        : undefined,
     getState: () => undefined,
     setState: () => {},
     postMessage(message) {
@@ -317,9 +408,10 @@ export function acquireVsCodeApi(): typeof import('../vscode-api').vscode {
           const undo = message.type === 'undo';
           const next = (undo ? past : future).pop();
           if (!next) return;
-          (undo ? future : past).push(board);
+          const previous = board;
+          (undo ? future : past).push(previous);
           load(next);
-          void autosave();
+          void saveEdit(previous);
           publish();
           break;
         }
@@ -339,4 +431,14 @@ export function acquireVsCodeApi(): typeof import('../vscode-api').vscode {
       }
     },
   };
+}
+
+export async function renameCurrent(name: string) {
+  const error = await handle({
+    type: 'intent',
+    intent: { type: 'renameBoard', name },
+    revision,
+    operationId: crypto.randomUUID(),
+  });
+  if (error) throw new Error(error);
 }

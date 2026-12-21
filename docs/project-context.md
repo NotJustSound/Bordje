@@ -173,6 +173,24 @@ editing through MCP require separate work.
 ## Cloud boundary
 
 The optional ignored `Bordje-Cloud/` checkout has independent Git history and
-tooling. The draft contract in `docs/cloud.md` describes the interface for future
-standalone and VS Code clients. Neither client connects to a service today.
+tooling. The hosted editor checks the same-origin session API on bordje.dev at
+startup and on return to the tab. GitHub, Google and Microsoft sign-in runs in
+a separate tab. Each provider has separate board ownership.
+Signing in alone leaves the draft local. New boards and the first signed-in
+edit of an ordinary draft create cloud boards. A quota fallback stays local
+via an IndexedDB flag stored with the draft. Offline HTML and
+VS Code skip authentication. See `docs/cloud.md` for the session contract
+and board API. The hosted top bar opens the Account settings tab and a Boards
+dialog with local actions and a private gallery. Visible cards render one at a
+time in a separate read-only React Flow tree using the image inspector.
+Preview images stay in memory by revision and clear on account changes.
+The gallery uses same-origin snapshots with conditional writes. Cloud edits bypass the guest draft and keep pending documents in
+localStorage keyed by account, board and editing session. The standalone
+host swaps back to the guest document when leaving a cloud board. A conflict
+requires an explicit copy or reload.
+The separate `--local-account` standalone build targets loopback for testing.
 The public checkout builds and tests independently.
+Account deletion removes cloud boards and revokes all sessions for that identity.
+The hosted header uses session display names and optional inline raster avatars.
+Account settings request the current board count on demand and after membership changes.
+The hosted privacy policy is embedded in the editor and opens directly at `/?privacy`.

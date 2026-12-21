@@ -1,6 +1,12 @@
+import { createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ToolbarIcon } from '../controls/toolbar-icon';
+import { vscode } from '../vscode-api';
+import { connectAccount } from './account';
 import { mountCanvas } from '../main';
 import { parseBoard, type Board } from '../../board/model';
 import { downloadBoard, replaceDocument, status } from './host';
+import { hasVolatileEdits } from './sync';
 import { hosted } from './draft';
 import './style.css';
 
@@ -35,16 +41,23 @@ function refresh() {
 }
 window.addEventListener('bordje-status', refresh);
 window.addEventListener('beforeunload', (event) => {
-  if (status().dirty || status().pending) {
+  const { dirty, pending, unsavedGuest } = status();
+  if (dirty || pending || unsavedGuest || hasVolatileEdits()) {
     event.preventDefault();
     event.returnValue = true;
   }
 });
 
 function open(board?: Board) {
-  if (replaceDocument(board)) mountCanvas();
+  if (library && !library.leaveForFile()) return;
+  if (replaceDocument(board)) {
+    mountCanvas();
+    library?.fileOpened();
+  }
 }
-window.addEventListener('bordje-standalone-new', () => open());
+window.addEventListener('bordje-standalone-new', () =>
+  library ? library.newBoard() : open(),
+);
 window.addEventListener('bordje-standalone-open', () => file.click());
 file.addEventListener('change', async () => {
   const selected = file.files?.[0];
@@ -91,3 +104,31 @@ for (const dialog of document.querySelectorAll('dialog'))
     .querySelector('button')!
     .addEventListener('click', () => dialog.close());
 refresh();
+
+const account = document.querySelector<HTMLElement>('#account')!;
+const library = vscode.account ? connectAccount(vscode.account) : undefined;
+if (library) {
+  account.hidden = false;
+  document.querySelector('#draft-help')!.textContent =
+    'Signed-in edits and new boards save to the cloud unless marked Local only. Guests use one browser draft. Opening a local file or starting a local board replaces the draft. Clearing site data can remove it.';
+  document.querySelector('#save-help')!.textContent =
+    'Boards → Save local copy';
+  const dialog = document.querySelector<HTMLDialogElement>('#library')!;
+  document
+    .querySelector('#profile')!
+    .addEventListener('click', () =>
+      window.dispatchEvent(new Event('bordje-account')),
+    );
+  const icons = { save: 'save', open: 'folder', new: 'plus' } as const;
+  for (const [action, name] of Object.entries(icons)) {
+    const button = document.getElementById('local-' + action)!;
+    createRoot(button.querySelector('.board-preview') ?? button).render(
+      createElement(ToolbarIcon, { name }),
+    );
+    button.onclick = () => {
+      if (action === 'new') return library.newBoard();
+      dialog.close();
+      window.dispatchEvent(new Event('bordje-standalone-' + action));
+    };
+  }
+}
