@@ -190,3 +190,4 @@ host swaps back to the guest document when leaving a cloud board. A conflict
 requires an explicit copy or reload.
 The separate `--local-account` standalone build targets loopback for testing.
 The public checkout builds and tests independently.
+Account deletion removes cloud boards and revokes all sessions for that identity.

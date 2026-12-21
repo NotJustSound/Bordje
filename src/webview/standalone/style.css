@@ -228,3 +228,8 @@ dialog pre {
   outline: 2px solid var(--vscode-focusBorder, #6cbcff);
   outline-offset: -2px;
 }
+
+#delete-account,
+#account-error {
+  color: var(--vscode-errorForeground, #ff9494);
+}

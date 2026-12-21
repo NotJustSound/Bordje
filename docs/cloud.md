@@ -34,6 +34,11 @@ until deleted. Confirming **Delete** removes it from the service without
 an undo option. Operational backups may retain data temporarily. Downloads,
 browser drafts and pending recovery copies on devices remain separate.
 
+**Account → Delete account** asks you to confirm the displayed identity.
+Download any boards you want to keep first. Deletion removes all its cloud
+boards and ends every session. Returning with the same provider starts with
+an empty library. Local recovery copies, downloads and browser drafts remain.
+
 ## Recovering work
 
 Normal autosaves leave the header unchanged. If edits remain unconfirmed for
@@ -85,6 +90,9 @@ must use `Cache-Control: no-store`.
   `microsoft`. The login is for display only. A 401 means guest, invalid, expired or revoked.
   Recheck on startup, focus and history restoration. An unavailable service
   leaves guest editing usable.
+- `DELETE /v1/account` requires the editor Origin and `X-Bordje-Account`
+  matching the live session. A 204 confirms removal of all cloud boards
+  and sessions for this identity. A stale identity receives 401.
 - `POST /v1/logout` requires the editor Origin and no body. A 204 confirms
   revocation and cookie removal. On failure allow a retry.
 

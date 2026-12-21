@@ -446,6 +446,8 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
   return {
     identify,
     canLeave,
+    canDelete: () => !busy && !status().pending && !status().writing,
+    deleted: () => address(),
     newBoard() {
       if (!canLeave()) return;
       if (client) void run(newCloudBoard);
