@@ -321,6 +321,7 @@ export function Canvas() {
   const [menu, setMenu] = useState<MenuTarget>();
   const pan = usePanGesture(setMenu);
   const [exportSelection, setExportSelection] = useState<string[]>();
+  const [inspections, setInspections] = useState(0);
   const [imageBusy, setImageBusy] = useState(false);
   const [imageNotice, setImageNotice] = useState<string>();
   const [sidebarWidth, setSidebarWidth] = useState(280);
@@ -521,7 +522,10 @@ export function Canvas() {
               throw new Error(
                 'The canvas changed or has an active edit. Finish editing and read the board again.',
               );
-            const data = await captureBoardImage(message.plan);
+            flushSync(() => setInspections((count) => count + 1));
+            const data = await captureBoardImage(message.plan).finally(() =>
+              setInspections((count) => count - 1),
+            );
             if (
               revision.current !== message.revision ||
               pending.current ||
@@ -863,7 +867,7 @@ export function Canvas() {
     return data;
   };
   const copyImage = (ids: string[]) => {
-    setImageBusy(true);
+    flushSync(() => setImageBusy(true));
     setError(undefined);
     setImageNotice(undefined);
     const data = createExport(ids, defaultImageExport);
@@ -1118,6 +1122,11 @@ export function Canvas() {
   };
   const actions: Actions = {
     board,
+    cull:
+      nodes.length + edges.length >= 200 &&
+      !inspections &&
+      !imageBusy &&
+      !exportSelection,
     routeDrafts,
     movingRoutes: pinnedRoutes.current,
     previewRoutes,

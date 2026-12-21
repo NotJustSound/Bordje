@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   defaultImageExport,
   type ImageExportOptions,
@@ -24,12 +24,16 @@ export function ImageExportDialog({
     dialog.current?.showModal();
   }, []);
   const ids = area === 'selection' ? selection : [];
-  let dimensions: string;
-  try {
-    dimensions = describe(ids, settings);
-  } catch (error) {
-    dimensions = error instanceof Error ? error.message : String(error);
-  }
+  // Opening the dialog restores offscreen paths and labels in this commit.
+  // Read their bounds only after React has attached the artwork.
+  const [dimensions, setDimensions] = useState('');
+  useLayoutEffect(() => {
+    try {
+      setDimensions(describe(area === 'selection' ? selection : [], settings));
+    } catch (error) {
+      setDimensions(error instanceof Error ? error.message : String(error));
+    }
+  }, [describe, selection, area, settings]);
   const update = (changes: Partial<ImageExportOptions>) =>
     setSettings((current) => ({ ...current, ...changes }));
   return (

@@ -1,3 +1,4 @@
+import { artworkBounds } from '../canvas/artwork-bounds';
 import { copySelection } from '../../board/editing/clipboard';
 import { allObjects, type Board } from '../../board/model';
 import type { TypeCatalog } from '../../board/legend/types';
@@ -31,10 +32,11 @@ export function renderedBounds(scope: ParentNode, ids: Set<string>) {
   ]
     .filter((element) => includedInImage(element, ids))
     .map((element) =>
-      (element.matches('.connection-label-layer')
-        ? (element.querySelector('.connection-label') ?? element)
-        : element
-      ).getBoundingClientRect(),
+      artworkBounds(
+        element.matches('.connection-label-layer')
+          ? (element.querySelector('.connection-label') ?? element)
+          : element,
+      ),
     )
     .filter((box) => box.width > 0 || box.height > 0);
   if (!boxes.length)

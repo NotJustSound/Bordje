@@ -1,3 +1,4 @@
+import { useVisible, overlaps } from '../canvas/visibility';
 import { EdgeLabelRenderer } from '../canvas/portal-roots';
 import {
   useEffect,
@@ -101,12 +102,16 @@ export function ConnectionLabel({
     registry.snapshot,
   ).get(id);
   const element = useRef<SVGGElement>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [size, setSize] = useState({
+    width: 0,
+    height: 0,
+    label: undefined as ReactNode,
+  });
   useLayoutEffect(() => {
     const text = element.current?.querySelector('text');
     if (!text) return;
     const box = text.getBBox();
-    setSize({ width: box.width + 12, height: box.height + 8 });
+    setSize({ label, width: box.width + 12, height: box.height + 8 });
   }, [label]);
   const [draft, setDraft] = useState<{ position: number; offset: Position }>();
   const gesture = useRef<{
@@ -169,6 +174,23 @@ export function ConnectionLabel({
     x: anchor.x + offset.x,
     y: anchor.y + offset.y,
   };
+  const origin = display?.origin ?? anchor;
+  const visible = useVisible(
+    id,
+    (view) =>
+      !display ||
+      size.label !== label ||
+      !!gesture.current ||
+      overlaps(
+        view,
+        point.x - display.width / 2,
+        point.y - display.height / 2,
+        display.width,
+        display.height,
+      ) ||
+      (detached && overlaps(view, origin.x, origin.y, 0, 0)),
+  );
+  if (!visible) return null;
   return (
     <EdgeLabelRenderer>
       <svg

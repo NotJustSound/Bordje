@@ -96,7 +96,12 @@ export async function setCustomColour(page: Page, value: string) {
     }, value);
 }
 
-export async function fixture(page: Page, empty = false, initialBoard?: Board) {
+export async function fixture(
+  page: Page,
+  empty = false,
+  initialBoard?: Board,
+  viewport?: { x: number; y: number; zoom: number },
+) {
   const data = randomUUID(),
     system = randomUUID();
   let board = initialBoard ?? createBoard(randomUUID(), 'Movement system');
@@ -534,8 +539,8 @@ export async function fixture(page: Page, empty = false, initialBoard?: Board) {
     await state();
     await post({ type: 'result', operationId: m.operationId, focusId });
   });
-  await page.addInitScript(() => {
-    let state: unknown;
+  await page.addInitScript((viewport) => {
+    let state: unknown = { viewport };
     Object.assign(window, {
       acquireVsCodeApi: () => ({
         postMessage: (value: unknown) => {
@@ -549,7 +554,7 @@ export async function fixture(page: Page, empty = false, initialBoard?: Board) {
         },
       }),
     });
-  });
+  }, viewport);
   await page.route('http://localhost:4173/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname === '/webview.js' || pathname === '/webview.css')

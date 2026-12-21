@@ -74,6 +74,10 @@
     transition: none;
   }
 }
+/* An empty Flow SVG still participates in browser painting during pan. */
+.react-flow__edges > svg:has(> .react-flow__edge:empty) {
+  display: none;
+}
 .react-flow__connection {
   opacity: 0.7;
 }

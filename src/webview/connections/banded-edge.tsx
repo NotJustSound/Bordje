@@ -1,3 +1,5 @@
+import { useVisible } from '../canvas/visibility';
+import { routeIntersectsBox } from '../../board/layout/routing';
 import { connectionLabelRegistry } from './connection-labels';
 import { createDisplayGeometryCache } from './display-geometry';
 import { BaseEdge, useStoreApi, type BaseEdgeProps } from '@xyflow/react';
@@ -295,6 +297,21 @@ export function BandedEdge(
       }),
     [labels, props.id, ownPoints, displayKey, bundled],
   );
+  // Register even when culled. Disappearing peers must never change bands,
+  // arrow ownership, or the projected label positions.
+  const visible = useVisible(props.id, (view) => {
+    // Most overview paths start inside the view. Avoid clipping every segment.
+    const start = displayPoints[0];
+    return (
+      (start &&
+        start.x >= view.left &&
+        start.x <= view.right &&
+        start.y >= view.top &&
+        start.y <= view.bottom) ||
+      routeIntersectsBox(displayPoints, view)
+    );
+  });
+  if (!visible) return null;
   const maskBounds = {
     x: Math.min(...displayPoints.map((p) => p.x)) - (label?.gapWidth ?? 0) - 20,
     y:

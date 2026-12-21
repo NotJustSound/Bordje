@@ -21,14 +21,21 @@ browser first with `npx playwright install chromium` if needed. The existing
 `BORDJE_CHROMIUM_PATH` override also works. For a quick smoke run, use
 `npm run test:performance -- --repeat-each=1`.
 
-The benchmark validates the board format, checks rendered object/connection counts
-and visible node measurements, then records:
+The default run starts at Fit View. Use `BORDJE_PERF_VIEW=100% npm run test:performance`
+for a restored viewport at the board origin. Keep a separate fixed baseline
+for each view. The harness fingerprint includes the starting view.
+
+The benchmark validates the board format and counts all React Flow wrappers
+independently of mounted artwork. It checks node measurements, visible objects,
+a known visible connection and complete artwork at Fit View. It records:
 
 - State-message-to-render readiness in milliseconds (including test observation
   overhead and two animation frames).
 - Median, p95 and maximum animation-frame gaps, and gaps above 50 ms, during a
   fixed middle-button pan and twelve zoom wheel inputs.
 - Browser version, viewport, workload counts and repetition index.
+- Per-phase pan and zoom p95 gaps, mounted objects, paths and viewport descendant
+  counts in the Playwright metrics attachment and console output.
 
 It verifies that pan and zoom change the viewport and fails on uncaught page
 errors. The performance reporter compares medians with the previous complete run,

@@ -6,6 +6,7 @@ import type { ResizeParams } from './snapping';
 
 export interface Actions {
   preview?: boolean;
+  cull?: boolean;
   board?: Board;
   routeDrafts: Map<string, { x: number; y: number }[]>;
   movingRoutes: Map<string, MovingRoute>;
