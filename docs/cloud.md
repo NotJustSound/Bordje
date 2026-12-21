@@ -5,7 +5,8 @@ Read the [privacy policy](https://bordje.dev/?privacy) in Account before or afte
 Open **Account** and choose GitHub, Google or Microsoft (including personal
 Outlook.com accounts). Each provider has separate boards, even if you use the
 same email address. Return with the same provider and account. Authorize Bordje in
-the new tab and return to the editor. Signing in alone leaves the browser draft on this device.
+the sign-in window. It closes automatically when the browser allows it.
+If it stays open, close it to return to the editor. Signing in alone leaves the browser draft on this device.
 The standalone editor, offline HTML and VS Code work without an account.
 
 1. Choose **Boards** → **New board**. Guests start a browser draft. Signed-in
@@ -79,12 +80,13 @@ all requests. Browsers manage the secure HttpOnly cookie. Session responses
 must use `Cache-Control: no-store`.
 
 - Open `GET /v1/auth/github`, `/v1/auth/google` or `/v1/auth/microsoft` in a
-  new tab. The service redirects to that provider and handles its callback
+  compact window or a separate tab. The service redirects to that provider and handles its callback
   at `/v1/auth/callback` (GitHub), `/v1/auth/callback/google` or
-  `/v1/auth/callback/microsoft`. Close the tab to cancel.
+  `/v1/auth/callback/microsoft`. Close the window to cancel.
   Only successful authorization sets a session. Return to the
   editor without replacing in-memory edits. On success the callback page
-  sends `changed` on the same-origin `bordje-session` BroadcastChannel.
+  sends `changed` on the same-origin `bordje-session` BroadcastChannel
+  before asking the browser to close the sign-in window.
   Sign-out sends the same signal. Receiving tabs recheck the session API.
 - `GET /v1/session` returns 200 with JSON such as
   `{"id":"github:123","login":"octocat"}`. Treat the ID as opaque and stable.

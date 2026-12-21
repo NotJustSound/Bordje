@@ -1,10 +1,40 @@
 import { connectLibrary } from './cloud';
-// The editor stays mounted while OAuth runs in a separate tab.
+
+function openSignIn(event: MouseEvent) {
+  if (
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return;
+  const width = Math.min(500, window.outerWidth);
+  const height = Math.min(680, window.outerHeight);
+  const left = Math.round(window.screenX + (window.outerWidth - width) / 2);
+  const top = Math.round(window.screenY + (window.outerHeight - height) / 2);
+  // Open a blank window first so a blocked popup can fall back to the link.
+  const popup = window.open(
+    '',
+    '_blank',
+    `popup,width=${width},height=${height},left=${left},top=${top}`,
+  );
+  if (!popup) return;
+  popup.opener = null;
+  const target = popup.document.createElement('a');
+  target.href = (event.currentTarget as HTMLAnchorElement).href;
+  target.rel = 'noreferrer';
+  target.click();
+  event.preventDefault();
+}
+
 export function connectAccount(bar: HTMLElement) {
   const label = bar.querySelector('span')!;
   const providers = bar.querySelectorAll<HTMLAnchorElement>(
     'a[href^="/v1/auth/"]',
   );
+  providers.forEach((link) => link.addEventListener('click', openSignIn));
   const privacy = document.querySelector<HTMLDialogElement>('#privacy')!;
   bar.querySelector('#privacy-link')!.addEventListener('click', (event) => {
     event.preventDefault();
