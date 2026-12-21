@@ -165,7 +165,7 @@ test('retry unsaved edits after reload and session expiry, duplicate and delete'
   await control(page, 'Boards').click();
   await control(page, 'Open Separate').click({ button: 'right' });
   await control(page, 'Delete').click();
-  await expect(page.locator('.board-card')).toHaveCount(1);
+  await expect(page.locator('#board-list .board-card')).toHaveCount(1);
   await control(page, 'Open Pending save').click();
   await expect(title(page)).toHaveText('Pending save');
 });
@@ -280,9 +280,9 @@ test('fit previews and manage another board without changing the open document',
   await expect(control(page, 'Open Diagram')).toContainText(
     'edited 5 minutes ago',
   );
-  await expect(page.locator('.board-card').first()).toHaveAccessibleName(
-    'Open Untitled',
-  );
+  await expect(
+    page.locator('#board-list .board-card').first(),
+  ).toHaveAccessibleName('Open Untitled');
   await page
     .context()
     .route(site + '**', (route) =>
@@ -338,12 +338,22 @@ test('guests can open, download and replace a board without signing in', async (
   const session = await service()(page);
   session.login = '';
   await page.goto(site);
+  await expect(control(page, 'Boards').locator('rect')).toHaveCount(4);
   await open(page, serializeBoard(createBoard(randomUUID(), 'Local')));
   await expect(title(page)).toHaveText('Local');
   await rename(page, 'Edited');
   expect((await download(page)).name).toBe('Edited');
   await control(page, 'Boards').click();
   await expect(control(page, 'New cloud board')).toBeHidden();
+  for (const name of ['Save local copy', 'Open local board']) {
+    const button = control(page, name);
+    await expect(button).toHaveText('');
+    await expect(button.locator('svg')).toBeVisible();
+  }
+  const first = page.locator('.board-grid .board-card').first();
+  await expect(first).toHaveAccessibleName('New board');
+  await expect(first.locator('.board-preview svg')).toBeVisible();
+  await expect(first.locator('strong')).toHaveText('New board');
   await control(page, 'New board').click();
   await expect(title(page)).toHaveText('Untitled');
 });

@@ -1,3 +1,6 @@
+import { createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ToolbarIcon } from '../controls/toolbar-icon';
 import { vscode } from '../vscode-api';
 import { connectAccount } from './account';
 import { mountCanvas } from '../main';
@@ -109,8 +112,13 @@ if (library) {
     .addEventListener('click', () =>
       window.dispatchEvent(new Event('bordje-account')),
     );
-  for (const action of ['save', 'open', 'new']) {
-    document.getElementById('local-' + action)!.onclick = () => {
+  const icons = { save: 'save', open: 'folder', new: 'plus' } as const;
+  for (const [action, name] of Object.entries(icons)) {
+    const button = document.getElementById('local-' + action)!;
+    createRoot(button.querySelector('.board-preview') ?? button).render(
+      createElement(ToolbarIcon, { name }),
+    );
+    button.onclick = () => {
       dialog.close();
       window.dispatchEvent(new Event('bordje-standalone-' + action));
     };

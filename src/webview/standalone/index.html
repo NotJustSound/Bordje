@@ -35,9 +35,10 @@
         aria-label="Boards"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M2 6h5v5H2zM10 6h5v5h-5zM18 6h5v5h-5zM2 14h5v5H2zM10 14h5v5h-5zM18 14h5v5h-5z"
-          />
+          <rect x="3" y="3" width="7" height="7" />
+          <rect x="14" y="3" width="7" height="7" />
+          <rect x="3" y="14" width="7" height="7" />
+          <rect x="14" y="14" width="7" height="7" />
         </svg>
       </button>
       <button
@@ -82,12 +83,18 @@
       </div>
       <div class="settings-content">
         <div class="board-actions">
-          <button id="local-save">Save local copy</button>
-          <button id="local-open">Open local board</button>
-          <button id="local-new">New board</button>
-        </div>
-        <h3>Cloud boards</h3>
-        <div class="board-actions">
+          <button
+            id="local-save"
+            class="toolbar-button"
+            aria-label="Save local copy"
+            title="Save local copy (Ctrl/Cmd+S)"
+          ></button>
+          <button
+            id="local-open"
+            class="toolbar-button"
+            aria-label="Open local board"
+            title="Open local board"
+          ></button>
           <button hidden class="button-primary" id="create">
             New cloud board
           </button>
@@ -95,7 +102,19 @@
           <button hidden id="guest">Return to browser draft</button>
         </div>
         <p role="status"></p>
-        <div id="board-list"></div>
+        <div class="board-grid">
+          <button
+            id="local-new"
+            class="board-card"
+            aria-label="New board"
+            title="Start a new browser draft"
+          >
+            <span class="board-preview"></span>
+            <strong>New board</strong>
+            <small>Browser draft</small>
+          </button>
+          <div id="board-list"></div>
+        </div>
       </div>
     </dialog>
     <div id="root"></div>

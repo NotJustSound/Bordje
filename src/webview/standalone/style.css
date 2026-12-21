@@ -70,7 +70,7 @@ dialog pre {
   font-size: 15px;
 }
 #sync,
-#board-list small,
+.board-grid small,
 #library p,
 #session span,
 .board-preview {
@@ -95,14 +95,26 @@ dialog pre {
 #library .settings-content {
   padding-top: 18px;
 }
-#library h3 {
-  margin: 22px 0 10px;
-  font-size: 1em;
+#local-open {
+  margin-right: auto;
 }
 #library .settings-close {
   font-size: 21px;
 }
 #board-list {
+  display: contents;
+}
+#local-new .board-preview svg {
+  width: 84px;
+  height: 84px;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+#local-new:is(:hover, :focus-visible) .board-preview {
+  color: var(--vscode-focusBorder, #6cbcff);
+}
+.board-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
   gap: 14px;
@@ -147,7 +159,7 @@ dialog pre {
   width: 100%;
 }
 .board-card strong,
-#board-list small {
+.board-grid small {
   display: block;
   margin: 0 12px;
 }

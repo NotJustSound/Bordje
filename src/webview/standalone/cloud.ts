@@ -42,7 +42,7 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
       button(id).disabled = busy;
     bar.querySelector<HTMLButtonElement>('#logout')!.disabled = busy;
     dialog
-      .querySelectorAll('.board-actions button, section button')
+      .querySelectorAll('.board-actions button, .board-grid button')
       .forEach((el) => el.toggleAttribute('disabled', busy));
     const warning =
       sync?.dirty() && !sync.hasRecovery()
