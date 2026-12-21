@@ -14,7 +14,11 @@ const site = 'https://bordje.dev/';
 const control = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });
 const title = (page: Page) => page.locator('.board-name');
-const saved = (page: Page) => expect(page.locator('#sync')).toHaveText('Saved');
+async function saved(page: Page) {
+  await expect(page.locator('#sync')).toHaveText('Saved');
+  // The tab's unsaved marker tracks confirmation even during quiet saves.
+  await expect(page).not.toHaveTitle(/^\* /);
+}
 async function rename(page: Page, name: string) {
   await title(page).dblclick();
   const input = page.getByLabel('Board name');
@@ -149,6 +153,7 @@ test('retry unsaved edits after reload and session expiry, duplicate and delete'
   await expect(page.locator('#sync')).toHaveText('Cloud request failed.');
   await page.reload();
   await expect(title(page)).toHaveText('Pending save');
+  await expect(page.locator('#sync')).toHaveText('Cloud request failed.');
   session.login = '';
   await control(page, 'Retry save').click();
   await expect(page.locator('#sync')).toContainText('Sign in');
@@ -172,6 +177,65 @@ test('retry unsaved edits after reload and session expiry, duplicate and delete'
   await expect(title(page)).toHaveText('Pending save');
 });
 
+test('autosave stays quiet for five seconds from the first edit', async ({
+  page,
+}) => {
+  const session = await service()(page);
+  await page.clock.install();
+  await page.goto(site);
+  await control(page, 'Boards').click();
+  await control(page, 'New board').click();
+  await saved(page);
+  await page.clock.pauseAt(
+    new Date((await page.evaluate(() => Date.now())) + 1000),
+  );
+  const actions = page.locator(
+    '#account > button:visible:not(#boards, #profile)',
+  );
+  const label = page.locator('#sync');
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/v1/boards/*', async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  const sent = page.waitForRequest((request) => request.method() === 'PUT');
+  await rename(page, 'First');
+  await expect(label).toHaveText('Saved');
+  await expect(actions).toHaveCount(0);
+  await page.clock.fastForward(450);
+  await sent;
+  await rename(page, 'Second');
+  await page.clock.fastForward(4549);
+  await expect(label).toHaveText('Saved');
+  await expect(actions).toHaveCount(0);
+  await page.clock.fastForward(1);
+  await expect(label).toHaveText('Pending');
+  await expect(control(page, 'Retry save')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await control(page, 'Save local copy').click();
+  expect(
+    parseBoard(await readFile(await (await download).path(), 'utf8')).name,
+  ).toBe('Second');
+  session.fail = true;
+  release();
+  await expect(label).toHaveText('Cloud request failed.');
+  session.fail = false;
+  await control(page, 'Retry save').click();
+  await expect(label).toHaveText('Saved');
+  await expect(actions).toHaveCount(0);
+  await rename(page, 'Fast');
+  await expect(label).toHaveText('Saved');
+  await expect(actions).toHaveCount(0);
+  await page.clock.fastForward(450);
+  await saved(page);
+  await page.clock.fastForward(5000);
+  await expect(label).toHaveText('Saved');
+  await expect(actions).toHaveCount(0);
+});
+
 test('a late save cannot switch the current board or clear its recovery', async ({
   page,
 }) => {
@@ -189,8 +253,10 @@ test('a late save cannot switch the current board or clear its recovery', async 
     if (route.request().method() === 'PUT') await gate;
     await route.fallback();
   });
+  const sent = page.waitForRequest((request) => request.method() === 'PUT');
   await rename(page, 'Delayed');
-  await expect(page.locator('#sync')).toHaveText('Saving…');
+  await sent;
+  await expect(page.locator('#sync')).toHaveText('Saved');
   await control(page, 'Boards').click();
   await control(page, 'New board').click();
   await expect(page).not.toHaveURL(first);
