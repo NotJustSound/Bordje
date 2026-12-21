@@ -1,6 +1,8 @@
 # Private cloud boards
 
-Open **Account** and choose **Sign in with GitHub**. Authorize Bordje in
+Open **Account** and choose GitHub, Google or Microsoft (including personal
+Outlook.com accounts). Each provider has separate boards, even if you use the
+same email address. Return with the same provider and account. Authorize Bordje in
 the new tab and return to the editor. Signing in alone leaves the browser draft on this device.
 The standalone editor, offline HTML and VS Code work without an account.
 
@@ -61,14 +63,18 @@ This build restricts account requests to that loopback address. Use the same ori
 all requests. Browsers manage the secure HttpOnly cookie. Session responses
 must use `Cache-Control: no-store`.
 
-- Open `GET /v1/auth/github` in a new tab. The service redirects to GitHub,
-  handles `GET /v1/auth/callback` and sets a session on success. Return to the
+- Open `GET /v1/auth/github`, `/v1/auth/google` or `/v1/auth/microsoft` in a
+  new tab. The service redirects to that provider and handles its callback
+  at `/v1/auth/callback` (GitHub), `/v1/auth/callback/google` or
+  `/v1/auth/callback/microsoft`. Close the tab to cancel.
+  Only successful authorization sets a session. Return to the
   editor without replacing in-memory edits. On success the callback page
   sends `changed` on the same-origin `bordje-session` BroadcastChannel.
   Sign-out sends the same signal. Receiving tabs recheck the session API.
 - `GET /v1/session` returns 200 with JSON such as
   `{"id":"github:123","login":"octocat"}`. Treat the ID as opaque and stable.
-  The login is for display. A 401 means guest, invalid, expired or revoked.
+  Google and Microsoft responses also include `provider` set to `google` or
+  `microsoft`. The login is for display only. A 401 means guest, invalid, expired or revoked.
   Recheck on startup, focus and history restoration. An unavailable service
   leaves guest editing usable.
 - `POST /v1/logout` requires the editor Origin and no body. A 204 confirms

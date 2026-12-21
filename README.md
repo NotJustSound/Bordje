@@ -84,8 +84,9 @@ boards without VS Code. Bordje saves one draft in this browser profile and
 restores it when you return. **New board** and **Open local board** replace the
 draft. Clearing site data can remove it.
 
-In **Account**, **Sign in with GitHub** opens a separate tab. Authorize
-Bordje and return to the editor to see your account. Choose **Sign out** to
+In **Account**, choose GitHub, Google or Microsoft (including Outlook.com).
+Use the same provider and account each time to access your boards. Authorize
+Bordje in the new tab and return to the editor to see your account. Choose **Sign out** to
 end the session. Editing works as a guest. Signing in does not upload or sync
 boards. The same browser draft remains visible after sign-out and account
 changes, so take care on shared devices.

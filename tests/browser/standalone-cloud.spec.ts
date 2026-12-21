@@ -29,7 +29,7 @@ function service() {
     { owner: string; revision: string; board: Board }
   >();
   return async (page: Page) => {
-    const session = { login: 'alice', fail: false, prompt: '' };
+    const session = { login: 'github:alice', fail: false, prompt: '' };
     page.on('dialog', (dialog) =>
       dialog.accept(
         dialog.type() === 'prompt'
@@ -48,7 +48,9 @@ function service() {
         });
       if (!owner) return route.fulfill({ status: 401 });
       if (path === '/v1/session')
-        return route.fulfill({ json: { id: owner, login: owner } });
+        return route.fulfill({
+          json: { id: owner, login: owner.split(':').at(-1) },
+        });
       if (req.headers()['x-bordje-account'] !== owner)
         return route.fulfill({ status: 401 });
       const boardId = path.split('/')[3] || randomUUID();
@@ -125,7 +127,7 @@ test('import, resume in a second profile, resolve conflict and isolate accounts'
   await other.reload();
   await expect(title(other)).toHaveText('Remote');
   await other.close();
-  session.login = 'bob';
+  session.login = 'google:alice';
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(title(page)).toHaveText('Imported');
   await page.goto(url);
@@ -151,7 +153,7 @@ test('retry unsaved edits after reload and session expiry, duplicate and delete'
   await control(page, 'Retry save').click();
   await expect(page.locator('#sync')).toContainText('Sign in');
   await expect(title(page)).toHaveText('Untitled');
-  session.login = 'alice';
+  session.login = 'github:alice';
   session.fail = false;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(title(page)).toHaveText('Pending save');

@@ -174,7 +174,8 @@ editing through MCP require separate work.
 
 The optional ignored `Bordje-Cloud/` checkout has independent Git history and
 tooling. The hosted editor checks the same-origin session API on bordje.dev at
-startup and on return to the tab. GitHub sign-in runs in a separate tab.
+startup and on return to the tab. GitHub, Google and Microsoft sign-in runs in
+a separate tab. Each provider has separate board ownership.
 The draft stays browser-local across account changes. Offline HTML and
 VS Code skip authentication. See `docs/cloud.md` for the session contract
 and board API. The hosted top bar opens the Account settings tab and a Boards
