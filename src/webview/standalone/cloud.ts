@@ -25,7 +25,11 @@ import { editBoard } from './edits';
 
 const button = (id: string) =>
   document.querySelector<HTMLButtonElement>('#' + id)!;
-export function connectLibrary(bar: HTMLElement, restore: () => void) {
+export function connectLibrary(
+  bar: HTMLElement,
+  restore: () => void,
+  usageChanged: () => void,
+) {
   const dialog = document.querySelector<HTMLDialogElement>('#library')!;
   const info = dialog.querySelector('p')!;
   const list = dialog.querySelector<HTMLElement>('#board-list')!;
@@ -435,7 +439,7 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
     if (id) {
       if (lastOwner && lastOwner !== id) address();
       lastOwner = id;
-      const api = new Client(id, restore);
+      const api = new Client(id, restore, usageChanged);
       client = api;
       setCloudAutosave((text) => firstSave(api, text));
       if (direct && /^[\w-]+$/.test(direct))

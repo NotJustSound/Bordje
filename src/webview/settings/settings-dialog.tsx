@@ -89,6 +89,10 @@ export function SettingsDialog({
     window.addEventListener('bordje-account', select);
     return () => window.removeEventListener('bordje-account', select);
   }, [account]);
+  useEffect(() => {
+    if (account && tab === 'account')
+      account.dispatchEvent(new Event('account-visible'));
+  }, [account, tab]);
   if (account) tabs.push({ id: 'account', label: 'Account' });
   const library = useContext(ShapeContext);
   const order = library.toolbar.filter(isShape);

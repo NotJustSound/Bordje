@@ -90,6 +90,8 @@ must use `Cache-Control: no-store`.
   `microsoft`. Optional `displayName` and `avatar` (base64 PNG, JPEG or WebP data URL, up to 32 KiB decoded) personalize the header. The login is for display only. A 401 means guest, invalid, expired or revoked.
   Recheck on startup, focus and history restoration. An unavailable service
   leaves guest editing usable.
+- `GET /v1/usage` requires the same account header as board reads. It returns
+  the current count and allowance, for example `{"boards":12,"limit":100}`.
 - `DELETE /v1/account` requires the editor Origin and `X-Bordje-Account`
   matching the live session. A 204 confirms removal of all cloud boards
   and sessions for this identity. A stale identity receives 401.

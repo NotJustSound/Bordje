@@ -25,6 +25,7 @@ export class Client {
   constructor(
     readonly owner: string,
     readonly expired: () => void,
+    readonly usageChanged: () => void,
   ) {}
   active = true;
   async request(method = 'GET', id = '', text?: string, revision?: string) {
@@ -51,6 +52,7 @@ export class Client {
     const result: unknown =
       response.status === 204 ? null : await response.json();
     if (!this.active) throw new Error('Account changed.');
+    if (method === 'POST' || method === 'DELETE') this.usageChanged();
     return result;
   }
   async snapshot(method: string, id = '', text?: string, revision?: string) {

@@ -33,7 +33,48 @@ export function connectAccount(bar: HTMLElement) {
   }
   let owner = '';
   let identity = '';
-  const library = connectLibrary(bar, () => void restore());
+  const usage = bar.querySelector<HTMLElement>('#usage')!;
+  const count = usage.querySelector('strong')!;
+  const meter = usage.querySelector('progress')!;
+  let request = 0;
+  async function refreshUsage() {
+    const current = ++request;
+    usage.hidden = !owner;
+    meter.hidden = true;
+    count.textContent = '';
+    if (!owner || !bar.getClientRects().length) return;
+    count.textContent = 'Loading usage…';
+    try {
+      const response = await fetch('/v1/usage', {
+        headers: { 'X-Bordje-Account': owner },
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) throw new Error();
+      const { boards, limit } = await response.json();
+      if (current !== request) return;
+      if (
+        !Number.isSafeInteger(boards) ||
+        boards < 0 ||
+        !Number.isSafeInteger(limit) ||
+        limit < 1
+      )
+        throw new Error();
+      count.textContent = boards + ' of ' + limit + ' cloud boards';
+      meter.max = limit;
+      meter.value = boards;
+      meter.hidden = false;
+    } catch {
+      if (current === request) count.textContent = 'Cloud usage unavailable';
+    }
+  }
+  bar.addEventListener('account-visible', () => void refreshUsage());
+  const library = connectLibrary(
+    bar,
+    () => void restore(),
+    () => void refreshUsage(),
+  );
   const channel = new BroadcastChannel('bordje-session');
   let signedIn = false;
   let revision = 0;
@@ -45,6 +86,7 @@ export function connectAccount(bar: HTMLElement) {
       owner = id ?? '';
       identity = message;
       library.identify(id);
+      void refreshUsage();
     }
     if (!active) display();
     remove.hidden = !owner;
