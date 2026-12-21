@@ -61,22 +61,26 @@ for (const name of ['GitHub', 'Google', 'Microsoft']) {
       const cancelled = context.waitForEvent('page');
       await link.click();
       const closed = await cancelled;
-      await closed.waitForLoadState();
+      await expect(closed.locator('body')).toHaveText('Cancelled');
+      expect(await closed.evaluate(() => window.opener)).toBeNull();
+      expect(await closed.evaluate(() => document.referrer)).toBe('');
       await closed.close();
       await expect(bar).toContainText('Guest');
       cancel = false;
       const popup = context.waitForEvent('page');
       await link.click();
       const tab = await popup;
-      await tab.waitForLoadState();
+      await expect(tab.locator('body')).toHaveText('Signed in');
+      const closing = tab.waitForEvent('close');
       await tab.evaluate(() => {
         const channel = new BroadcastChannel('bordje-session');
         channel.postMessage('changed');
         channel.close();
+        window.close();
       });
+      await closing;
       await expect(bar).toContainText(prefix + 'alice');
       await expect(bar.getByRole('link', { name: /Sign in/ })).toHaveCount(0);
-      await tab.close();
       const focus = () =>
         page.evaluate(() => {
           window.dispatchEvent(new Event('focus'));
