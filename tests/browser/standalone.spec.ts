@@ -123,9 +123,9 @@ test('standalone keeps the current board after invalid input or cancelled replac
 test('standalone supports local Legend types, settings and layout without workspace tools', async ({
   page,
 }) => {
-  await expect(page.getByRole('button', { name: 'Import image' })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole('button', { name: 'Import image' }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'New type', exact: true }).click();
   await page.getByRole('button', { name: 'Add New Type', exact: true }).click();
   await page.mouse.click(550, 350);

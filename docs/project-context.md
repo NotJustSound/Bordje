@@ -200,6 +200,9 @@ The gallery uses same-origin snapshots with conditional writes. Cloud edits bypa
 localStorage keyed by account, board and editing session. The standalone
 host swaps back to the guest document when leaving a cloud board. A conflict
 requires an explicit copy or reload.
+Browser image imports embed a bounded base64 PNG on the object. Private
+snapshots, local downloads, recovery and duplicates carry their own bytes
+within the existing upload limit. HTTPS image links remain text.
 The separate `--local-account` standalone build targets loopback for testing.
 The public checkout builds and tests independently.
 Account deletion removes cloud boards and revokes all sessions for that identity.

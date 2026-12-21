@@ -601,3 +601,92 @@ test('Account counts new, duplicated and deleted cloud boards and clears stale u
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(usage).toBeHidden();
 });
+
+test('private image survives failed save, recovery, duplication and local round trip', async ({
+  page,
+  browser,
+}) => {
+  const connect = service();
+  const session = await connect(page);
+  await page.goto(site);
+  await control(page, 'Boards').click();
+  await control(page, 'New board').click();
+  await saved(page);
+  const original = page.url();
+  session.fail = true;
+  const chooser = page.waitForEvent('filechooser');
+  await control(page, 'Import image').click();
+  await (await chooser).setFiles('src/test/fixtures/images/sample.png');
+  const picture = page.locator('#root .object-image');
+  await expect(picture).toHaveJSProperty('naturalWidth', 8);
+  await expect(page.locator('#sync')).toHaveText('Cloud request failed.');
+  await page.reload();
+  await expect(picture).toHaveJSProperty('naturalWidth', 8);
+  await expect(page.locator('#sync')).toHaveText('Cloud request failed.');
+  session.fail = false;
+  await control(page, 'Retry save').click();
+  await saved(page);
+  await control(page, 'Boards').click();
+  await control(page, 'Actions for Untitled').click();
+  await control(page, 'Duplicate').click();
+  await expect(title(page)).toHaveText('Untitled copy');
+  await expect(picture).toHaveJSProperty('naturalWidth', 8);
+  const copy = await download(page);
+  expect(copy.nodes[0].image).toMatch(/^data:image\/png;base64,/);
+  await picture.click({ force: true });
+  await page.keyboard.press('Delete');
+  await expect(picture).toHaveCount(0);
+  await saved(page);
+  expect(JSON.stringify(await download(page))).not.toContain('base64');
+  const other = await browser.newPage();
+  await connect(other);
+  await other.goto(original);
+  await expect(other.locator('.object-image')).toHaveJSProperty(
+    'naturalWidth',
+    8,
+  );
+  await other.close();
+  await open(page, serializeBoard(copy));
+  await expect(picture).toHaveJSProperty('naturalWidth', 8);
+});
+
+test('cloud links retain URL text and require permission after reload', async ({
+  page,
+}) => {
+  await service()(page);
+  const url = 'https://example.org/a.png?x=1';
+  let requests = 0;
+  await page.route(url, async (route) => {
+    requests++;
+    await route.fulfill({
+      contentType: 'image/png',
+      body: await readFile('src/test/fixtures/images/sample.png'),
+    });
+  });
+  await page.goto(site);
+  await control(page, 'Boards').click();
+  await control(page, 'New board').click();
+  await saved(page);
+  await page.locator('.canvas').evaluate((canvas, src) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', src);
+    canvas.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, url);
+  await expect(page.locator('.object-image')).toHaveJSProperty(
+    'naturalWidth',
+    8,
+  );
+  await saved(page);
+  await page.reload();
+  await expect(control(page, 'Load image from example.org')).toBeVisible();
+  expect(requests).toBe(1);
+  const board = await download(page);
+  expect(board.nodes[0].image).toBe(url);
+  expect(JSON.stringify(board)).not.toContain('base64');
+});

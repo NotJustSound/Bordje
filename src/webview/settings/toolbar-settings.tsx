@@ -1,4 +1,3 @@
-import { hasWorkspace } from '../vscode-api';
 import { useContext, useState } from 'react';
 import { isShape, shapeName } from '../../board/rendering/shapes';
 import {
@@ -141,7 +140,7 @@ export function ToolbarSettings({
         <legend>Controls</legend>
         <div className="shape-choices">
           {(Object.keys(toolNames) as Tool[]).map((tool) => (
-            <label key={tool} hidden={!hasWorkspace && tool === 'image'}>
+            <label key={tool}>
               <input
                 type="checkbox"
                 checked={toolbar.includes(tool)}

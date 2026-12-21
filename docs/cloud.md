@@ -31,6 +31,23 @@ Previews load as you scroll. Boards with more than 500 objects and connections
 combined, or boards that exceed the image capture limits, still open from
 their cards without a preview.
 
+### Images
+
+Use **Import image** to add a local PNG, JPEG or WebP. The browser embeds a
+static PNG in the board. The whole upload, including base64 encoding, must fit
+in 1 MiB. If a save exceeds the limit, download a local copy before removing
+an image or replacing it with a smaller one. Each duplicate or download
+includes its own copy. Removing the object removes its bytes from the next
+saved snapshot. Other objects, templates and boards keep their own copies.
+
+Paste an HTTPS image address to save just the URL. The image host controls
+availability. Pasting or choosing **Load image** contacts that host. Anyone
+with a copy of the board can read the full URL, including query parameters.
+Workspace asset paths stay as paths. Import the original image in the browser
+to include its pixels.
+
+### Storage limits
+
 The initial limits are 100 boards per account, 1 MiB per upload and 256
 characters per title. Only the latest cloud version is available. It stays
 until deleted. Confirming **Delete** removes it from the service without

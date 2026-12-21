@@ -65,7 +65,8 @@ export function ImageArtwork({
   caption: string;
 }) {
   const assets = useContext(ImageAssetsContext);
-  const asset = assets[reference];
+  const embedded = localData(reference);
+  const asset = embedded ? undefined : assets[reference];
   const [failed, setFailed] = useState<string>();
   const [approved, setApproved] = useState<string>();
   const remote = isImageLink(reference);
@@ -86,11 +87,12 @@ export function ImageArtwork({
       </div>
     );
   }
-  const src = remote
-    ? reference
-    : localData(asset?.src)
-      ? asset.src
-      : undefined;
+  const src =
+    remote || embedded
+      ? reference
+      : localData(asset?.src)
+        ? asset.src
+        : undefined;
   return (
     <div className="image-artwork">
       {src && failed !== src ? (

@@ -376,8 +376,11 @@ export function connectLibrary(
       if (!api.active) return 'local';
       const full = error instanceof ApiError && error.status === 409;
       notice =
-        (full ? 'Board limit reached.' : 'Cloud save failed.') +
-        ' Browser draft only.';
+        (error instanceof ApiError && error.status === 413
+          ? error.message
+          : full
+            ? 'Board limit reached.'
+            : 'Cloud save failed.') + ' Browser draft only.';
       if (
         full &&
         confirm(

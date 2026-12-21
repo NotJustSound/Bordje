@@ -12,12 +12,15 @@ An ordinary untyped object may have an `image` field such as
 `"bordje.assets/images/12345678-1234-1234-1234-123456789abc.png"`.
 Alternatively, `image` may hold an absolute HTTPS image URL without credentials
 (up to 8192 characters). Only the URL is stored.
+Browser imports store a static PNG as a base64 `data:image/png;base64,`
+URL in the same field (up to 1 MiB encoded, 8192 pixels per side and
+16 million pixels). Each object owns its embedded data.
 The managed path is relative to the workspace root, uses a UUID filename and one of
 `.png`, `.jpg`, or `.webp`, and is separate from an optional code-link `file`.
 `text` is the optional caption. Image objects cannot have `kind`, `typeId`,
 `templateId`, drawing geometry or automatic dimension modes. Their numeric layout
 frame contains the image without stretching it. Nested groups and captured group
-templates preserve the reference. Import through the canvas validates and copies
+templates preserve the reference. Import through the VS Code canvas validates and copies
 local bytes; ordinary edits, duplication, deletion and Undo/Redo only change board
 references. Keep `bordje.assets` with the board when moving the workspace.
 Missing or corrupt references remain editable and display a placeholder.

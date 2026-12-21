@@ -23,6 +23,7 @@ import {
 import { defaultToolbar } from '../../board/rendering/toolbar';
 import { defaultUiPreferences } from '../settings/ui-settings';
 import { editBoard, type Edit } from './edits';
+import { importImage } from './image';
 import { hosted, openDraft, writeDraft } from './draft';
 
 export function blankBoard() {
@@ -94,7 +95,7 @@ const settings: Pick<
   uiPreferences: defaultUiPreferences,
   shapeLibrary: {
     shapes: [],
-    toolbar: defaultToolbar().filter((item) => item !== 'image'),
+    toolbar: defaultToolbar(),
   },
 };
 
@@ -280,7 +281,7 @@ async function apply(intent: Intent): Promise<Edit | void> {
     case 'setToolbar':
       settings.shapeLibrary = {
         shapes: [],
-        toolbar: intent.items.filter((item) => item !== 'image'),
+        toolbar: intent.items,
       };
       return;
     case 'setLegendVisibility':
@@ -331,6 +332,8 @@ async function apply(intent: Intent): Promise<Edit | void> {
       window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }
+    case 'importImage':
+      return importImage(board, intent.position);
     case 'exportImage': {
       const bytes = Uint8Array.from(atob(intent.data), (c) => c.charCodeAt(0));
       download(
