@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.22
+
+### Features
+
+- Import images in the browser and keep them with private cloud boards and downloaded copies. Pasted HTTPS images save only their address.
+
+## 1.0.21
+
+### Performance
+
+- Large boards refresh faster after renames and edits by reusing unchanged objects and connections.
+
+## 1.0.20
+
+### Performance
+
+- Large boards skip offscreen artwork while you pan and zoom. Connections crossing the view and labels moved away from their lines stay visible.
+
 ## 1.0.19
 
 ### Improvements
