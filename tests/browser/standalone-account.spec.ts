@@ -57,7 +57,7 @@ for (const name of ['GitHub', 'Google', 'Microsoft']) {
       );
       const bar = page.locator('#session');
       const link = bar.getByRole('link', { name: 'Sign in with ' + name });
-      await expect(bar.getByRole('link')).toHaveCount(3);
+      await expect(bar.getByRole('link', { name: /Sign in/ })).toHaveCount(3);
       const cancelled = context.waitForEvent('page');
       await link.click();
       const closed = await cancelled;
@@ -75,7 +75,7 @@ for (const name of ['GitHub', 'Google', 'Microsoft']) {
         channel.close();
       });
       await expect(bar).toContainText(prefix + 'alice');
-      await expect(bar.getByRole('link')).toHaveCount(0);
+      await expect(bar.getByRole('link', { name: /Sign in/ })).toHaveCount(0);
       await tab.close();
       const focus = () =>
         page.evaluate(() => {
@@ -212,4 +212,40 @@ test('profile handles long names, invalid photos, switching and expiry', async (
   await focus();
   await expect(profile).toHaveAttribute('title', 'Account');
   await expect(profile.locator('img')).not.toHaveAttribute('src', /.+/);
+});
+
+test('privacy policy opens directly and from Account before and after sign-in', async ({
+  page,
+}) => {
+  let active = false;
+  await page.route('https://bordje.dev/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/')
+      return route.fulfill({
+        path: 'builds/bordje.html',
+        contentType: 'text/html',
+      });
+    if (path === '/v1/usage')
+      return route.fulfill({ json: { boards: 0, limit: 100 } });
+    return active
+      ? route.fulfill({ json: { id: 'github:21', login: 'alice' } })
+      : route.fulfill({ status: 401 });
+  });
+  await page.goto('https://bordje.dev/?privacy');
+  const policy = page.getByRole('dialog', { name: 'Bordje privacy policy' });
+  await expect(policy).toContainText('Cloudflare');
+  await policy.getByRole('button', { name: 'Close privacy policy' }).click();
+  await expect(page).toHaveURL('https://bordje.dev/');
+  await page.locator('#profile').click();
+  for (const signedIn of [false, true]) {
+    active = signedIn;
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(page.locator('#session')).toContainText(
+      signedIn ? '@alice' : 'Guest',
+    );
+    await page.getByRole('link', { name: 'Privacy policy' }).click();
+    await expect(policy).toContainText('Delete account');
+    await page.keyboard.press('Escape');
+    await expect(policy).toBeHidden();
+  }
 });

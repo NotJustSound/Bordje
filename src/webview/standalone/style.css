@@ -65,7 +65,7 @@ dialog pre {
 #account,
 #account strong,
 .board-actions,
-#session a {
+#session a:not(#privacy-link) {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -208,7 +208,7 @@ dialog pre {
 #session h3 {
   margin-bottom: 0;
 }
-#session a {
+#session a:not(#privacy-link) {
   box-sizing: border-box;
   width: min(230px, 100%);
   border: 1px solid var(--vscode-panel-border);
@@ -219,7 +219,7 @@ dialog pre {
   background: #272727;
   text-decoration: none;
 }
-#session a:hover {
+#session a:not(#privacy-link):hover {
   background: #353535;
 }
 #session a:focus-visible,
@@ -277,4 +277,24 @@ dialog pre {
 }
 #usage small {
   color: var(--vscode-descriptionForeground, #abb1bc);
+}
+#privacy {
+  box-sizing: border-box;
+  max-height: 85vh;
+  background: var(--bordje-toolbar-background);
+  color: inherit;
+}
+#privacy h2 {
+  margin-top: 0;
+}
+#privacy h3 {
+  margin-bottom: 4px;
+}
+#privacy p {
+  margin-top: 0;
+}
+#privacy a,
+#privacy-link {
+  color: var(--vscode-textLink-foreground, #79beff);
+  text-decoration: underline;
 }
