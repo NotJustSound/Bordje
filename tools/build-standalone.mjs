@@ -9,6 +9,7 @@ export async function buildStandalone(webview) {
   const source = 'src/webview/standalone';
   const { outputFiles } = await build({
     ...webview,
+    loader: { ...webview.loader, '.svg': 'dataurl' },
     entryPoints: [source + '/main.ts'],
     inject: [source + '/host.ts'],
     write: false,
@@ -25,10 +26,6 @@ export async function buildStandalone(webview) {
   const template = await readFile(source + '/index.html', 'utf8');
   const html = template
     .replaceAll('ACCOUNT_ORIGIN', origin)
-    .replace(
-      'BORDJE_LOGO',
-      (await readFile('docs/images/icon.png')).toString('base64'),
-    )
     .replace('SCRIPT_HASH', hash)
     .replace('/* STYLE */', () => css)
     .replace('<!-- LICENCES -->', () =>

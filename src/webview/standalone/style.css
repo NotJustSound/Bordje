@@ -82,6 +82,21 @@ dialog pre {
   margin-right: auto;
   font-size: 15px;
 }
+#account strong::before {
+  content: '';
+  width: 32px;
+  height: 32px;
+  mask: url('../../../docs/images/logo.svg') center / contain no-repeat;
+  background: linear-gradient(
+    90deg,
+    #ff708d 9%,
+    #ffb357 23%,
+    #e1ee69 36%,
+    #4de3c0 52%,
+    #62baff 66%,
+    #cb86ff 86%
+  );
+}
 #sync,
 .board-grid small,
 #library p,
