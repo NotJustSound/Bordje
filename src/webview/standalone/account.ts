@@ -2,7 +2,7 @@ import { connectLibrary } from './cloud';
 // The editor stays mounted while OAuth runs in a separate tab.
 export function connectAccount(bar: HTMLElement) {
   const label = bar.querySelector('span')!;
-  const login = bar.querySelector('a')!;
+  const providers = bar.querySelectorAll('a');
   const logout = bar.querySelector<HTMLButtonElement>('#logout')!;
   const library = connectLibrary(bar, () => void restore());
   const channel = new BroadcastChannel('bordje-session');
@@ -14,7 +14,9 @@ export function connectAccount(bar: HTMLElement) {
     if (!active || id) library.identify(id);
     signedIn = active;
     label.textContent = message;
-    login.hidden = active;
+    providers.forEach((link) => {
+      link.hidden = active;
+    });
     logout.hidden = !active;
   }
 
@@ -49,7 +51,14 @@ export function connectAccount(bar: HTMLElement) {
         !user.login
       )
         throw new Error();
-      show('@' + user.login, true, user.id);
+      const provider = 'provider' in user ? user.provider : undefined;
+      const prefix =
+        provider === 'google'
+          ? 'Google · '
+          : provider === 'microsoft'
+            ? 'Microsoft · '
+            : '@';
+      show(prefix + user.login, true, user.id);
     } catch {
       // Static deployments without a session endpoint remain guest-only.
       if (current === revision)

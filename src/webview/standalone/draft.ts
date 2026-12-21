@@ -5,7 +5,11 @@ export const hosted =
 const store = 'drafts';
 const key = 'current';
 
-export function openDraft(): Promise<{ db: IDBDatabase; text: unknown }> {
+export function openDraft(): Promise<{
+  db: IDBDatabase;
+  text: unknown;
+  localOnly: boolean;
+}> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('bordje', 1);
     // A blocked upgrade or stalled browser storage must not lock the editor.
@@ -32,7 +36,11 @@ export function openDraft(): Promise<{ db: IDBDatabase; text: unknown }> {
         tx.oncomplete = () => {
           clearTimeout(timeout);
           if (stopped) db.close();
-          else resolve({ db, text: read.result });
+          else {
+            const value = read.result;
+            const localOnly = value?.localOnly === true;
+            resolve({ db, localOnly, text: localOnly ? value.text : value });
+          }
         };
       } catch {
         db.close();
@@ -47,13 +55,15 @@ export function openDraft(): Promise<{ db: IDBDatabase; text: unknown }> {
 export function writeDraft(
   db: IDBDatabase,
   text: string | null,
+  localOnly: boolean,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(store, 'readwrite');
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error);
     const drafts = tx.objectStore(store);
-    if (text === null) drafts.delete(key);
+    if (localOnly) drafts.put({ localOnly, text: text ?? undefined }, key);
+    else if (text === null) drafts.delete(key);
     else drafts.put(text, key);
   });
 }

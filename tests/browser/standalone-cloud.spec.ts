@@ -14,7 +14,11 @@ const site = 'https://bordje.dev/';
 const control = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });
 const title = (page: Page) => page.locator('.board-name');
-const saved = (page: Page) => expect(page.locator('#sync')).toHaveText('Saved');
+async function saved(page: Page) {
+  await expect(page.locator('#sync')).toHaveText('Saved');
+  // The tab's unsaved marker tracks confirmation even during quiet saves.
+  await expect(page).not.toHaveTitle(/^\* /);
+}
 async function rename(page: Page, name: string) {
   await title(page).dblclick();
   const input = page.getByLabel('Board name');
@@ -29,7 +33,7 @@ function service() {
     { owner: string; revision: string; board: Board }
   >();
   return async (page: Page) => {
-    const session = { login: 'alice', fail: false, prompt: '' };
+    const session = { login: 'github:alice', fail: false, prompt: '' };
     page.on('dialog', (dialog) =>
       dialog.accept(
         dialog.type() === 'prompt'
@@ -48,7 +52,9 @@ function service() {
         });
       if (!owner) return route.fulfill({ status: 401 });
       if (path === '/v1/session')
-        return route.fulfill({ json: { id: owner, login: owner } });
+        return route.fulfill({
+          json: { id: owner, login: owner.split(':').at(-1) },
+        });
       if (req.headers()['x-bordje-account'] !== owner)
         return route.fulfill({ status: 401 });
       const boardId = path.split('/')[3] || randomUUID();
@@ -125,7 +131,7 @@ test('import, resume in a second profile, resolve conflict and isolate accounts'
   await other.reload();
   await expect(title(other)).toHaveText('Remote');
   await other.close();
-  session.login = 'bob';
+  session.login = 'google:alice';
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(title(page)).toHaveText('Imported');
   await page.goto(url);
@@ -140,18 +146,19 @@ test('retry unsaved edits after reload and session expiry, duplicate and delete'
   const session = await service()(page);
   await page.goto(site);
   await control(page, 'Boards').click();
-  await control(page, 'New cloud board').click();
+  await control(page, 'New board').click();
   await saved(page);
   session.fail = true;
   await rename(page, 'Pending save');
   await expect(page.locator('#sync')).toHaveText('Cloud request failed.');
   await page.reload();
   await expect(title(page)).toHaveText('Pending save');
+  await expect(page.locator('#sync')).toHaveText('Cloud request failed.');
   session.login = '';
   await control(page, 'Retry save').click();
   await expect(page.locator('#sync')).toContainText('Sign in');
   await expect(title(page)).toHaveText('Untitled');
-  session.login = 'alice';
+  session.login = 'github:alice';
   session.fail = false;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(title(page)).toHaveText('Pending save');
@@ -170,13 +177,72 @@ test('retry unsaved edits after reload and session expiry, duplicate and delete'
   await expect(title(page)).toHaveText('Pending save');
 });
 
+test('autosave stays quiet for five seconds from the first edit', async ({
+  page,
+}) => {
+  const session = await service()(page);
+  await page.clock.install();
+  await page.goto(site);
+  await control(page, 'Boards').click();
+  await control(page, 'New board').click();
+  await saved(page);
+  await page.clock.pauseAt(
+    new Date((await page.evaluate(() => Date.now())) + 1000),
+  );
+  const actions = page.locator(
+    '#account > button:visible:not(#boards, #profile)',
+  );
+  const label = page.locator('#sync');
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/v1/boards/*', async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  const sent = page.waitForRequest((request) => request.method() === 'PUT');
+  await rename(page, 'First');
+  await expect(label).toHaveText('Saved');
+  await expect(actions).toHaveCount(0);
+  await page.clock.fastForward(450);
+  await sent;
+  await rename(page, 'Second');
+  await page.clock.fastForward(4549);
+  await expect(label).toHaveText('Saved');
+  await expect(actions).toHaveCount(0);
+  await page.clock.fastForward(1);
+  await expect(label).toHaveText('Pending');
+  await expect(control(page, 'Retry save')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await control(page, 'Save local copy').click();
+  expect(
+    parseBoard(await readFile(await (await download).path(), 'utf8')).name,
+  ).toBe('Second');
+  session.fail = true;
+  release();
+  await expect(label).toHaveText('Cloud request failed.');
+  session.fail = false;
+  await control(page, 'Retry save').click();
+  await expect(label).toHaveText('Saved');
+  await expect(actions).toHaveCount(0);
+  await rename(page, 'Fast');
+  await expect(label).toHaveText('Saved');
+  await expect(actions).toHaveCount(0);
+  await page.clock.fastForward(450);
+  await saved(page);
+  await page.clock.fastForward(5000);
+  await expect(label).toHaveText('Saved');
+  await expect(actions).toHaveCount(0);
+});
+
 test('a late save cannot switch the current board or clear its recovery', async ({
   page,
 }) => {
   await service()(page);
   await page.goto(site);
   await control(page, 'Boards').click();
-  await control(page, 'New cloud board').click();
+  await control(page, 'New board').click();
   await saved(page);
   const first = page.url();
   let release!: () => void;
@@ -187,10 +253,12 @@ test('a late save cannot switch the current board or clear its recovery', async 
     if (route.request().method() === 'PUT') await gate;
     await route.fallback();
   });
+  const sent = page.waitForRequest((request) => request.method() === 'PUT');
   await rename(page, 'Delayed');
-  await expect(page.locator('#sync')).toHaveText('Saving…');
+  await sent;
+  await expect(page.locator('#sync')).toHaveText('Saved');
   await control(page, 'Boards').click();
-  await control(page, 'New cloud board').click();
+  await control(page, 'New board').click();
   await expect(page).not.toHaveURL(first);
   await rename(page, 'Other board');
   release();
@@ -206,7 +274,7 @@ test('undo and redo commit cloud revisions and reconnect retries pending changes
   await service()(page);
   await page.goto(site);
   await control(page, 'Boards').click();
-  await control(page, 'New cloud board').click();
+  await control(page, 'New board').click();
   await saved(page);
   await rename(page, 'Online');
   await saved(page);
@@ -231,11 +299,15 @@ test('a guest draft without browser storage stays protected while viewing a clou
   await page.addInitScript(() =>
     Object.defineProperty(window, 'indexedDB', { value: undefined }),
   );
-  await service()(page);
+  const session = await service()(page);
+  session.login = '';
   await page.goto(site);
   await rename(page, 'In memory');
+  session.login = 'github:alice';
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('#sync')).toHaveText('Edits save to cloud');
   await control(page, 'Boards').click();
-  await control(page, 'New cloud board').click();
+  await control(page, 'New board').click();
   await saved(page);
   await expect(page.locator('#storage-warning')).toBeHidden();
   expect(
@@ -243,8 +315,8 @@ test('a guest draft without browser storage stays protected while viewing a clou
       window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
     ),
   ).toBe(false);
-  await control(page, 'Boards').click();
-  await control(page, 'Return to browser draft').click();
+  session.login = '';
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(title(page)).toHaveText('In memory');
   await expect(page.locator('#storage-warning')).toBeVisible();
 });
@@ -267,7 +339,7 @@ test('fit previews and manage another board without changing the open document',
   await saved(page);
   const url = page.url();
   await control(page, 'Boards').click();
-  await control(page, 'New cloud board').click();
+  await control(page, 'New board').click();
   await saved(page);
   await expect(page).not.toHaveURL(url);
   const current = page.url();
@@ -316,9 +388,9 @@ test('renaming the active card updates the gallery and preserves Undo', async ({
 }) => {
   const session = await service()(page);
   await page.goto(site);
-  await expect(page.locator('#sync')).toHaveText('Browser draft');
+  await expect(page.locator('#sync')).toHaveText('Edits save to cloud');
   await control(page, 'Boards').click();
-  await control(page, 'New cloud board').click();
+  await control(page, 'New board').click();
   await saved(page);
   await control(page, 'Boards').click();
   session.prompt = 'Active';
@@ -356,4 +428,126 @@ test('guests can open, download and replace a board without signing in', async (
   await expect(first.locator('strong')).toHaveText('New board');
   await control(page, 'New board').click();
   await expect(title(page)).toHaveText('Untitled');
+});
+
+test('first signed-in edit creates one cloud board and keeps edits and Undo during creation', async ({
+  page,
+}) => {
+  const session = await service()(page);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let posts = 0;
+  await page.route('**/v1/boards', async (route) => {
+    if (route.request().method() === 'POST') {
+      posts++;
+      await gate;
+    }
+    await route.fallback();
+  });
+  await page.goto(site);
+  await expect(page.locator('#sync')).toHaveText('Edits save to cloud');
+  expect(posts).toBe(0);
+  await rename(page, 'First');
+  await expect.poll(() => posts).toBe(1);
+  await rename(page, 'Second');
+  release();
+  await saved(page);
+  await expect(page).toHaveURL(/\?board=/);
+  await control(page, 'Undo').click();
+  await expect(title(page)).toHaveText('First');
+  await saved(page);
+  await page.reload();
+  await expect(title(page)).toHaveText('First');
+  expect(posts).toBe(1);
+  session.login = '';
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(title(page)).toHaveText('Untitled');
+});
+
+test('New board defaults to cloud and offers a persistent local board only at quota', async ({
+  page,
+}) => {
+  await service()(page);
+  page.removeAllListeners('dialog');
+  const messages: string[] = [];
+  let accept = false;
+  page.on('dialog', (dialog) => {
+    messages.push(dialog.message());
+    return accept ? dialog.accept() : dialog.dismiss();
+  });
+  await page.goto(site);
+  await expect(page.locator('#sync')).toHaveText('Edits save to cloud');
+  await control(page, 'Boards').click();
+  await expect(control(page, 'New cloud board')).toHaveCount(0);
+  await expect(control(page, 'New board')).toContainText('Cloud board');
+  await control(page, 'New board').click();
+  await saved(page);
+  await expect(title(page)).toHaveText('Untitled');
+  await rename(page, 'Keep me');
+  await saved(page);
+  const url = page.url();
+  let attempts = 0;
+  await page.route('**/v1/boards', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    attempts++;
+    return route.fulfill({ status: 409 });
+  });
+  await control(page, 'Boards').click();
+  await expect(control(page, 'Return to browser draft')).toHaveCount(0);
+  await control(page, 'New board').click();
+  await expect
+    .poll(() => messages)
+    .toEqual([expect.stringMatching(/limit.*new local board/i)]);
+  await expect(page).toHaveURL(url);
+  await expect(title(page)).toHaveText('Keep me');
+  accept = true;
+  await control(page, 'New board').click();
+  await expect(page).toHaveURL(site);
+  await expect(title(page)).toHaveText('Untitled');
+  await expect(page.locator('#sync')).toHaveText('Local only');
+  await rename(page, 'Offline draft');
+  await expect(page).toHaveTitle('Offline draft · Bordje');
+  await page.reload();
+  await expect(title(page)).toHaveText('Offline draft');
+  await expect(page.locator('#sync')).toHaveText('Local only');
+  await rename(page, 'Still local');
+  await expect(page).toHaveTitle('Still local · Bordje');
+  expect(attempts).toBe(2);
+  await page.goto(url);
+  await expect(title(page)).toHaveText('Keep me');
+});
+
+test('a failed creation keeps the current board and only quota offers local storage', async ({
+  page,
+}) => {
+  await service()(page);
+  await page.goto(site);
+  await expect(page.locator('#sync')).toHaveText('Edits save to cloud');
+  await open(page, serializeBoard(createBoard(randomUUID(), 'Imported')));
+  await expect(title(page)).toHaveText('Imported');
+  let status = 503;
+  let attempts = 0;
+  await page.route('**/v1/boards', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    attempts++;
+    return route.fulfill({ status });
+  });
+  await control(page, 'Boards').click();
+  await expect(page.locator('#library')).toContainText('No boards');
+  await control(page, 'New board').click();
+  await expect(page.locator('#library')).toContainText('Cloud request failed');
+  await page.locator('#library .settings-close').click();
+  await expect(title(page)).toHaveText('Imported');
+  status = 409;
+  await rename(page, 'At limit');
+  await expect(page.locator('#sync')).toContainText('Board limit reached');
+  await expect(page).toHaveTitle('At limit · Bordje');
+  await rename(page, 'Local changes');
+  await expect(page).toHaveTitle('Local changes · Bordje');
+  expect(attempts).toBe(2);
+  await page.reload();
+  await expect(title(page)).toHaveText('Local changes');
+  await expect(page.locator('#sync')).toHaveText('Local only');
 });

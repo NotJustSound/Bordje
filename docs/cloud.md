@@ -1,22 +1,28 @@
 # Private cloud boards
 
-Open **Account** and choose **Sign in with GitHub**. Authorize Bordje in
+Open **Account** and choose GitHub, Google or Microsoft (including personal
+Outlook.com accounts). Each provider has separate boards, even if you use the
+same email address. Return with the same provider and account. Authorize Bordje in
 the new tab and return to the editor. Signing in alone leaves the browser draft on this device.
 The standalone editor, offline HTML and VS Code work without an account.
 
-1. Choose **Boards** and **New cloud board**. To upload an existing file,
-   use **Open local board** in the browser draft first, then choose **Save browser
-   draft to cloud**. This creates a separate copy including embedded Legends,
-   comments and link paths. It never uploads linked files.
+1. Choose **Boards** → **New board**. Guests start a browser draft. Signed-in
+   users get an untitled cloud board immediately. At the board limit, choose
+   whether to start a local-only board instead. It stays local across reloads.
+   Cancel to keep the current board open.
+   The first signed-in edit to a regular draft or an opened file creates a private
+   cloud copy. To upload without editing, use **Save browser draft to cloud**.
+   Copies include embedded Legends, comments and link paths. Linked files stay on
+   your device.
 2. Double-click the title to rename. Edits, Undo and Redo autosave online.
-   Wait for **Saved** before switching devices. Sign in with the same account
+   Wait for the asterisk in the browser tab to disappear before switching devices.
+   Sign in with the same account
    and open the board from **Boards** or its bookmarked URL. A link does
    not grant access to anyone else.
 3. Recently edited boards appear first. Right-click a card or use its three-dot
    button to rename, duplicate, download, open in a new tab or delete that board.
    **Duplicate** copies the last online version. **Save local copy** downloads
-   the current document, including pending edits. **Return to browser draft**
-   restores your local board. Signing out returns to that draft too.
+   the current document, including pending edits. Signing out restores the browser draft.
 
 Previews load as you scroll. Boards with more than 500 objects and connections
 combined, or boards that exceed the image capture limits, still open from
@@ -29,6 +35,10 @@ an undo option. Operational backups may retain data temporarily. Downloads,
 browser drafts and pending recovery copies on devices remain separate.
 
 ## Recovering work
+
+Normal autosaves leave the header unchanged. If edits remain unconfirmed for
+five seconds, the header shows **Pending**, **Retry save** and **Save local copy**.
+Retry is disabled while a request is in flight. Failures and conflicts appear immediately.
 
 Pending edits are stored in this browser by account, board and editing
 session. Reconnect or use **Retry save** after a failure. If signed out,
@@ -49,7 +59,7 @@ full, download before closing the tab. Offline HTML always uses downloads.
   login session and local storage.
 - The private service verifies identity, board access and quotas on every
   operation. It owns persistence, access policy and future live sessions.
-- Upload only boards the user chooses to store online. A workspace link never
+- Signing in alone never uploads a draft. Signed-in edits default to cloud storage. A workspace link never
   grants permission to read or upload its target.
 
 ## Hosted session protocol
@@ -61,14 +71,18 @@ This build restricts account requests to that loopback address. Use the same ori
 all requests. Browsers manage the secure HttpOnly cookie. Session responses
 must use `Cache-Control: no-store`.
 
-- Open `GET /v1/auth/github` in a new tab. The service redirects to GitHub,
-  handles `GET /v1/auth/callback` and sets a session on success. Return to the
+- Open `GET /v1/auth/github`, `/v1/auth/google` or `/v1/auth/microsoft` in a
+  new tab. The service redirects to that provider and handles its callback
+  at `/v1/auth/callback` (GitHub), `/v1/auth/callback/google` or
+  `/v1/auth/callback/microsoft`. Close the tab to cancel.
+  Only successful authorization sets a session. Return to the
   editor without replacing in-memory edits. On success the callback page
   sends `changed` on the same-origin `bordje-session` BroadcastChannel.
   Sign-out sends the same signal. Receiving tabs recheck the session API.
 - `GET /v1/session` returns 200 with JSON such as
   `{"id":"github:123","login":"octocat"}`. Treat the ID as opaque and stable.
-  The login is for display. A 401 means guest, invalid, expired or revoked.
+  Google and Microsoft responses also include `provider` set to `google` or
+  `microsoft`. The login is for display only. A 401 means guest, invalid, expired or revoked.
   Recheck on startup, focus and history restoration. An unavailable service
   leaves guest editing usable.
 - `POST /v1/logout` requires the editor Origin and no body. A 204 confirms
