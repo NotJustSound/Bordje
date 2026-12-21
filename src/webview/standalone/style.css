@@ -6,11 +6,6 @@
   --bordje-toolbar-background: #1e1e1e;
   background: var(--bordje-toolbar-background);
 }
-#account:not([hidden]) ~ #root :is(.legend, .shape-manager) {
-  --vscode-sideBar-background: var(--bordje-toolbar-background);
-  --vscode-editor-background: var(--bordje-toolbar-background);
-  --bordje-widget-border: var(--vscode-panel-border);
-}
 body {
   display: flex;
   flex-direction: column;
@@ -19,6 +14,14 @@ body {
   --vscode-sideBar-background: #24272c;
   --vscode-button-background: #1367bc;
   --vscode-button-hoverBackground: #1b79d0;
+}
+/* The image inspector also reads the editor background from body for thumbnails. */
+body:has(> #account:not([hidden])) {
+  --vscode-editor-background: var(--bordje-toolbar-background);
+  --vscode-sideBar-background: var(--bordje-toolbar-background);
+}
+#account:not([hidden]) ~ #root :is(.legend, .shape-manager) {
+  --bordje-widget-border: var(--vscode-panel-border);
 }
 dialog:not(#library) button {
   padding: 6px 12px;
@@ -91,6 +94,7 @@ dialog pre {
   margin-right: 8px;
 }
 #library {
+  --vscode-sideBar-background: #272727;
   width: min(940px, 94vw);
   max-height: 85vh;
   color: inherit;
