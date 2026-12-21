@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.0.17
+
+### Features
+
+- Check your cloud board count and upload limit in Account settings.
+- Delete your hosted Bordje account and all its cloud boards from Account settings after confirming your identity.
+- Open Boards in the hosted editor to work with local files and browse private board previews. Use Account in Settings to sign in with GitHub or sign out.
+- The hosted editor supports optional GitHub sign-in when the account service is available. Signing in keeps your draft in this browser.
+- Read the hosted privacy policy from Account before signing in or while signed in.
+- See your signed-in name and available profile photo in the hosted Account button.
+- Sign in to the hosted editor with Google or Microsoft, including Outlook.com, alongside GitHub. Each provider keeps its own private boards.
+- On supported hosted editors, use My boards to save private boards, resume on another device and recover conflicting edits as a separate copy.
+
+### Bug fixes
+
+- Cloud boards now wait five seconds before showing pending autosave controls. Save failures and conflicts still appear immediately.
+
+### Improvements
+
+- New board and edits to browser drafts save online automatically when signed in. At the cloud board limit, you can start a local board instead.
+
+## 1.0.16
+
+### Improvements
+
+- The extension icon now uses the rainbow Bordje logo on a transparent background.
+
 ## 1.0.15
 
 ### Bug fixes
