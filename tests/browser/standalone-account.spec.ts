@@ -107,3 +107,54 @@ for (const name of ['GitHub', 'Google', 'Microsoft']) {
     },
   );
 }
+
+test('deletion confirms the owner and preserves local work on cancel, failure and success', async ({
+  page,
+}) => {
+  let login = '';
+  let attempts = 0;
+  await page.route('https://bordje.dev/**', (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (path === '/')
+      return route.fulfill({
+        path: 'builds/bordje.html',
+        contentType: 'text/html',
+      });
+    if (path === '/v1/session')
+      return login
+        ? route.fulfill({ json: { id: 'github:21', login } })
+        : route.fulfill({ status: 401 });
+    if (path === '/v1/account') {
+      expect(req.method()).toBe('DELETE');
+      expect(req.headers()['x-bordje-account']).toBe('github:21');
+      if (++attempts === 1) return route.fulfill({ status: 503 });
+      login = '';
+      return route.fulfill({ status: 204 });
+    }
+    return route.abort();
+  });
+  await page.goto('https://bordje.dev/');
+  await page.locator('.board-name').dblclick();
+  await page.getByLabel('Board name').fill('Keep me');
+  await page.getByLabel('Board name').press('Enter');
+  const before = await download(page);
+  login = 'alice';
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.locator('#profile').click();
+  const remove = page.locator('#delete-account');
+  page.once('dialog', (d) => {
+    expect(d.message()).toContain('@alice');
+    return d.dismiss();
+  });
+  await remove.click();
+  expect(attempts).toBe(0);
+  page.on('dialog', (d) => d.accept());
+  await remove.click();
+  await expect(page.locator('#session')).toContainText('Deletion unconfirmed');
+  await remove.click();
+  await expect(page.locator('#session')).toContainText('Account deleted');
+  await expect(remove).toBeHidden();
+  await page.locator('.settings-close:visible').click();
+  expect(await download(page)).toEqual(before);
+});
