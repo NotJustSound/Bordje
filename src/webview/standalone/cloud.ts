@@ -52,10 +52,14 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
       ? 'Cloud board'
       : 'Browser draft';
     button('upload').hidden = !client || !!sync;
-    button('retry').hidden =
-      !sync?.dirty() || sync.blocked || sync.message === 'Saving…';
-    button('copy').hidden = button('reload').hidden = !sync?.dirty();
-    for (const id of ['boards', 'retry', 'copy', 'reload'])
+    const feedback = sync?.feedback;
+    const quiet = feedback === undefined || feedback === 'Saved';
+    button('retry').hidden = quiet || !!sync?.blocked;
+    button('retry').disabled = busy || !sync?.canRetry;
+    button('save-local').hidden = quiet;
+    button('copy').hidden = button('reload').hidden =
+      quiet || feedback === 'Pending';
+    for (const id of ['boards', 'save-local', 'copy', 'reload'])
       button(id).disabled = busy;
     bar.querySelector<HTMLButtonElement>('#logout')!.disabled = busy;
     dialog
@@ -69,7 +73,7 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
     label.textContent =
       notice ||
       (sync
-        ? sync.message + warning
+        ? feedback + warning
         : client
           ? status().localOnly
             ? 'Local only'
@@ -271,7 +275,8 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
                 await renameCurrent(next);
                 if (sync?.id === id) {
                   await sync.flush();
-                  if (sync.dirty()) info.textContent = sync.message;
+                  if (sync.feedback !== 'Saved')
+                    info.textContent = sync.feedback;
                 }
                 return;
               }
@@ -388,6 +393,7 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
     notice = '';
     void sync?.flush();
   };
+  button('save-local').onclick = () => downloadBoard();
   button('copy').onclick = () =>
     void run((api) => create(api, currentBoard(), true));
   button('reload').onclick = () => {

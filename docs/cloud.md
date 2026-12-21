@@ -15,7 +15,8 @@ The standalone editor, offline HTML and VS Code work without an account.
    Copies include embedded Legends, comments and link paths. Linked files stay on
    your device.
 2. Double-click the title to rename. Edits, Undo and Redo autosave online.
-   Wait for **Saved** before switching devices. Sign in with the same account
+   Wait for the asterisk in the browser tab to disappear before switching devices.
+   Sign in with the same account
    and open the board from **Boards** or its bookmarked URL. A link does
    not grant access to anyone else.
 3. Recently edited boards appear first. Right-click a card or use its three-dot
@@ -34,6 +35,10 @@ an undo option. Operational backups may retain data temporarily. Downloads,
 browser drafts and pending recovery copies on devices remain separate.
 
 ## Recovering work
+
+Normal autosaves leave the header unchanged. If edits remain unconfirmed for
+five seconds, the header shows **Pending**, **Retry save** and **Save local copy**.
+Retry is disabled while a request is in flight. Failures and conflicts appear immediately.
 
 Pending edits are stored in this browser by account, board and editing
 session. Reconnect or use **Retry save** after a failure. If signed out,
