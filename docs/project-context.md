@@ -113,6 +113,11 @@ approaches in narrow gaps. Obstacle detours retain explicit bends.
 Exact positions and explicit sides remain authoritative. ELK runs only for
 explicit layout commands.
 
+On boards with at least 200 objects and connections combined, the canvas
+keeps React Flow wrappers, handles, route and label registrations for the full
+graph. It culls artwork outside a 240 px viewport margin that expands
+when zoomed out. Image capture and gallery previews render the complete diagram.
+
 Display-only connection bundling coordinates opposite branches at each junction
 with one rounding radius. Small through-line corrections continue straight beyond
 the fan-out before adjusting position when the outgoing leg has room; saved routes

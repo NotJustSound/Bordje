@@ -44,8 +44,11 @@ for (const workload of workloads) {
         }, state);
       }
     });
-    await page.addInitScript(() => {
-      let state: unknown;
+    const actualSize = process.env.BORDJE_PERF_VIEW === '100%';
+    await page.addInitScript((actualSize) => {
+      let state: unknown = actualSize
+        ? { viewport: { x: 0, y: 0, zoom: 1 } }
+        : undefined;
       Object.assign(window, {
         acquireVsCodeApi: () => ({
           postMessage: (value: unknown) => {
@@ -61,7 +64,7 @@ for (const workload of workloads) {
           },
         }),
       });
-    });
+    }, actualSize);
     const [script, css] = await Promise.all([
       readFile('dist/webview.js'),
       readFile('dist/webview.css'),
@@ -80,6 +83,7 @@ for (const workload of workloads) {
       );
     });
     await page.goto('http://localhost:4173/');
+    // Flow wrappers represent the full graph, including culled artwork.
     await expect(page.locator('.react-flow__node')).toHaveCount(
       workload.objects,
       { timeout: 120_000 },
@@ -95,6 +99,11 @@ for (const workload of workloads) {
             nodes.every((node) => {
               const bounds = node.getBoundingClientRect();
               return (
+                (bounds.right < 0 ||
+                  bounds.bottom < 0 ||
+                  bounds.left > innerWidth ||
+                  bounds.top > innerHeight ||
+                  !!node.querySelector('.object')) &&
                 bounds.width > 0 &&
                 bounds.height > 0 &&
                 getComputedStyle(node).visibility !== 'hidden'
@@ -111,6 +120,24 @@ for (const workload of workloads) {
         performance.getEntriesByName('board-state')[0].startTime,
     );
 
+    const rendered = await page.evaluate(() => ({
+      objects: document.querySelectorAll('.react-flow__node .object').length,
+      connections: document.querySelectorAll('.react-flow__edge-interaction')
+        .length,
+      descendants: document.querySelectorAll('.react-flow__viewport *').length,
+    }));
+    expect(rendered.objects).toBeGreaterThan(0);
+    if (workload.connections)
+      await expect(
+        page.locator(
+          `[data-id="${board.edges[0].id}"] .react-flow__edge-interaction`,
+        ),
+      ).toHaveCount(1);
+    if (!actualSize) {
+      expect(rendered.objects).toBe(workload.objects);
+      expect(rendered.connections).toBe(workload.connections);
+    }
+
     // The reporter compares with the old result and flags every measured increase.
     // The user/AI judges significance and feature benefit; tests set no cost budget.
     await page.evaluate(() => {
@@ -124,6 +151,7 @@ for (const workload of workloads) {
       };
       frame = requestAnimationFrame(tick);
       Object.assign(window, {
+        panFrames: () => samples.length,
         finishFrames: () => {
           cancelAnimationFrame(frame);
           return samples;
@@ -138,6 +166,9 @@ for (const workload of workloads) {
     await page.mouse.up({ button: 'middle' });
     await painted(page);
     expect(await viewport.getAttribute('style')).not.toBe(beforePan);
+    const split = await page.evaluate(() =>
+      (window as unknown as { panFrames(): number }).panFrames(),
+    );
     const beforeZoom = await viewport.getAttribute('style');
     for (let i = 0; i < 12; i++) {
       await page.mouse.wheel(0, i < 6 ? -80 : 60);
@@ -150,7 +181,13 @@ for (const workload of workloads) {
     expect(errors).toEqual([]);
     expect(frames.length).toBeGreaterThan(0);
     const sorted = [...frames].sort((a, b) => a - b);
+    const p95 = (values: number[]) =>
+      values.sort((a, b) => a - b)[Math.floor(values.length * 0.95)];
     const metrics = {
+      rendered,
+      actualSize,
+      panP95Ms: p95(frames.slice(0, split)),
+      zoomP95Ms: p95(frames.slice(split)),
       workload,
       repeat: testInfo.repeatEachIndex,
       loadMs,
@@ -172,6 +209,7 @@ for (const workload of workloads) {
           ? 'development'
           : 'production',
         harness: createHash('sha256')
+          .update(actualSize ? '100%' : 'fit')
           .update(await readFile('tests/browser/canvas.perf.ts'))
           .update(await readFile('tests/browser/performance-boards.ts'))
           .digest('hex'),

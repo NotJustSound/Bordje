@@ -1,3 +1,4 @@
+import { artworkBounds } from '../canvas/artwork-bounds';
 import {
   exportImageLimits,
   type ImageExportOptions,
@@ -133,8 +134,15 @@ export async function captureBoardImage(
           )
         )
           continue;
-        if (!options && child.matches('.react-flow__node, .react-flow__edge')) {
-          const box = child.getBoundingClientRect();
+        if (
+          !options &&
+          child.matches(
+            '.react-flow__node, .react-flow__edge, .connection-label-layer',
+          )
+        ) {
+          const box = artworkBounds(
+            child.querySelector('.connection-label') ?? child,
+          );
           if (
             box.right < crop.left ||
             box.left > crop.right ||

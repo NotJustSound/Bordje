@@ -1,8 +1,17 @@
+import { textSizePixels } from '../../board/rendering/text-formatting';
+import { artworkBounds } from '../canvas/artwork-bounds';
+import { useVisible, overlaps } from '../canvas/visibility';
 import { oppositeSide } from '../../board/layout/placement';
 import { ImageArtwork } from '../images/image-assets';
 import { adjacentPosition } from '../canvas/connected-placement';
 import { placeNear } from '../../board/layout/placement';
-import { useContext, useEffect, useState } from 'react';
+import {
+  useContext,
+  useEffect,
+  useState,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 import {
   Handle,
   NodeResizer,
@@ -40,6 +49,11 @@ export function ObjectCard({
   id,
   data,
   selected: rawSelected,
+  dragging,
+  positionAbsoluteX: x,
+  positionAbsoluteY: y,
+  width,
+  height,
 }: NodeProps<ObjectNode>) {
   const a = useContext(ActionsContext);
   const flow = useReactFlow<ObjectNode, ConnectorEdge>();
@@ -162,6 +176,58 @@ export function ObjectCard({
     window.addEventListener('bordje-keyboard-create', create);
     return () => window.removeEventListener('bordje-keyboard-create', create);
   });
+  const article = useRef<HTMLElement>(null);
+  const [ink, setInk] = useState<{
+    data: typeof data;
+    shape: typeof customShape;
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+  }>();
+  const measured = ink?.data === data && ink.shape === customShape;
+  const visible = useVisible(id, (view) => {
+    if (dragging) return true;
+    const w = width ?? v.width,
+      h = height ?? v.height;
+    if (!measured) {
+      // Text wraps anywhere. Allow a wide glyph and even one line per
+      // character before the first measurement. A faraway object then
+      // needs only its frame and handles until it approaches the viewport.
+      const font = Math.max(16, textSizePixels(v.textSize));
+      const label =
+        data.definition?.name ??
+        data.object.objectType ??
+        (data.object.typeId ? 'Missing type: ' + data.object.typeId : '');
+      const dx = font * 4;
+      const dy = 2 * font * (data.object.text.length + label.length + 4);
+      return overlaps(view, x - dx, y - dy, w + dx * 2, h + dy * 2);
+    }
+    return overlaps(
+      view,
+      x - ink.left,
+      y - ink.top,
+      w + ink.left + ink.right,
+      h + ink.top + ink.bottom,
+    );
+  });
+  // Cache actual overflow relative to the frame, including group headings.
+  // Position changes and viewport transforms need no additional DOM reads.
+  useLayoutEffect(() => {
+    const element = article.current;
+    if (!element || !a.cull || measured) return;
+    const frame = element.getBoundingClientRect();
+    const bounds = artworkBounds(element);
+    const zoom = flow.getZoom();
+    setInk({
+      data,
+      shape: customShape,
+      left: (frame.left - bounds.left) / zoom,
+      top: (frame.top - bounds.top) / zoom,
+      right: (bounds.right - frame.right) / zoom,
+      bottom: (bounds.bottom - frame.bottom) / zoom,
+    });
+  }, [data, a.cull, customShape, flow, visible, measured]);
   return (
     <>
       <NodeResizer
@@ -179,105 +245,108 @@ export function ObjectCard({
         onResize={(_, p) => a.resize(id, p)}
         onResizeEnd={(_, p) => a.finishResize(id, p)}
       />
-      <article
-        aria-label={`Object ${data.object.text || 'Untitled'}`}
-        className={`object shape-${v.shape} ${data.object.image ? 'has-image' : ''} ${selected ? 'selected' : ''} ${(v.icon ?? data.definition?.icon)?.trim() ? 'has-type-icon' : ''}`}
-        style={{ color: v.shape === 'group' ? v.fill : v.color }}
-        onDoubleClick={() => {
-          if (!a.disabled) a.edit(id);
-        }}
-        onClick={(e) => {
-          if ((e.ctrlKey || e.metaKey) && data.object.file) a.open(id);
-        }}
-      >
-        {data.object.groupId && (
-          <span
-            className="linked-group-badge"
-            title="Linked group: select one member to select all"
-            aria-label="Linked group"
-          >
-            🔗
-          </span>
-        )}
-        {data.object.image && (
-          <ImageArtwork
-            reference={data.object.image}
-            caption={data.object.text}
-          />
-        )}
-        {v.drawing && <DrawingArtwork visual={v} />}
-        {!data.object.image && !v.drawing && v.shape !== 'text' && (
-          <ShapeArtwork
-            className="object-shape"
-            shape={v.shape}
-            fill={v.fill}
-            border={v.border}
-            width={v.width}
-            height={v.height}
-
-            groupOutline={v.groupOutline}
-            groupFill={v.groupFill}
-            groupFillColour={v.groupFillColour}
-            groupOutlineColour={v.groupOutlineColour}
-            groupFillOpacity={v.groupFillOpacity}
-            groupOutlineOpacity={v.groupOutlineOpacity}
-            groupOutlineStyle={v.groupOutlineStyle}
-          />
-        )}
-        {(v.icon ?? data.definition?.icon)?.trim() && (
-          <span className="object-type-icon" aria-hidden="true">
-            {v.icon ?? data.definition?.icon}
-          </span>
-        )}
-        <div
-          className="object-content"
-          style={
-            customShape
-              ? { inset: `${customShape.textInset}%`, padding: 0 }
-              : undefined
-          }
+      {visible && (
+        <article
+          ref={article}
+          aria-label={`Object ${data.object.text || 'Untitled'}`}
+          className={`object shape-${v.shape} ${data.object.image ? 'has-image' : ''} ${selected ? 'selected' : ''} ${(v.icon ?? data.definition?.icon)?.trim() ? 'has-type-icon' : ''}`}
+          style={{ color: v.shape === 'group' ? v.fill : v.color }}
+          onDoubleClick={() => {
+            if (!a.disabled) a.edit(id);
+          }}
+          onClick={(e) => {
+            if ((e.ctrlKey || e.metaKey) && data.object.file) a.open(id);
+          }}
         >
-          {v.shape.startsWith('custom:') && !customShape && (
-            <small className="missing">Missing custom shape</small>
+          {data.object.groupId && (
+            <span
+              className="linked-group-badge"
+              title="Linked group: select one member to select all"
+              aria-label="Linked group"
+            >
+              🔗
+            </span>
           )}
-          {v.displayName !== false &&
-            (data.definition ||
-              data.object.typeId ||
-              data.object.objectType) && (
+          {data.object.image && (
+            <ImageArtwork
+              reference={data.object.image}
+              caption={data.object.text}
+            />
+          )}
+          {v.drawing && <DrawingArtwork visual={v} />}
+          {!data.object.image && !v.drawing && v.shape !== 'text' && (
+            <ShapeArtwork
+              className="object-shape"
+              shape={v.shape}
+              fill={v.fill}
+              border={v.border}
+              width={v.width}
+              height={v.height}
+
+              groupOutline={v.groupOutline}
+              groupFill={v.groupFill}
+              groupFillColour={v.groupFillColour}
+              groupOutlineColour={v.groupOutlineColour}
+              groupFillOpacity={v.groupFillOpacity}
+              groupOutlineOpacity={v.groupOutlineOpacity}
+              groupOutlineStyle={v.groupOutlineStyle}
+            />
+          )}
+          {(v.icon ?? data.definition?.icon)?.trim() && (
+            <span className="object-type-icon" aria-hidden="true">
+              {v.icon ?? data.definition?.icon}
+            </span>
+          )}
+          <div
+            className="object-content"
+            style={
+              customShape
+                ? { inset: `${customShape.textInset}%`, padding: 0 }
+                : undefined
+            }
+          >
+            {v.shape.startsWith('custom:') && !customShape && (
+              <small className="missing">Missing custom shape</small>
+            )}
+            {v.displayName !== false &&
+              (data.definition ||
+                data.object.typeId ||
+                data.object.objectType) && (
+                <small
+                  className={`object-type ${data.missingType ? 'missing' : ''}`}
+                  title={data.definition?.description}
+                >
+                  {data.missingType
+                    ? `Missing type: ${data.object.typeId}`
+                    : (data.definition?.name ?? data.object.objectType)}
+                </small>
+              )}
+            {a.editing === id ? (
+              <InlineText id={id} text={data.object.text} visual={v} />
+            ) : (
+              (!data.object.image || data.object.text.trim()) && (
+                <div
+                  className="object-text"
+                  data-text-align={v.textAlign}
+                  hidden={!data.object.text.trim()}
+                  style={textStyle(v)}
+                >
+                  {data.object.text}
+                </div>
+              )
+            )}
+            {data.object.file && (
               <small
-                className={`object-type ${data.missingType ? 'missing' : ''}`}
-                title={data.definition?.description}
+                className={`file-link ${data.missing ? 'missing' : ''}`}
+                title={linkLabel}
               >
-                {data.missingType
-                  ? `Missing type: ${data.object.typeId}`
-                  : (data.definition?.name ?? data.object.objectType)}
+                {data.missing ? 'Missing: ' : '↗ '}
+                {linkLabel}
               </small>
             )}
-          {a.editing === id ? (
-            <InlineText id={id} text={data.object.text} visual={v} />
-          ) : (
-            (!data.object.image || data.object.text.trim()) && (
-              <div
-                className="object-text"
-                data-text-align={v.textAlign}
-                hidden={!data.object.text.trim()}
-                style={textStyle(v)}
-              >
-                {data.object.text}
-              </div>
-            )
-          )}
-          {data.object.file && (
-            <small
-              className={`file-link ${data.missing ? 'missing' : ''}`}
-              title={linkLabel}
-            >
-              {data.missing ? 'Missing: ' : '↗ '}
-              {linkLabel}
-            </small>
-          )}
-        </div>
-      </article>
+          </div>
+        </article>
+      )}
       {sides.map((side) => (
         <Handle
           key={side}
