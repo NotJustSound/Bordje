@@ -50,9 +50,14 @@ window.addEventListener('beforeunload', (event) => {
 
 function open(board?: Board) {
   if (library && !library.leaveForFile()) return;
-  if (replaceDocument(board)) mountCanvas();
+  if (replaceDocument(board)) {
+    mountCanvas();
+    library?.fileOpened();
+  }
 }
-window.addEventListener('bordje-standalone-new', () => open());
+window.addEventListener('bordje-standalone-new', () =>
+  library ? library.newBoard() : open(),
+);
 window.addEventListener('bordje-standalone-open', () => file.click());
 file.addEventListener('change', async () => {
   const selected = file.files?.[0];
@@ -104,6 +109,8 @@ const account = document.querySelector<HTMLElement>('#account')!;
 const library = vscode.account ? connectAccount(vscode.account) : undefined;
 if (library) {
   account.hidden = false;
+  document.querySelector('#draft-help')!.textContent =
+    'Signed-in edits and new boards save to the cloud unless marked Local only. Guests use one browser draft. Opening a local file or starting a local board replaces the draft. Clearing site data can remove it.';
   document.querySelector('#save-help')!.textContent =
     'Boards → Save local copy';
   const dialog = document.querySelector<HTMLDialogElement>('#library')!;
@@ -119,6 +126,7 @@ if (library) {
       createElement(ToolbarIcon, { name }),
     );
     button.onclick = () => {
+      if (action === 'new') return library.newBoard();
       dialog.close();
       window.dispatchEvent(new Event('bordje-standalone-' + action));
     };

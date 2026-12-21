@@ -176,7 +176,9 @@ The optional ignored `Bordje-Cloud/` checkout has independent Git history and
 tooling. The hosted editor checks the same-origin session API on bordje.dev at
 startup and on return to the tab. GitHub, Google and Microsoft sign-in runs in
 a separate tab. Each provider has separate board ownership.
-The draft stays browser-local across account changes. Offline HTML and
+Signing in alone leaves the draft local. New boards and the first signed-in
+edit of an ordinary draft create cloud boards. A quota fallback stays local
+via an IndexedDB flag stored with the draft. Offline HTML and
 VS Code skip authentication. See `docs/cloud.md` for the session contract
 and board API. The hosted top bar opens the Account settings tab and a Boards
 dialog with local actions and a private gallery. Visible cards render one at a

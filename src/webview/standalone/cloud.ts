@@ -5,11 +5,20 @@ import {
   renameCurrent,
   blankBoard,
   currentBoard,
+  setCloudAutosave,
+  replaceDocument,
   displayCloud,
   ready,
   status,
 } from './host';
-import { Client, Sync, recoveries, type Recovery, type Snapshot } from './sync';
+import {
+  ApiError,
+  Client,
+  Sync,
+  recoveries,
+  type Recovery,
+  type Snapshot,
+} from './sync';
 
 import { gallery, type Summary } from './gallery';
 import { editBoard } from './edits';
@@ -26,14 +35,22 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
   let client: Client | undefined;
   let sync: Sync | undefined;
   let busy = false;
+  let checking = true;
   let listing = 0;
   let notice = '';
   let lastOwner: string | undefined;
   let direct = new URL(location.href).searchParams.get('board');
 
+  void ready.then(refresh);
+
   function refresh() {
-    button('create').hidden = !client;
-    button('guest').hidden = !sync;
+    const card = button('local-new');
+    card.title = client
+      ? 'Start a new cloud board'
+      : 'Start a new browser draft';
+    card.querySelector('small')!.textContent = client
+      ? 'Cloud board'
+      : 'Browser draft';
     button('upload').hidden = !client || !!sync;
     button('retry').hidden =
       !sync?.dirty() || sync.blocked || sync.message === 'Saving…';
@@ -44,6 +61,7 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
     dialog
       .querySelectorAll('.board-actions button, .board-grid button')
       .forEach((el) => el.toggleAttribute('disabled', busy));
+    card.disabled = busy || checking;
     const warning =
       sync?.dirty() && !sync.hasRecovery()
         ? ' · No local recovery. Download a copy.'
@@ -53,7 +71,9 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
       (sync
         ? sync.message + warning
         : client
-          ? 'Browser draft'
+          ? status().localOnly
+            ? 'Local only'
+            : 'Edits save to cloud'
           : direct
             ? 'Sign in to open this board.'
             : '');
@@ -90,13 +110,8 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
     notice = '';
     refresh();
   }
-  function show(
-    api: Client,
-    data: Snapshot,
-    recovery?: Recovery,
-    discard = false,
-  ) {
-    const next = new Sync(
+  function connect(api: Client, data: Snapshot, recovery?: Recovery) {
+    return new Sync(
       api,
       data.boardId,
       data.revision,
@@ -110,6 +125,14 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
       },
       recovery,
     );
+  }
+  function show(
+    api: Client,
+    data: Snapshot,
+    recovery?: Recovery,
+    discard = false,
+  ) {
+    const next = connect(api, data, recovery);
     displayCloud(data.board, next);
     sync?.stop(discard);
     sync = next;
@@ -307,14 +330,59 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
       info.textContent = 'Sign in through Account to save boards online.';
     }
   };
-  button('create').onclick = () => {
-    if (canLeave()) void run((api) => create(api, blankBoard()));
-  };
+  async function newCloudBoard(api: Client) {
+    try {
+      show(api, await api.snapshot('POST', '', serializeBoard(blankBoard())));
+    } catch (error) {
+      if (!api.active || !(error instanceof ApiError) || error.status !== 409)
+        throw error;
+      if (
+        !confirm(
+          'You’ve reached your cloud board limit. Create a new local board in this browser instead?',
+        )
+      )
+        return;
+      if (sync) guest();
+      if (replaceDocument(undefined, true)) {
+        address();
+        mountCanvas();
+        dialog.close();
+        notice = '';
+      }
+    }
+  }
+
+  async function firstSave(
+    api: Client,
+    text: string,
+  ): Promise<Sync | 'local' | undefined> {
+    try {
+      const data = await api.snapshot('POST', '', text);
+      if (!api.active) return 'local';
+      sync = connect(api, data);
+      address(sync.id);
+      notice = '';
+      return sync;
+    } catch (error) {
+      if (!api.active) return 'local';
+      const full = error instanceof ApiError && error.status === 409;
+      notice =
+        (full ? 'Board limit reached.' : 'Cloud save failed.') +
+        ' Browser draft only.';
+      if (
+        full &&
+        confirm(
+          'You’ve reached your cloud board limit. Keep working on this board locally instead? Cancel to try cloud saving again on your next edit.',
+        )
+      )
+        return 'local';
+      return undefined;
+    } finally {
+      refresh();
+    }
+  }
   button('upload').onclick = () => {
     if (canLeave()) void run((api) => create(api, currentBoard()));
-  };
-  button('guest').onclick = () => {
-    if (canLeave()) guest();
   };
   button('retry').onclick = () => {
     notice = '';
@@ -334,12 +402,14 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
     }
   });
   function identify(id?: string) {
+    checking = false;
     if (id === client?.owner && (client || !sync)) {
       refresh();
       return;
     }
     if (client) client.active = false;
     client = undefined;
+    setCloudAutosave(undefined);
     busy = false;
     notice = '';
     ++listing;
@@ -359,7 +429,9 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
     if (id) {
       if (lastOwner && lastOwner !== id) address();
       lastOwner = id;
-      client = new Client(id, restore);
+      const api = new Client(id, restore);
+      client = api;
+      setCloudAutosave((text) => firstSave(api, text));
       if (direct && /^[\w-]+$/.test(direct))
         void run((api) => open(api, direct!));
     }
@@ -368,6 +440,19 @@ export function connectLibrary(bar: HTMLElement, restore: () => void) {
   return {
     identify,
     canLeave,
+    newBoard() {
+      if (!canLeave()) return;
+      if (client) void run(newCloudBoard);
+      else {
+        dialog.close();
+        if (direct) address();
+        if (replaceDocument()) mountCanvas();
+      }
+    },
+    fileOpened() {
+      notice = '';
+      refresh();
+    },
     leaveForFile() {
       if (!canLeave()) return false;
       if (sync) guest();
