@@ -1,6 +1,16 @@
 [hidden] {
   display: none !important;
 }
+/* The transparent toolbar shows the root background. Keep floating panels opaque. */
+:root {
+  --bordje-toolbar-background: #1e1e1e;
+  background: var(--bordje-toolbar-background);
+}
+#account:not([hidden]) ~ #root :is(.legend, .shape-manager) {
+  --vscode-sideBar-background: var(--bordje-toolbar-background);
+  --vscode-editor-background: var(--bordje-toolbar-background);
+  --bordje-widget-border: var(--vscode-panel-border);
+}
 body {
   display: flex;
   flex-direction: column;
@@ -62,7 +72,7 @@ dialog pre {
   flex: none;
   padding: 4px 8px;
   gap: 4px;
-  background: var(--vscode-sideBar-background);
+  background: var(--bordje-toolbar-background);
   border-bottom: 1px solid var(--vscode-panel-border);
 }
 #account strong {
