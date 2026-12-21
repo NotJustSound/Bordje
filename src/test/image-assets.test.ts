@@ -175,6 +175,14 @@ suite('Local image assets', () => {
     allObjects(linked)[1].image = url;
     assert.equal(allObjects(parseBoard(serializeBoard(linked)))[1].image, url);
     assert.deepEqual(await imageAssetsState(files, linked), {});
+    const embedded =
+      'data:image/png;base64,' + (await bytes('sample.png')).toString('base64');
+    allObjects(linked)[1].image = embedded;
+    assert.equal(
+      allObjects(parseBoard(serializeBoard(linked)))[1].image,
+      embedded,
+    );
+    assert.deepEqual(await imageAssetsState(files, linked), {});
     for (const invalid of [
       '../photo.png',
       'http://example.org/a.png',

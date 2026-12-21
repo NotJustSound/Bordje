@@ -54,3 +54,31 @@ export function isImageLink(value: unknown): value is string {
     return false;
   }
 }
+
+// Inspect only the fixed-size PNG header when validating a board edit.
+export function isEmbeddedImage(value: unknown): value is string {
+  const prefix = 'data:image/png;base64,';
+  if (
+    typeof value !== 'string' ||
+    value.length > 1024 * 1024 ||
+    (value.length - prefix.length) % 4 !== 0 ||
+    !/^data:image\/png;base64,iVBORw0KGgoAAAANSUhEUg[A-Za-z0-9+/]+={0,2}$/.test(
+      value,
+    )
+  )
+    return false;
+  const header = atob(value.slice(prefix.length, prefix.length + 32));
+  if (header.length !== 24) return false;
+  const view = new DataView(
+    Uint8Array.from(header, (c) => c.charCodeAt(0)).buffer,
+  );
+  const width = view.getUint32(16),
+    height = view.getUint32(20);
+  return (
+    width > 0 &&
+    height > 0 &&
+    width <= imageAssetLimits.side &&
+    height <= imageAssetLimits.side &&
+    width * height <= imageAssetLimits.pixels
+  );
+}
