@@ -38,3 +38,19 @@ export function initialImageFrame(
     height: frameHeight,
   };
 }
+
+/** Only absolute HTTPS links without credentials can be used as remote sources. */
+export function isImageLink(value: unknown): value is string {
+  if (
+    typeof value !== 'string' ||
+    value.length > 8192 ||
+    !/^https:\/\/[^/@?#\s\\]+(?:[/?#][^\s\\]*)?$/u.test(value) ||
+    /[\p{Cc}]/u.test(value)
+  )
+    return false;
+  try {
+    return !!new URL(value).hostname;
+  } catch {
+    return false;
+  }
+}

@@ -337,8 +337,17 @@
         },
         "image": {
           "type": "string",
-          "pattern": "^bordje\\.assets/images/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp)$(?![\\s\\S])",
-          "description": "Portable managed image asset, independent of the optional code file link."
+          "anyOf": [
+            {
+              "pattern": "^bordje\\.assets/images/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp)$(?![\\s\\S])"
+            },
+            {
+              "maxLength": 8192,
+              "format": "uri",
+              "pattern": "^https://[^/@?#\\s\\\\]+(?:[/?#][^\\s\\\\]*)?$"
+            }
+          ],
+          "description": "Managed image asset or HTTPS image link, independent of the optional code file link."
         }
       },
       "additionalProperties": true,

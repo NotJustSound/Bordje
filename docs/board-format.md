@@ -6,11 +6,13 @@ read/apply API described in [AI board editing](ai-board-editing.md). The bundled
 Schema validates structure; the extension also checks identity and relationship
 integrity.
 
-## Local image objects
+## Image objects
 
 An ordinary untyped object may have an `image` field such as
 `"bordje.assets/images/12345678-1234-1234-1234-123456789abc.png"`.
-The path is relative to the workspace root, uses a UUID filename and one of
+Alternatively, `image` may hold an absolute HTTPS image URL without credentials
+(up to 8192 characters). Only the URL is stored.
+The managed path is relative to the workspace root, uses a UUID filename and one of
 `.png`, `.jpg`, or `.webp`, and is separate from an optional code-link `file`.
 `text` is the optional caption. Image objects cannot have `kind`, `typeId`,
 `templateId`, drawing geometry or automatic dimension modes. Their numeric layout

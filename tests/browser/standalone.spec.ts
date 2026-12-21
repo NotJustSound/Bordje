@@ -209,3 +209,39 @@ test('standalone downloads the focused edit and treats workspace references as d
     name: 'Revised',
   });
 });
+
+test('standalone paste renders HTTPS images and saves only the URL', async ({
+  page,
+}) => {
+  const url = 'https://example.org/a.png';
+  await page.route(url, async (route) =>
+    route.fulfill({
+      contentType: 'image/png',
+      body: await readFile('src/test/fixtures/images/sample.png'),
+    }),
+  );
+  await page.locator('.canvas').evaluate((canvas, src) => {
+    const data = new DataTransfer();
+    data.setData('text/uri-list', src);
+    canvas.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, url);
+  await expect(page.locator('.object-image')).toHaveJSProperty(
+    'naturalWidth',
+    8,
+  );
+  const saved = await download(page);
+  expect(saved.nodes).toEqual([
+    { id: expect.any(String), text: '', image: url },
+  ]);
+  expect(JSON.stringify(saved)).not.toContain('base64');
+  await open(page, JSON.stringify(saved));
+  await expect(
+    page.getByRole('button', { name: 'Load image from example.org' }),
+  ).toBeVisible();
+});

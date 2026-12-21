@@ -787,3 +787,79 @@ test('Group export includes descendants, routed connectors and detached labels w
   });
   expect(host.errors).toEqual([]);
 });
+
+test('paste web images as links, keep native Undo and skip managed import', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  const url = 'https://example.org/photo?id=1&size=2';
+  await page.route('https://example.org/**', async (route) => {
+    expect(route.request().headers().referer).toBeUndefined();
+    await route.fulfill({
+      contentType: 'image/png',
+      body: await readFile('src/test/fixtures/images/sample.png'),
+    });
+  });
+  await page.locator('.canvas').focus();
+  await page.locator('.canvas').evaluate((canvas) => {
+    const data = new DataTransfer();
+    data.setData(
+      'text/html',
+      '<a href="https://example.org/"><img src="https://example.org/photo?id=1&amp;size=2"></a>',
+    );
+    data.setData('text/plain', 'https://example.org/');
+    canvas.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  const image = page.locator('.object-image');
+  await expect(image).toHaveJSProperty('naturalWidth', 8);
+  expect(host.board().nodes[0].image).toBe(url);
+  expect(host.assets).toEqual({});
+  await page.keyboard.press('Control+z');
+  await expect(image).toHaveCount(0);
+  await page.keyboard.press('Control+Shift+z');
+  await expect(image).toHaveAttribute('src', url);
+  await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+  await page.evaluate(() =>
+    navigator.clipboard.writeText('https://example.org/direct.png'),
+  );
+  await page.locator('.canvas').focus();
+  await page.keyboard.press('Control+v');
+  await expect(image).toHaveCount(2);
+  expect(host.board().nodes[1].image).toBe('https://example.org/direct.png');
+  expect(host.errors).toEqual([]);
+});
+
+test('saved links wait for permission and broken links remain editable', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  let requests = 0;
+  await page.route('https://example.org/**', async (route) => {
+    requests++;
+    await route.abort();
+  });
+  const id = randomUUID();
+  await host.apply({
+    type: 'addObject',
+    node: { id, text: '', image: 'https://example.org/missing.png' },
+    visual: {
+      ...defaultVisual({ x: 0, y: 0 }),
+      widthMode: 'fixed',
+      heightMode: 'fixed',
+    },
+  });
+  const load = page.getByRole('button', {
+    name: 'Load image from example.org',
+  });
+  await expect(load).toBeVisible();
+  expect(requests).toBe(0);
+  await load.click();
+  await expect(page.getByText('Image unavailable')).toBeVisible();
+  expect(requests).toBe(1);
+});
