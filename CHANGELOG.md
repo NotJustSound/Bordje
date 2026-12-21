@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.18
+
+### Features
+
+- Paste a copied web image or its HTTPS address onto the canvas. Bordje saves the link and displays the image without creating a local asset.
+
 ## 1.0.17
 
 ### Features
