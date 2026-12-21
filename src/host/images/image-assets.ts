@@ -118,7 +118,9 @@ export async function imageAssetsState(
     pixels = 0;
   let readBudget = imageAssetLimits.publishedBytes;
   for (const relative of new Set(
-    allObjects(board).flatMap((node) => (node.image ? [node.image] : [])),
+    allObjects(board).flatMap((node) =>
+      isImageAssetPath(node.image) ? [node.image] : [],
+    ),
   )) {
     try {
       invariant(

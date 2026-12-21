@@ -43,10 +43,14 @@ export async function captureBoardImage(
     right: viewport.left + (plan.bounds.x + plan.bounds.width + 32) * zoom,
     bottom: viewport.top + (plan.bounds.y + plan.bounds.height + 32) * zoom,
   };
-  // Image assets are inline data resources. Decode only images intersecting this
+  // Decode only inline managed images intersecting this
   // requested crop before cloning, so capture retains photos and transparency.
   await Promise.all(
-    [...source.querySelectorAll<HTMLImageElement>('img.object-image')]
+    [
+      ...source.querySelectorAll<HTMLImageElement>(
+        'img.object-image[src^="data:"]',
+      ),
+    ]
       .filter((image) => {
         const box = image.getBoundingClientRect();
         return (
@@ -106,6 +110,15 @@ export async function captureBoardImage(
       throw new Error(
         'This crop contains too many rendered elements. Request a smaller crop.',
       );
+    // A standalone SVG capture cannot embed cross-origin images.
+    if (
+      element instanceof HTMLImageElement &&
+      element.src.startsWith('https:')
+    ) {
+      const placeholder = document.createElement('div');
+      placeholder.textContent = 'Linked image';
+      return placeholder;
+    }
     const copy = element.cloneNode(false) as HTMLElement | SVGElement;
     const computed = getComputedStyle(element);
     for (const property of computed)

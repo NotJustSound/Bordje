@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; img-src data: blob:; connect-src ACCOUNT_ORIGIN/v1/; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; img-src data: blob: https:; connect-src ACCOUNT_ORIGIN/v1/; base-uri 'none'; form-action 'none'"
     />
     <title>Bordje</title>
     <style>
@@ -152,6 +152,11 @@
         store the latest document, including text, comments, layout, Legend and
         file links, with its owner, board ID, revision and edit time so you can
         reopen and sync it. Linked files stay on your device.
+      </p>
+      <p>
+        Pasting a web image or choosing to load one sends a request to the image
+        host, which can see your IP address. This also applies to local boards.
+        The board stores the image URL, including any query parameters.
       </p>
       <p>
         Cloudflare processes network requests, including your IP address, to

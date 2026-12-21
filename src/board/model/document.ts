@@ -22,7 +22,7 @@ export interface CanvasObject {
   fileTarget?: { line?: number; text?: string };
   /** Optional HTTP(S) reference, independent of the workspace file link. */
   url?: string;
-  /** Managed workspace-relative image asset, independent of code file links. */
+  /** Managed workspace-relative image asset or HTTPS link, independent of code file links. */
   image?: string;
   [key: string]: unknown;
 }
