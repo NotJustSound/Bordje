@@ -57,6 +57,14 @@ function service() {
         });
       if (req.headers()['x-bordje-account'] !== owner)
         return route.fulfill({ status: 401 });
+      if (path === '/v1/usage')
+        return route.fulfill({
+          json: {
+            boards: [...boards.values()].filter((b) => b.owner === owner)
+              .length,
+            limit: 100,
+          },
+        });
       const boardId = path.split('/')[3] || randomUUID();
       const current = boards.get(boardId);
       const method = req.method();
@@ -550,4 +558,46 @@ test('a failed creation keeps the current board and only quota offers local stor
   await page.reload();
   await expect(title(page)).toHaveText('Local changes');
   await expect(page.locator('#sync')).toHaveText('Local only');
+});
+
+test('Account counts new, duplicated and deleted cloud boards and clears stale usage', async ({
+  page,
+}) => {
+  const session = await service()(page);
+  await page.goto(site);
+  const usage = page.locator('#usage');
+  async function check(n: number) {
+    await control(page, 'Account').click();
+    await expect(usage).toContainText(n + ' of 100 cloud boards');
+    await expect(usage).toContainText('1 MiB');
+    await expect(usage.locator('progress')).toHaveAttribute('value', String(n));
+    await page.locator('.shape-manager .settings-close').click();
+  }
+  await check(0);
+  await control(page, 'Boards').click();
+  await control(page, 'New board').click();
+  await saved(page);
+  await check(1);
+  await control(page, 'Boards').click();
+  await control(page, 'Actions for Untitled').click();
+  await control(page, 'Duplicate').click();
+  await saved(page);
+  await check(2);
+  await control(page, 'Boards').click();
+  await control(page, 'Actions for Untitled').click();
+  await control(page, 'Delete').click();
+  await expect(control(page, 'Open Untitled')).toHaveCount(0);
+  await page.locator('#library .settings-close').click();
+  await check(1);
+  await page.route(site + 'v1/usage', (r) =>
+    r.fulfill({ json: { boards: 100, limit: 100 } }),
+  );
+  await check(100);
+  await page.route(site + 'v1/usage', (r) => r.fulfill({ status: 503 }));
+  await control(page, 'Account').click();
+  await expect(usage).toContainText('unavailable');
+  await expect(usage.locator('progress')).toBeHidden();
+  session.login = '';
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(usage).toBeHidden();
 });

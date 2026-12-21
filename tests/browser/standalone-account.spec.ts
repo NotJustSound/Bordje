@@ -22,6 +22,8 @@ for (const name of ['GitHub', 'Google', 'Microsoft']) {
           });
         requests.push(request.method() + ' ' + path);
         expect(request.postData()).toBeNull();
+        if (path === '/v1/usage')
+          return route.fulfill({ json: { boards: 0, limit: 100 } });
         if (path === '/v1/session')
           return login
             ? route.fulfill({
@@ -100,6 +102,7 @@ for (const name of ['GitHub', 'Google', 'Microsoft']) {
       expect(new Set(requests)).toEqual(
         new Set([
           'GET /v1/session',
+          'GET /v1/usage',
           'GET /v1/auth/' + provider,
           'POST /v1/logout',
         ]),

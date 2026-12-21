@@ -264,3 +264,17 @@ dialog pre {
     padding-inline: 4px;
   }
 }
+#usage {
+  display: grid;
+  gap: 7px;
+  width: min(320px, 100%);
+  padding-block: 10px;
+}
+#usage progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--vscode-focusBorder, #6cbcff);
+}
+#usage small {
+  color: var(--vscode-descriptionForeground, #abb1bc);
+}
