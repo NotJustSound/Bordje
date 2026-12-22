@@ -1,0 +1,8 @@
+[Unit]
+Description=Remove idle Bordje worktrees with verified merged pull requests
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Dev/Bordje
+ExecStart=/usr/bin/node %h/.local/lib/bordje/cleanup-worktrees.mjs --apply
+Nice=10

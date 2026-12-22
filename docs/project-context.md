@@ -161,6 +161,8 @@ Independent branches start from freshly fetched `origin/main` and integrate
 upstream changes before final validation. Simultaneous tasks use persistent
 sibling worktrees so unfinished edits survive restarts. Agents push validated
 topic branches and open PRs by default. The user decides when to merge.
+Optional Linux worktree cleanup checks inactivity, local state and merged PR tips
+before removing sibling checkouts. See [development.md](development.md#optional-linux-worktree-cleanup).
 CI checks pull requests and GitHub
 merge groups before release. The [merge queue](development.md#merge-queue)
 requires separate repository configuration.

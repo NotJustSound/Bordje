@@ -109,6 +109,9 @@ participate. Group-template definitions remain separate and are preserved.
   `../bordje-<task>`). If that location requires permission, request it.
   Never use `/tmp` or another temporary directory for active work. Only use
   temporary storage for disposable files that can be regenerated.
+- For [optional worktree cleanup](docs/development.md#optional-linux-worktree-cleanup),
+  use `npm run cleanup:worktrees` to preview. Preserve local evidence and lock
+  worktrees needed after merge. Never force cleanup or bypass skipped checks.
 - Before final validation, fetch `origin/main` again and merge any new commits
   into the task branch. Resolve clear conflicts preserving both changes and
   ask about incompatible requirements. Validate the combined result again
