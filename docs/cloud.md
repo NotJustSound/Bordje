@@ -3,11 +3,22 @@
 Read the [privacy policy](https://bordje.dev/?privacy) in Account before or after signing in.
 
 Open **Account** and choose GitHub, Google or Microsoft (including personal
-Outlook.com accounts). Each provider has separate boards, even if you use the
-same email address. Return with the same provider and account. Authorize Bordje in
+Outlook.com accounts). Each unlinked sign-in creates its own account, even with a matching email address. Authorize Bordje in
 the sign-in window. It closes automatically when the browser allows it.
 If it stays open, close it to return to the editor. Signing in alone leaves the browser draft on this device.
 The standalone editor, offline HTML and VS Code work without an account.
+
+To use the same boards with another provider, open **Account → Sign-in methods**
+and choose **Link** before signing in separately with that provider. Verify your
+current sign-in first, then choose the new account in the popup. Each linked
+method has full access to the same boards. You can link one identity per provider.
+If an identity already belongs to another account, the link fails and both
+libraries stay unchanged.
+
+**Unlink** ends all sessions established through that method, including VS Code
+connections. If you unlink the current method, sign back in with a remaining
+one. You must keep at least one method. Signing in separately with an unlinked
+identity starts a new library.
 
 1. Choose **Boards** → **New board**. Guests start a browser draft. Signed-in
    users get an untitled cloud board immediately. At the board limit, choose
@@ -146,15 +157,23 @@ must use `Cache-Control: no-store`.
   Sign-out sends the same signal. Receiving tabs recheck the session API.
 - `GET /v1/session` returns 200 with JSON such as
   `{"id":"github:123","login":"octocat"}`. Treat the ID as opaque and stable.
-  Google and Microsoft responses also include `provider` set to `google` or
-  `microsoft`. Optional `displayName` and `avatar` (base64 PNG, JPEG or WebP data URL, up to 32 KiB decoded) personalize the header. The login is for display only. A 401 means guest, invalid, expired or revoked.
+  The `provider` and `identityId` identify the current method.
+  `identities` lists linked methods with opaque `id`, `provider` and `login`.
+  Clients hide linking controls when these fields are absent. Optional `displayName` and `avatar` (base64 PNG, JPEG or WebP data URL, up to 32 KiB decoded) personalize the header. The login is for display only. A 401 means guest, invalid, expired or revoked.
   Recheck on startup, focus and history restoration. An unavailable service
   leaves guest editing usable.
+- `POST /v1/identities/{provider}` requires the editor Origin and current
+  `X-Bordje-Identity`. Open the returned `url` in the sign-in popup. Both
+  authorizations must complete in the initiating session. Success broadcasts
+  the session change. A conflict returns 409 in the popup.
+- `DELETE /v1/identities/{id}` requires the editor Origin and
+  `X-Bordje-Account`. A 204 confirms revocation. A 409 means the identity
+  changed or it is the last method. Refresh the session after either result.
 - `GET /v1/usage` requires the same account header as board reads. It returns
   the current count and allowance, for example `{"boards":12,"limit":100}`.
 - `DELETE /v1/account` requires the editor Origin and `X-Bordje-Account`
   matching the live session. A 204 confirms removal of all cloud boards
-  and sessions for this identity. A stale identity receives 401.
+  and sessions across all linked identities. A stale identity receives 401.
 - `POST /v1/logout` requires the editor Origin and no body. A 204 confirms
   revocation and cookie removal. On failure allow a retry.
 

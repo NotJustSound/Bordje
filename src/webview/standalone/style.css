@@ -264,6 +264,19 @@ dialog pre {
     padding-inline: 4px;
   }
 }
+#sign-in-methods {
+  width: min(360px, 100%);
+}
+#sign-in-methods div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+#sign-in-methods button {
+  min-width: 72px;
+}
 #usage {
   display: grid;
   gap: 7px;
