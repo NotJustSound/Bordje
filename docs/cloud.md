@@ -31,7 +31,46 @@ Previews load as you scroll. Boards with more than 500 objects and connections
 combined, or boards that exceed the image capture limits, still open from
 their cards without a preview.
 
-### Images
+## VS Code
+
+In **Explorer → Bordje Cloud**, choose **Sign In**. Sign in to your account on
+bordje.dev if needed, refresh the connection page and create a one-time code.
+Paste it into VS Code and confirm the account. Each connection lasts seven days.
+Choose **Sign Out** before connecting a different account. Browser and extension
+sessions are independent.
+
+Choose **New Cloud Board** or open a board from the view. A folder is optional.
+With a single local workspace folder, relative links resolve there and connected
+AI tools can access open boards. Sync sends the board, including embedded data
+and link paths. It never follows links or transfers linked file contents.
+Local boards stay local even after sign-in. **Bordje: Save Copy to Cloud** and
+**Bordje: Save Local Copy** make independent copies. Pick a new filename for export.
+
+The status bar shows sync progress. Wait for **Synced** before changing devices.
+Canvas edits save to extension storage even with local save-on-edit disabled.
+The active board checks for remote changes every 30 seconds and on window focus.
+Refresh the Explorer view to see newly created boards. Reopen cached boards
+offline in the same workspace and profile. Empty windows use global extension
+storage. Pending edits retry on reconnect or **Bordje: Sync Cloud Board**.
+A conflict preserves your edits. Click the sync status to save a separate copy
+or explicitly discard your edits and reload the remote version. Sign in again
+with the same account to resume expired sessions.
+
+Sign-out closes cloud tabs and retains recovery data. Anyone with access to
+your device profile can read cached boards. Use separate profiles on shared
+devices. Removing extension storage can erase unsynced work.
+
+### Pairing protocol
+
+Open `GET /v1/pair` on bordje.dev. A signed-in, same-origin form POST issues a
+single-use code valid for five minutes. The extension sends the code to the same
+endpoint by POST in `X-Bordje-Pair` without a browser Origin. The JSON response
+contains `id`, `login` and an independent `token`. Only the extension host stores
+the session in SecretStorage. HTTPS requests to the fixed service origin use
+the token as the `__Host-bordje` cookie with the account and Origin checks below.
+Sign-out calls `POST /v1/logout`. Never log codes, tokens or authentication headers.
+
+## Images
 
 Use **Import image** to add a local PNG, JPEG or WebP. The browser embeds a
 static PNG in the board. The whole upload, including base64 encoding, must fit

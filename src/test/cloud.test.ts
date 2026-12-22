@@ -1,0 +1,219 @@
+import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import { Client } from '../board/cloud';
+import {
+  applyOperation,
+  createBoard,
+  defaultVisual,
+  parseBoard,
+} from '../board/model';
+import { CloudStore, contents } from '../host/cloud/store';
+import { CloudFiles } from '../host/cloud/provider';
+import { BoardDocument } from '../host/document';
+import { nativeEdit } from './native';
+
+suite('Cloud documents', () => {
+  let root: string;
+  let stores: CloudStore[];
+  setup(async () => {
+    root = await fs.mkdtemp(path.join(tmpdir(), 'bordje-cloud-'));
+    stores = [];
+  });
+  teardown(async () => {
+    for (const store of stores) store.dispose();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  function fixture() {
+    const id = randomUUID();
+    const state = {
+      online: true,
+      revision: 'initial',
+      board: applyOperation(createBoard(randomUUID(), 'Browser'), {
+        type: 'addObject',
+        node: {
+          id: randomUUID(),
+          text: 'Node',
+          objectType: 'Data',
+          file: 'source.ts',
+        },
+        visual: defaultVisual({ x: 0, y: 0 }),
+      }),
+      writes: [] as string[],
+      delay: Promise.resolve(),
+    };
+    async function open(owner = 'alice', reload = () => {}) {
+      const api = new Client(
+        owner,
+        () => {},
+        () => {},
+        async (url, options) => {
+          assert.equal(options.headers['X-Bordje-Account'], owner);
+          if (!state.online) throw new Error('Offline');
+          const { method, body, headers } = options;
+          assert.equal(url, '/v1/boards' + (method === 'POST' ? '' : '/' + id));
+          await state.delay;
+          if (
+            method === 'PUT' &&
+            headers['If-Match'] !== JSON.stringify(state.revision)
+          )
+            return { status: 412, ok: false, json: async () => null };
+          if (body) {
+            state.writes.push(body);
+            state.board = parseBoard(body);
+            state.revision = randomUUID();
+          }
+          return {
+            status: 200,
+            ok: true,
+            json: async () => ({
+              board: state.board,
+              boardId: id,
+              revision: state.revision,
+            }),
+          };
+        },
+      );
+      const store = new CloudStore(root, api, (_, changed) => {
+        if (changed) reload();
+      });
+      stores.push(store);
+      await store.restore();
+      return store;
+    }
+    return { id, state, open };
+  }
+  test('offline recovery is account scoped and stale revisions require explicit reload', async () => {
+    const { id, state, open } = fixture();
+    const store = await open();
+    const board = await store.open(id);
+    state.online = false;
+    await board.edit(contents({ ...state.board, name: 'Offline' }));
+    await board.sync();
+    assert.ok(board.pending);
+    store.dispose();
+    const other = await open('bob');
+    assert.equal(other.boards.size, 0);
+    const files = new CloudFiles(() => store);
+    const uri = files.uri(id);
+    assert.throws(() => new CloudFiles(() => other).entry(uri));
+    files.events.dispose();
+    const restored = await (await open()).open(id);
+    assert.equal(restored.name, 'Offline');
+    state.online = true;
+    state.revision = 'different';
+    await restored.sync();
+    assert.equal(restored.status, 'Conflict');
+    assert.equal(restored.name, 'Offline');
+    assert.equal(state.writes.length, 0);
+    await restored.sync(() => false, true);
+    assert.equal(restored.name, 'Offline');
+    await restored.sync(() => true, true);
+    assert.equal(restored.name, 'Browser');
+    assert.equal(restored.pending, false);
+  });
+  test('create, edit in flight, reconnect and reopen only transfer board data', async () => {
+    const { id, state, open } = fixture();
+    const file = path.join(root, 'source.ts');
+    const secret = randomUUID();
+    await fs.writeFile(file, secret);
+    const store = await open();
+    const board = await store.add(
+      await store.api.snapshot('POST', '', contents(state.board)),
+    );
+    let finish!: () => void;
+    state.delay = new Promise((resolve) => {
+      finish = resolve;
+    });
+    await board.edit(contents({ ...state.board, name: 'First' }));
+    const save = board.sync();
+    await board.edit(contents({ ...state.board, name: 'Second' }));
+    finish();
+    await save;
+    assert.ok(board.pending);
+    await board.sync();
+    assert.equal(state.board.name, 'Second');
+    assert.equal(board.pending, false);
+    assert.equal(state.writes.length, 3);
+    for (const body of state.writes) {
+      assert.ok(body.includes('source.ts'));
+      assert.ok(!body.includes(secret));
+    }
+    assert.equal(await fs.readFile(file, 'utf8'), secret);
+    store.dispose();
+    assert.equal((await (await open()).open(id)).name, 'Second');
+  });
+  test('a late browser response cannot replace local edits or cross a sign-out', async () => {
+    const { id, state, open } = fixture();
+    const store = await open();
+    const board = await store.open(id);
+    let release!: () => void;
+    state.delay = new Promise((resolve) => {
+      release = resolve;
+    });
+    state.board = { ...state.board, name: 'Browser change' };
+    state.revision = randomUUID();
+    const refresh = board.sync();
+    await board.edit(contents({ ...state.board, name: 'Keep me' }));
+    release();
+    await refresh;
+    assert.equal(board.name, 'Keep me');
+    assert.equal(board.pending, true);
+    state.delay = new Promise((resolve) => {
+      release = resolve;
+    });
+    const discard = board.sync(() => true, true);
+    store.dispose();
+    release();
+    await discard;
+    assert.equal((await (await open()).open(id)).name, 'Keep me');
+  });
+  test('damaged cache records stay isolated and cannot be overwritten', async () => {
+    const { id, open } = fixture();
+    const store = await open();
+    await store.open(id);
+    const [name] = await fs.readdir(store.directory);
+    const file = path.join(store.directory, name);
+    await fs.writeFile(file, 'partial');
+    store.dispose();
+    const recovered = await open();
+    await assert.rejects(recovered.open(id), /unreadable/);
+    assert.equal(await fs.readFile(file, 'utf8'), 'partial');
+  });
+  test('native virtual document saves, undoes and reloads a browser edit', async () => {
+    const { id, state, open } = fixture();
+    const store = await open('alice', () => files.refresh(board));
+    const files = new CloudFiles(() => store, 'bordje-cloud-test');
+    const board = await store.open(id);
+    const registration = vscode.workspace.registerFileSystemProvider(
+      'bordje-cloud-test',
+      files,
+    );
+    try {
+      const doc = await vscode.workspace.openTextDocument(files.uri(id));
+      await vscode.window.showTextDocument(doc);
+      const document = new BoardDocument(doc, () => true);
+      await document.replace(doc.version, { ...state.board, name: 'Local' });
+      assert.equal(board.name, 'Local');
+      await nativeEdit(doc, 'undo');
+      await doc.save();
+      assert.equal(board.name, 'Browser');
+      await board.sync();
+      state.board = { ...state.board, name: 'Remote' };
+      state.revision = randomUUID();
+      await board.sync();
+      for (let i = 0; i < 100 && !doc.getText().includes('Remote'); i++)
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.equal(parseBoard(doc.getText()).name, 'Remote');
+    } finally {
+      await vscode.commands.executeCommand(
+        'workbench.action.closeActiveEditor',
+      );
+      registration.dispose();
+      files.events.dispose();
+    }
+  });
+});

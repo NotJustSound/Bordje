@@ -97,6 +97,10 @@ board. At your board limit, you can choose a local board instead. Wait for **Sav
 device with the same account. See [cloud boards and recovery](docs/cloud.md)
 for limits, deletion and what to do if another tab saves first.
 
+In VS Code, choose **Explorer → Bordje Cloud → Sign In** to open these boards
+without creating workspace files. Local boards remain independent. See
+[VS Code sync and recovery](docs/cloud.md#vs-code) for offline access and conflicts.
+
 To work offline, open **bordje.html** in your browser. Get the file from the
 **bordje-standalone** CI artifact or
 [build it locally](docs/development.md#standalone-browser-build).
