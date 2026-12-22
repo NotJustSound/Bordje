@@ -1,5 +1,18 @@
 import { connectLibrary } from './cloud';
 
+function signInWindow() {
+  const width = Math.min(500, window.outerWidth);
+  const height = Math.min(680, window.outerHeight);
+  const left = Math.round(window.screenX + (window.outerWidth - width) / 2);
+  const top = Math.round(window.screenY + (window.outerHeight - height) / 2);
+  // Open a blank window first so a blocked popup can fall back to the link.
+  return window.open(
+    '',
+    '_blank',
+    `popup,width=${width},height=${height},left=${left},top=${top}`,
+  );
+}
+
 function openSignIn(event: MouseEvent) {
   if (
     event.defaultPrevented ||
@@ -10,16 +23,7 @@ function openSignIn(event: MouseEvent) {
     event.altKey
   )
     return;
-  const width = Math.min(500, window.outerWidth);
-  const height = Math.min(680, window.outerHeight);
-  const left = Math.round(window.screenX + (window.outerWidth - width) / 2);
-  const top = Math.round(window.screenY + (window.outerHeight - height) / 2);
-  // Open a blank window first so a blocked popup can fall back to the link.
-  const popup = window.open(
-    '',
-    '_blank',
-    `popup,width=${width},height=${height},left=${left},top=${top}`,
-  );
+  const popup = signInWindow();
   if (!popup) return;
   popup.opener = null;
   const target = popup.document.createElement('a');
@@ -130,6 +134,120 @@ export function connectAccount(bar: HTMLElement) {
   let revision = 0;
   let signingOut = false;
 
+  const methods = bar.querySelector<HTMLElement>('#sign-in-methods')!;
+  const names = { github: 'GitHub', google: 'Google', microsoft: 'Microsoft' };
+  function renderMethods(data?: unknown, current?: unknown) {
+    methods.hidden = true;
+    methods.replaceChildren();
+    if (
+      !Array.isArray(data) ||
+      typeof current !== 'string' ||
+      !data.some((item) => item?.id === current)
+    )
+      return;
+    methods.hidden = false;
+    const heading = document.createElement('h3');
+    heading.textContent = 'Sign-in methods';
+    methods.append(heading);
+    for (const [provider, name] of Object.entries(names)) {
+      const item = data.find((entry) => entry?.provider === provider);
+      const row = document.createElement('div');
+      const text = document.createElement('span');
+      text.textContent = item ? name + ' · ' + item.login : name;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = item ? 'Unlink' : 'Link';
+      button.setAttribute('aria-label', button.textContent + ' ' + name);
+      button.disabled = !!item && data.length === 1;
+      if (button.disabled) button.title = 'Link another sign-in method first.';
+      button.onclick = () => {
+        if (item)
+          void unlink(item.id, name + ' · ' + item.login, item.id === current);
+        else void link(provider, name, current);
+      };
+      row.append(text, button);
+      methods.append(row);
+    }
+  }
+
+  function report(message: string) {
+    error.textContent = message;
+    error.hidden = false;
+  }
+
+  async function link(provider: string, name: string, current: string) {
+    if (
+      !confirm(
+        'Link ' +
+          name +
+          ' to this account? Verify ' +
+          identity +
+          ' first, then choose your ' +
+          name +
+          ' account. Both will have full access to your cloud boards. Existing accounts cannot be merged.',
+      )
+    )
+      return;
+    const popup = signInWindow();
+    if (!popup) return report('Allow popups to link a sign-in method.');
+    popup.opener = null;
+    error.hidden = true;
+    try {
+      const response = await fetch('/v1/identities/' + provider, {
+        method: 'POST',
+        headers: { 'X-Bordje-Identity': current },
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) throw new Error();
+      const { url } = await response.json();
+      const target = new URL(url);
+      if (
+        ![
+          'https://github.com',
+          'https://accounts.google.com',
+          'https://login.microsoftonline.com',
+        ].includes(target.origin)
+      )
+        throw new Error();
+      popup.location.replace(target.href);
+    } catch {
+      popup.close();
+      report('Could not start linking. Check your session and try again.');
+      void restore();
+    }
+  }
+
+  async function unlink(id: string, name: string, active: boolean) {
+    if (active && !library.canLeave()) return;
+    if (
+      !confirm(
+        'Unlink ' +
+          name +
+          '? All sessions using it will end' +
+          (active ? ', including this one' : '') +
+          '. Your boards will stay with the remaining sign-in methods.',
+      )
+    )
+      return;
+    error.hidden = true;
+    try {
+      const response = await fetch('/v1/identities/' + encodeURIComponent(id), {
+        method: 'DELETE',
+        headers: { 'X-Bordje-Account': owner },
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+      });
+      if (response.status !== 204) throw new Error();
+      channel.postMessage('changed');
+    } catch {
+      report(
+        'Could not unlink. Check your sign-in methods and keep at least one linked.',
+      );
+    }
+    await restore();
+  }
+
   function show(message: string, active: boolean, id?: string) {
     if (!active || id) {
       if (owner !== (id ?? '')) error.hidden = true;
@@ -138,7 +256,10 @@ export function connectAccount(bar: HTMLElement) {
       library.identify(id);
       void refreshUsage();
     }
-    if (!active) display();
+    if (!active) {
+      display();
+      renderMethods();
+    }
     remove.hidden = !owner;
     signedIn = active;
     label.textContent = message;
@@ -193,6 +314,10 @@ export function connectAccount(bar: HTMLElement) {
           : '';
       const identity = login ? prefix + login : 'Signed in';
       show(identity, true, user.id);
+      renderMethods(
+        'identities' in user ? user.identities : undefined,
+        'identityId' in user ? user.identityId : undefined,
+      );
       display(
         fullName || login || identity,
         'avatar' in user ? user.avatar : undefined,
@@ -222,7 +347,7 @@ export function connectAccount(bar: HTMLElement) {
             identity +
             '?\n\n' +
             'All its cloud boards will be deleted and all devices signed out. This cannot be undone. Deleted data can remain in database recovery copies for up to seven days.\n\n' +
-            'Your provider account is unaffected. Browser drafts, local recovery copies and downloads stay on your devices.',
+            'All linked sign-in methods will be removed. Your provider accounts are unaffected. Browser drafts, local recovery copies and downloads stay on your devices.',
         )
       )
         return;

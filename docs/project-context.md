@@ -191,7 +191,8 @@ editing through MCP require separate work.
 The optional ignored `Bordje-Cloud/` checkout has independent Git history and
 tooling. The hosted editor checks the same-origin session API on bordje.dev at
 startup and on return to the tab. GitHub, Google and Microsoft sign-in runs in
-a compact popup or separate tab that requests closure after success. Each provider has separate board ownership.
+a compact popup or separate tab that requests closure after success. Board ownership follows a stable account ID. Account settings link providers
+after verification of both identities. Unlinking revokes sessions for that method.
 Signing in alone leaves the draft local. New boards and the first signed-in
 edit of an ordinary draft create cloud boards. A quota fallback stays local
 via an IndexedDB flag stored with the draft. Offline HTML skips authentication.
@@ -214,7 +215,7 @@ snapshots, local downloads, recovery and duplicates carry their own bytes
 within the existing upload limit. HTTPS image links remain text.
 The separate `--local-account` standalone build targets loopback for testing.
 The public checkout builds and tests independently.
-Account deletion removes cloud boards and revokes all sessions for that identity.
+Account deletion removes cloud boards and revokes all sessions for every linked identity.
 The hosted header uses session display names and optional inline raster avatars.
 Account settings request the current board count on demand and after membership changes.
 The hosted privacy policy is embedded in the editor and opens directly at `/?privacy`.

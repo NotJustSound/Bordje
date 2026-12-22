@@ -257,3 +257,70 @@ test('privacy policy opens directly and from Account before and after sign-in', 
     await expect(policy).toBeHidden();
   }
 });
+
+test('Account verifies the current method before linking and protects the last method', async ({
+  page,
+  context,
+}) => {
+  const site = 'https://bordje.dev/';
+  const identities = [{ id: 'first', provider: 'github', login: 'alice' }];
+  await context.route('https://github.com/**', (route) =>
+    route.fulfill({ body: 'Verify GitHub', contentType: 'text/plain' }),
+  );
+  await context.route(site + '**', (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === '/')
+      return route.fulfill({
+        path: 'builds/bordje.html',
+        contentType: 'text/html',
+      });
+    if (path === '/v1/usage')
+      return route.fulfill({ json: { boards: 1, limit: 100 } });
+    if (path === '/v1/session')
+      return route.fulfill({
+        json: {
+          id: 'owner',
+          identityId: 'first',
+          provider: 'github',
+          login: 'alice',
+          identities,
+        },
+      });
+    if (path === '/v1/identities/google') {
+      expect(request.method()).toBe('POST');
+      expect(request.headers()['x-bordje-identity']).toBe('first');
+      return route.fulfill({
+        json: { url: 'https://github.com/login/oauth/authorize' },
+      });
+    }
+    if (path === '/v1/identities/second') {
+      expect(request.method()).toBe('DELETE');
+      expect(request.headers()['x-bordje-account']).toBe('owner');
+      identities.pop();
+      return route.fulfill({ status: 204 });
+    }
+    return route.abort();
+  });
+  await page.goto(site);
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  await expect(button('Unlink GitHub')).toBeDisabled();
+  page.on('dialog', (dialog) => dialog.accept());
+  const popup = context.waitForEvent('page');
+  await button('Link Google').click();
+  const tab = await popup;
+  await expect(tab.locator('body')).toHaveText('Verify GitHub');
+  expect(await tab.evaluate(() => window.opener)).toBeNull();
+  identities.push({ id: 'second', provider: 'google', login: 'Alice Smith' });
+  await tab.close();
+  await page.evaluate(() =>
+    new BroadcastChannel('bordje-session').postMessage('changed'),
+  );
+  await expect(button('Unlink GitHub')).toBeEnabled();
+  await expect(page.locator('#sign-in-methods')).toContainText('Alice Smith');
+  await button('Unlink Google').click();
+  await expect(button('Unlink GitHub')).toBeDisabled();
+  await expect(button('Link Google')).toBeVisible();
+});

@@ -113,6 +113,7 @@
         <progress aria-label="Cloud boards used" hidden></progress>
         <small>Each board can be up to 1 MiB per upload.</small>
       </section>
+      <section id="sign-in-methods" hidden></section>
       <button id="logout" hidden>Sign out</button>
       <button id="delete-account" hidden>Delete account…</button>
       <p role="alert" id="account-error" hidden></p>
@@ -133,8 +134,10 @@
         GitHub, Google or Microsoft verifies your identity. We use a provider
         identifier to keep your boards private. We use your username or display
         name and an available GitHub or Google photo to show which account is
-        active. Each provider creates a separate identity. Bordje does not keep
-        your provider password or access token.
+        active. You can explicitly link verified identities to share one
+        account. We keep the profile and linked identities until you delete the
+        account. Unlinking removes that sign-in method and ends its sessions.
+        Bordje does not keep your provider password or access token.
       </p>
       <p>
         A temporary cookie connects the sign-in tab to this browser for up to
@@ -169,9 +172,10 @@
       <p>
         Boards stay online until you delete them. Download any copies you want
         first. Choose Delete in a board’s menu to remove that board. Account →
-        Delete account removes all your cloud boards and sessions for that
-        identity. There is no undo. Signing in again starts an empty library.
-        Bordje uses Cloudflare’s Free plan. Its database recovery window is
+        Delete account removes your profile, linked identities, cloud boards and
+        all sessions. There is no undo. Signing in again starts an empty
+        library. Bordje uses Cloudflare’s Free plan. Its database recovery
+        window is
         <a
           href="https://developers.cloudflare.com/d1/platform/limits/"
           target="_blank"

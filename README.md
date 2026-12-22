@@ -85,7 +85,7 @@ restores it when you return. As a guest, **New board** and **Open local board** 
 the draft. Clearing site data can remove it.
 
 In **Account**, choose GitHub, Google or Microsoft (including Outlook.com).
-Use the same provider and account each time to access your boards. Authorize
+Use **Sign-in methods** to link another provider to the same boards. Authorize
 Bordje in the new tab and return to the editor to see your account. Choose **Sign out** to
 end the session. Editing works as a guest. Signing in alone leaves the draft local. The first signed-in edit
 saves a private cloud copy. The same browser draft remains visible after sign-out and account
