@@ -80,16 +80,44 @@ function releaseRepo(t) {
       { cwd, encoding: 'utf8', stdio: 'pipe' },
     ).trim();
   mkdirSync(join(cwd, '.changelog'));
-  return { cwd, git, prepare, generate, note, record };
+  const plan = (base) => {
+    writeFileSync(output, '');
+    execFileSync(
+      process.execPath,
+      [fileURLToPath(import.meta.resolve('./prepare-release.mjs')), '--plan'],
+      {
+        cwd,
+        env: {
+          ...process.env,
+          BASE_SHA: base,
+          GITHUB_OUTPUT: output,
+          GITHUB_STEP_SUMMARY: join(cwd, 'summary'),
+        },
+        stdio: 'pipe',
+      },
+    );
+    return readFileSync(output, 'utf8');
+  };
+  return { cwd, git, prepare, generate, note, record, plan };
 }
 
 test('release preparation stamps the runner only and rejects stale reruns', (t) => {
-  const { cwd, git, prepare } = releaseRepo(t);
+  const { cwd, git, prepare, note } = releaseRepo(t);
   assert.throws(() => prepare('bad id'), /publisher ID/);
+  assert.throws(() => prepare(), /Fetch release tags/);
+  writeFileSync(join(cwd, 'CHANGELOG.md'), '# Changelog\n');
+  assert.equal(prepare(), '');
+  note('launch', 'Type: feat\nLaunch.');
+  git('add', '.changelog', 'CHANGELOG.md');
+  git('commit', '-qm', 'Launch');
   assert.equal(prepare(), 'version=1.0.0\n');
   git('tag', 'v1.0.0');
   assert.equal(prepare(), '');
-  git('commit', '--allow-empty', '-qm', 'Next');
+  git('commit', '--allow-empty', '-qm', 'Internal');
+  assert.equal(prepare(), '');
+  note('next', 'Type: fix\nNext.');
+  git('add', '.changelog');
+  git('commit', '-qm', 'Next');
   assert.equal(prepare(), 'version=1.0.1\n');
   const read = (file) => JSON.parse(readFileSync(join(cwd, file), 'utf8'));
   assert.equal(read('package.json').publisher, 'Example');
@@ -204,7 +232,15 @@ test('record only the published snapshot, preserving later changes on main', (t)
 });
 
 test('unmerged releases roll into one PR, cleanup and reruns do not publish', (t) => {
-  const { cwd, git, generate, note, record, prepare } = releaseRepo(t);
+  const {
+    cwd,
+    git,
+    generate,
+    note,
+    record,
+    prepare,
+    plan: releasePlan,
+  } = releaseRepo(t);
   git('tag', 'v1.0.0');
   note('rename', 'Type: feat\nRename.');
   git('add', '.changelog');
@@ -219,6 +255,9 @@ test('unmerged releases roll into one PR, cleanup and reruns do not publish', (t
   assert.throws(() => generate(), /Published release note/);
   git('restore', '.changelog');
   git('commit', '--allow-empty', '-qm', 'Maintenance');
+  assert.equal(prepare(), '');
+  assert.equal(generate(), first);
+  // Preserve historical maintenance releases created by older workflows.
   git('tag', 'v1.0.2');
   writeFileSync(join(cwd, 'package.json'), '{"version":"1.1.0"}');
   note('new', 'Type: feat\nNew feature.');
@@ -240,10 +279,40 @@ test('unmerged releases roll into one PR, cleanup and reruns do not publish', (t
   git('commit', '-qm', 'Record published changelog');
   git('update-ref', main, 'HEAD');
   assert.equal(prepare(), '');
+  assert.equal(releasePlan('HEAD^'), 'docs=true\n');
   assert.equal(generate(), combined);
   assert.equal(git('ls-files', '.changelog').toString(), '');
   git('switch', '-q', '--detach', 'v1.1.0');
   assert.equal(record('1.1.0'), '');
   git('switch', '-q', '--detach', 'v1.0.1');
   assert.equal(record('1.0.1'), '');
+});
+
+test('docs use lightweight checks, internal and mixed changes validate without releasing', (t) => {
+  const { cwd, git, plan, prepare, generate, note } = releaseRepo(t);
+  git('tag', 'v1.0.0');
+  const history = generate();
+  const commit = (file) => {
+    writeFileSync(join(cwd, file), 'Updated');
+    git('add', file);
+    git('commit', '-qm', file);
+  };
+  mkdirSync(join(cwd, 'docs'));
+  commit('docs/guide.md');
+  assert.equal(plan('HEAD^'), 'docs=true\n');
+  assert.equal(plan(''), 'docs=false\n');
+  assert.equal(prepare(), '');
+  commit('internal.test.js');
+  assert.equal(plan('HEAD^'), 'docs=false\n');
+  assert.equal(plan('v1.0.0'), 'docs=false\n');
+  assert.equal(prepare(), '');
+  assert.equal(generate(), history);
+  assert.throws(() => generate('1.0.0'), /unpublished note/);
+  assert.equal(git('diff', '--name-only').toString(), '');
+  note('fix', 'Type: fix\nFix.');
+  git('add', '.changelog');
+  git('commit', '-qm', 'Pending release');
+  commit('README.md');
+  assert.equal(plan('HEAD^'), 'docs=false\n');
+  assert.equal(prepare(), 'version=1.0.1\n');
 });

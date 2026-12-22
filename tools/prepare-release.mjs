@@ -50,7 +50,7 @@ const categories = new Map([
   ['change', 'Improvements'],
 ]);
 
-function pendingNotes() {
+function readNotes() {
   if (!existsSync('.changelog')) return [];
   if (!lstatSync('.changelog').isDirectory())
     throw new Error('Expected a .changelog directory');
@@ -92,53 +92,37 @@ function section(version, notes) {
   return `## ${version}\n\n${groups.join('\n\n') || '- Maintenance release.'}`;
 }
 
-// A changelog PR can land after another release. Compare the entire range
-// since publication so a failed or paused feature build is never skipped.
-function alreadyPublished(latest) {
-  if (git('rev-parse', `${latest}^{commit}`) === git('rev-parse', 'HEAD'))
-    return true;
-  const changes = git(
-    'diff',
-    '--name-status',
-    '--no-renames',
-    latest,
-    'HEAD',
-  ).split('\n');
-  return (
-    changes.includes('M\tCHANGELOG.md') &&
-    changes.every(
-      (line) =>
-        line === 'M\tCHANGELOG.md' || /^D\t\.changelog\/[\w-]+\.md$/.test(line),
-    )
-  );
-}
-
-function generateChangelog(releaseVersion) {
+// A published note can still be present while its cleanup PR is open.
+function releaseState() {
   const tags = releaseTags('--merged', 'HEAD');
+  const pending = new Map(readNotes().map((note) => [note.path, note]));
   const history = readFileSync('CHANGELOG.md', 'utf8');
   const baseline = history.match(
     /^# Changelog\r?\n\r?\n## (\d+\.\d+\.\d+)\r?$/m,
   )?.[1];
-  const start = tags.indexOf(`v${baseline}`);
-  if (start < 0)
+  if (!baseline && history.trim() !== '# Changelog')
+    throw new Error('Invalid changelog history');
+  const start = baseline ? tags.indexOf(`v${baseline}`) : tags.length;
+  if (baseline && start < 0)
     throw new Error('Fetch release tags for the changelog history');
 
-  const pending = new Map(pendingNotes().map((note) => [note.path, note]));
   const sections = [];
   // Only bridge releases whose changelog PR has not reached this checkout yet.
   for (let i = start - 1; i >= 0; i--) {
-    const paths = git(
-      'diff',
-      '--name-only',
-      '--no-renames',
-      '--diff-filter=A',
-      tags[i + 1],
-      tags[i],
-      '--',
-      '.changelog',
-    )
-      .split('\n')
-      .filter(Boolean);
+    const previous = tags[i + 1];
+    const added = previous
+      ? git(
+          'diff',
+          '--name-only',
+          '--no-renames',
+          '--diff-filter=A',
+          previous,
+          tags[i],
+          '--',
+          '.changelog',
+        )
+      : git('ls-tree', '-r', '--name-only', tags[i], '--', '.changelog');
+    const paths = added.split('\n').filter(Boolean);
     const notes = paths.map((path) => {
       const note = pending.get(path);
       if (!note || git('diff', '--name-only', tags[i], '--', path))
@@ -149,11 +133,18 @@ function generateChangelog(releaseVersion) {
     sections.unshift(section(tags[i].slice(1), notes));
   }
 
-  const latest = tags[0];
-  if (pending.size || !alreadyPublished(latest)) {
+  if (baseline) sections.push(history.slice(history.indexOf('## ')).trim());
+  return { latest: tags[0], pending, sections };
+}
+
+function generateChangelog(releaseVersion) {
+  const { latest, pending, sections } = releaseState();
+  if (releaseVersion && !pending.size)
+    throw new Error('Release requires an unpublished note');
+  if (pending.size) {
     const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
     const version =
-      releaseVersion || nextVersion(manifest.version, latest.slice(1));
+      releaseVersion || nextVersion(manifest.version, latest?.slice(1));
     if (releaseVersion && releaseVersion !== manifest.version)
       throw new Error('Release version does not match the package');
     sections.unshift(section(version, [...pending.values()]));
@@ -161,11 +152,7 @@ function generateChangelog(releaseVersion) {
   mkdirSync('builds', { recursive: true });
   writeFileSync(
     'builds/CHANGELOG.md',
-    [
-      '# Changelog',
-      ...sections,
-      history.slice(history.indexOf('## ')).trim(),
-    ].join('\n\n') + '\n',
+    ['# Changelog', ...sections].join('\n\n') + '\n',
   );
 }
 
@@ -182,8 +169,9 @@ function prepareRelease(publisher) {
     const released = git('rev-parse', `refs/tags/${latest}^{commit}`);
     // Refuse to publish a rerun of an older or unrelated commit.
     git('merge-base', '--is-ancestor', released, 'HEAD');
-    if (alreadyPublished(latest)) return;
+    if (released === git('rev-parse', 'HEAD')) return;
   }
+  if (!releaseState().pending.size) return;
 
   const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
   const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
@@ -195,11 +183,48 @@ function prepareRelease(publisher) {
   appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
 }
 
+function documentationOnly(base, pendingCount, latest) {
+  if (pendingCount || !base || /^0+$/.test(base)) return false;
+  const changes = git(
+    'diff',
+    '--name-status',
+    '--no-renames',
+    base,
+    'HEAD',
+  ).split('\n');
+  const cleanup = changes.includes('M\tCHANGELOG.md');
+  return changes.every((line) => {
+    if (
+      /^[AMD]\t(?:(?:AGENTS|CONTRIBUTING|README|SECURITY|CHANGELOG)\.md|docs\/.+\.md)$/.test(
+        line,
+      )
+    )
+      return true;
+    if (!cleanup || !latest || !/^D\t\.changelog\/[\w-]+\.md$/.test(line))
+      return false;
+    const path = line.split('\t')[1];
+    return !git('diff', '--name-only', latest, base, '--', path);
+  });
+}
+
+function planValidation() {
+  const { latest, pending } = releaseState();
+  const docs = documentationOnly(process.env.BASE_SHA, pending.size, latest);
+  appendFileSync(process.env.GITHUB_OUTPUT, `docs=${docs}\n`);
+  appendFileSync(
+    process.env.GITHUB_STEP_SUMMARY,
+    `**Validation** — ${docs ? 'Documentation' : 'Full'}\n\n` +
+      `**Unpublished notes** — ${pending.size}\n\n` +
+      `**Release** — ${pending.size ? 'Eligible on main when publishing is enabled' : 'No release'}\n`,
+  );
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   if (process.argv[2] === '--changelog')
     generateChangelog(process.env.BORDJE_RELEASE_VERSION);
+  else if (process.argv[2] === '--plan') planValidation();
   else prepareRelease(process.env.MARKETPLACE_PUBLISHER);
 }

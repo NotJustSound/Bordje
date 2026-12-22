@@ -55,7 +55,10 @@ participate. Group-template definitions remain separate and are preserved.
 - Use Node.js 22 and npm. Commit `package-lock.json`; use `npm ci` for a checkout.
 - Add each user-facing change in a new, uniquely named `.changelog/<slug>.md`.
   Start with `Type: feat`, `fix`, `perf`, `change` or `breaking`, then a blank
-  line and one short paragraph. Preview with `npm run changelog`. Leave
+  line and one short paragraph describing the benefit to users. These entries
+  trigger publication. Keep developer details, tests, internal refactors, CI
+  and documentation-only changes in Git history. Include release impact in PRs.
+  Preview with `npm run changelog`. Leave
   `CHANGELOG.md` and published notes to the post-publication changelog PR.
 - Follow [release versioning and board compatibility](docs/development.md#release-versioning-and-board-compatibility)
   when preparing releases: patch for small features/fixes, minor for larger

@@ -167,16 +167,18 @@ CI checks pull requests and GitHub
 merge groups before release. The [merge queue](development.md#merge-queue)
 requires separate repository configuration.
 
+CI reports release impact from unpublished notes. Known documentation-only
+changes and published note cleanup get formatting and changelog validation
+when no release is pending. Other changes run full checks.
 CI runs minimum and stable VS Code tests in separate jobs, alongside a Canvas
 and package job checking sources, packaging the extension and testing development
 and production browser bundles. With the `MARKETPLACE_PUBLISHER` repository
-variable set, passing pushes to `main` publish the tested VSIX via Trusted
+variable set, passing pushes to `main` with unpublished notes publish the tested VSIX via Trusted
 Publishing. CI derives patch numbers from release tags and tags the published
 commit without writing a version commit. The root `CHANGELOG.md`
 holds release history. Packaging groups typed `.changelog/*.md` entries into
 `builds/CHANGELOG.md` for the VSIX. After tagging, CI updates a rolling
-changelog PR branch with that file and removes processed entries. Merging
-only this update skips publication. See [release setup](development.md#marketplace-publishing).
+changelog PR branch with that file and removes processed entries. See [release setup](development.md#marketplace-publishing).
 
 ## Deferred work
 
