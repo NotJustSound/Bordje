@@ -260,6 +260,7 @@ export class ImageImports implements vscode.Disposable {
     position: Position,
     send: (message: HostMessage) => void,
     done: Pending['done'],
+    clipboardBytes?: Uint8Array,
   ): Promise<void> {
     if (this.pending.has(panel)) {
       await done('An image import is already pending.');
@@ -276,14 +277,19 @@ export class ImageImports implements vscode.Disposable {
     this.pending.set(panel, pending);
     try {
       document.requireRevision(revision);
-      const source = await this.choose();
-      if (this.pending.get(panel) !== pending) return;
-      if (!source) {
-        this.disposePanel(panel);
-        await done();
-        return;
+      if (clipboardBytes) {
+        const bytes = Buffer.from(clipboardBytes);
+        pending.image = { bytes, info: inspectImage(bytes) };
+      } else {
+        const source = await this.choose();
+        if (this.pending.get(panel) !== pending) return;
+        if (!source) {
+          this.disposePanel(panel);
+          await done();
+          return;
+        }
+        pending.image = await readImageFile(source);
       }
-      pending.image = await readImageFile(source);
       if (this.pending.get(panel) !== pending) return;
       document.requireRevision(revision);
       pending.timer = setTimeout(() => {

@@ -210,6 +210,34 @@ test('standalone downloads the focused edit and treats workspace references as d
   });
 });
 
+test('standalone paste embeds an image file without a web address', async ({
+  page,
+}) => {
+  const jpeg = await readFile('src/test/fixtures/images/sample.jpg');
+  await page.locator('.canvas').evaluate((canvas, bytes) => {
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], 'photo.jpg', { type: 'image/jpeg' }));
+    canvas.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, new Uint8Array(jpeg));
+  await expect(page.locator('.object-image')).toHaveJSProperty(
+    'naturalWidth',
+    8,
+  );
+  const saved = await download(page);
+  expect(saved.nodes[0].image).toMatch(/^data:image\/png;base64,/);
+  await open(page, JSON.stringify(saved));
+  await expect(page.locator('.object-image')).toHaveJSProperty(
+    'naturalHeight',
+    4,
+  );
+});
+
 test('standalone paste renders HTTPS images and saves only the URL', async ({
   page,
 }) => {

@@ -64,6 +64,7 @@ independent opacity and theme-aware automatic contrast on either side.
 The VS Code host validates webview messages and owns mutations through native document
 edits with Undo/Redo. Explicit image import creates bounded, validated immutable
 managed assets; ordinary edits never write or delete them.
+Pasting screenshots and image files uses the same importer as the file picker.
 Pasting web images stores HTTPS links. The webview loads them on paste or explicit
 approval in that view. The host resolves only managed image paths.
 User-requested image export writes only to validated destinations.

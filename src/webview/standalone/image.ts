@@ -18,8 +18,14 @@ function chooseImage() {
   });
 }
 
-export async function importImage(board: Board, position: Position) {
-  const file = await chooseImage();
+export async function importImage(
+  board: Board,
+  position: Position,
+  clipboardBytes?: Uint8Array<ArrayBuffer>,
+) {
+  const file = clipboardBytes
+    ? new Blob([clipboardBytes])
+    : await chooseImage();
   if (!file) return;
   invariant(
     file.size <= imageAssetLimits.bytes,

@@ -118,7 +118,9 @@ async function fixture(page: Page) {
     }
     if (message.type !== 'intent') return;
     if (message.intent.type === 'importImage') {
-      const bytes = await readFile(`src/test/fixtures/images/${source}`),
+      const bytes = message.intent.clipboardBytes
+          ? Buffer.from(message.intent.clipboardBytes)
+          : await readFile(`src/test/fixtures/images/${source}`),
         info = inspectImage(bytes),
         token = randomUUID();
       pending.set(token, {
@@ -788,6 +790,40 @@ test('Group export includes descendants, routed connectors and detached labels w
   expect(host.errors).toEqual([]);
 });
 
+test('paste a screenshot without HTML as a managed image and undo it', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  const png = await page.screenshot({
+    clip: { x: 0, y: 0, width: 240, height: 120 },
+  });
+  await page.locator('.canvas').evaluate((canvas, bytes) => {
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], 'image.png', { type: 'image/png' }));
+    canvas.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, new Uint8Array(png));
+  const image = page.locator('.object-image');
+  await expect(image).toHaveJSProperty('naturalWidth', 240);
+  const node = host.board().nodes[0];
+  expect(node.image).toMatch(/^bordje\.assets\/images\/.*\.png$/);
+  expect(host.assets[node.image!].src).toBe(
+    'data:image/png;base64,' + png.toString('base64'),
+  );
+  await page.locator('.canvas').focus();
+  await page.keyboard.press('Control+z');
+  await expect(image).toHaveCount(0);
+  await page.keyboard.press('Control+Shift+z');
+  await expect(image).toHaveJSProperty('naturalHeight', 120);
+  expect(host.board().nodes[0].image).toBe(node.image);
+  expect(host.errors).toEqual([]);
+});
+
 test('paste web images as links, keep native Undo and skip managed import', async ({
   page,
 }) => {
@@ -803,6 +839,7 @@ test('paste web images as links, keep native Undo and skip managed import', asyn
   await page.locator('.canvas').focus();
   await page.locator('.canvas').evaluate((canvas) => {
     const data = new DataTransfer();
+    data.items.add(new File(['pixels'], 'image.png', { type: 'image/png' }));
     data.setData(
       'text/html',
       '<a href="https://example.org/"><img src="https://example.org/photo?id=1&amp;size=2"></a>',
