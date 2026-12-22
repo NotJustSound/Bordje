@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.24
+
+- Maintenance release.
+
 ## 1.0.23
 
 ### Features
