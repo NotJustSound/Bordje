@@ -227,6 +227,47 @@
         "command": "bordje.copyCreateTypesPrompt",
         "title": "Copy Create Types Prompt",
         "category": "Bordje"
+      },
+      {
+        "command": "bordje.signIn",
+        "title": "Sign In",
+        "category": "Bordje"
+      },
+      {
+        "command": "bordje.signOut",
+        "title": "Sign Out",
+        "category": "Bordje"
+      },
+      {
+        "command": "bordje.newCloudBoard",
+        "title": "New Cloud Board",
+        "category": "Bordje"
+      },
+      {
+        "command": "bordje.openCloudBoard",
+        "title": "Open Cloud Board",
+        "category": "Bordje"
+      },
+      {
+        "command": "bordje.saveCopyToCloud",
+        "title": "Save Copy to Cloud",
+        "category": "Bordje"
+      },
+      {
+        "command": "bordje.saveLocalCopy",
+        "title": "Save Local Copy",
+        "category": "Bordje"
+      },
+      {
+        "command": "bordje.syncCloud",
+        "title": "Sync Cloud Board",
+        "category": "Bordje"
+      },
+      {
+        "command": "bordje.refreshCloud",
+        "title": "Refresh Cloud Boards",
+        "category": "Bordje",
+        "icon": "$(refresh)"
       }
     ],
     "customEditors": [
@@ -254,7 +295,25 @@
         "fileMatch": "bordje.types.json",
         "url": "./schemas/bordje-types.schema.json"
       }
-    ]
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "bordje.cloud",
+          "name": "Bordje Cloud",
+          "visibility": "collapsed"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "bordje.refreshCloud",
+          "when": "view == bordje.cloud",
+          "group": "navigation"
+        }
+      ]
+    }
   },
   "scripts": {
     "build:standalone": "tsc -p tsconfig.webview.json && node esbuild.mjs --standalone",
@@ -313,5 +372,8 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"
-  }
+  },
+  "activationEvents": [
+    "onFileSystem:bordje-cloud"
+  ]
 }

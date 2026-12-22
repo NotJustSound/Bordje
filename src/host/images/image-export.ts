@@ -23,11 +23,14 @@ export async function saveBoardImage(
   const uri = await choose({
     title: 'Export board image',
     saveLabel: 'Export',
-    defaultUri: document.text.uri.with({
-      path:
-        document.text.uri.path.replace(/(?:\.bordje)?\.json$/, '') +
-        `.${image.format}`,
-    }),
+    defaultUri:
+      document.text.uri.scheme === 'bordje-cloud'
+        ? undefined
+        : document.text.uri.with({
+            path:
+              document.text.uri.path.replace(/(?:\.bordje)?\.json$/, '') +
+              `.${image.format}`,
+          }),
     filters:
       image.format === 'png' ? { PNG: ['png'] } : { JPG: ['jpg', 'jpeg'] },
   });

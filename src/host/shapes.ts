@@ -93,14 +93,17 @@ export class ShapeLibraries {
         return [] as CustomShape[];
       });
     const personal = await read(this.personal()),
-      project = await read(this.project(files));
+      project = files.root ? await read(this.project(files)) : [];
     const shapes = [
       ...new Map(
         [...personal, ...project].map((shape) => [shape.id, shape]),
       ).values(),
     ];
     const configured = vscode.workspace
-      .getConfiguration('bordje', vscode.Uri.file(files.root))
+      .getConfiguration(
+        'bordje',
+        files.root ? vscode.Uri.file(files.root) : undefined,
+      )
       .get<unknown>('toolbarShapes');
     const toolbar = configuredToolbar(configured).filter(
       (id) =>

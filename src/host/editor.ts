@@ -63,7 +63,17 @@ export const viewType = 'bordje.boardEditor';
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
+function boardFolder(uri: vscode.Uri) {
+  if (uri.scheme !== 'bordje-cloud')
+    return vscode.workspace.getWorkspaceFolder(uri);
+  const folders = vscode.workspace.workspaceFolders;
+  return folders?.length === 1 && folders[0].uri.scheme === 'file'
+    ? folders[0]
+    : undefined;
+}
 export function workspaceFiles(uri: vscode.Uri): WorkspaceFiles {
+  if (uri.scheme === 'bordje-cloud')
+    return new WorkspaceFiles(boardFolder(uri)?.uri.fsPath ?? '');
   const folder = vscode.workspace.getWorkspaceFolder(uri);
   invariant(
     uri.scheme === 'file' && folder?.uri.scheme === 'file',
@@ -240,6 +250,7 @@ export class BoardEditor
         document: new BoardDocument(
           text,
           () =>
+            text.uri.scheme === 'bordje-cloud' ||
             vscode.workspace
               .getConfiguration('bordje', text.uri)
               .get<boolean>('saveOnEdit', true),
@@ -313,6 +324,7 @@ export class BoardEditor
     try {
       const board = parseBoard(text.getText());
       const files = workspaceFiles(text.uri);
+      if (text.uri.scheme === 'bordje-cloud') panel.title = '☁ ' + board.name;
       const missing = await Promise.all(
         allObjects(board)
           .filter((node) => node.file !== undefined)
@@ -550,7 +562,17 @@ export class BoardEditor
     }
     const files = workspaceFiles(document.text.uri);
     if (intent.type === 'renameBoard') {
-      await document.rename(revision, files, intent.name);
+      if (document.text.uri.scheme === 'bordje-cloud') {
+        const name = intent.name.trim();
+        invariant(
+          name && name.length <= 256,
+          'Choose a board name up to 256 characters.',
+        );
+        await document.replace(revision, {
+          ...parseBoard(document.text.getText()),
+          name,
+        });
+      } else await document.rename(revision, files, intent.name);
       return;
     }
     const board = parseBoard(document.text.getText());
@@ -1013,9 +1035,7 @@ export class BoardEditor
     }
     const sessions: Session[] = [];
     for (const session of this.sessions.values()) {
-      const folder = vscode.workspace.getWorkspaceFolder(
-        session.document.text.uri,
-      );
+      const folder = boardFolder(session.document.text.uri);
       if (
         folder?.uri.scheme === 'file' &&
         (await realpath(folder.uri.fsPath)) === root
@@ -1033,7 +1053,10 @@ export class BoardEditor
               return '(invalid board)';
             }
           })(),
-          path: path.relative(root, session.document.text.uri.fsPath),
+          path:
+            session.document.text.uri.scheme === 'bordje-cloud'
+              ? session.document.text.uri.toString()
+              : path.relative(root, session.document.text.uri.fsPath),
         })),
       };
     const input = toolArgs(args);

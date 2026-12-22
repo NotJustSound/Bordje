@@ -20,6 +20,10 @@ export class WorkspaceFiles {
 
   relative(absolute: string): string {
     invariant(
+      this.root,
+      'Open a single local workspace folder to use file links.',
+    );
+    invariant(
       inside(this.root, absolute),
       'Choose a file inside this board’s workspace folder.',
     );
@@ -38,6 +42,10 @@ export class WorkspaceFiles {
     invariant(
       isRelativePath(relative),
       'Use a normalized workspace-relative path, such as src/main.ts.',
+    );
+    invariant(
+      this.root,
+      'Open a single local workspace folder to use workspace files.',
     );
     const root = await fs.realpath(this.root);
     const target = path.resolve(this.root, relative);

@@ -190,8 +190,13 @@ startup and on return to the tab. GitHub, Google and Microsoft sign-in runs in
 a compact popup or separate tab that requests closure after success. Each provider has separate board ownership.
 Signing in alone leaves the draft local. New boards and the first signed-in
 edit of an ordinary draft create cloud boards. A quota fallback stays local
-via an IndexedDB flag stored with the draft. Offline HTML and
-VS Code skip authentication. See `docs/cloud.md` for the session contract
+via an IndexedDB flag stored with the draft. Offline HTML skips authentication.
+VS Code optionally pairs through a browser code and stores its own session in SecretStorage.
+The Explorer view opens account-scoped `bordje-cloud:` documents through a virtual
+filesystem and the existing text editor. Saved edits reach the workspace's private
+extension cache before debounced conditional writes. The hosted and extension
+clients share snapshot validation and request semantics in `src/board/cloud.ts`.
+Cloud file links and AI access require one local workspace folder. See `docs/cloud.md` for the session contract
 and board API. The hosted top bar opens the Account settings tab and a Boards
 dialog with local actions and a private gallery. Visible cards render one at a
 time in a separate read-only React Flow tree using the image inspector.

@@ -1,3 +1,4 @@
+import { registerCloud } from './host/cloud';
 import { registerAiSetupCommand } from './host/ai/ai-connection';
 import * as vscode from 'vscode';
 import { BoardEditor, newBoard, viewType } from './host/editor';
@@ -29,4 +30,9 @@ export async function activate(
       );
     }),
   );
+  await registerCloud(context).catch((error: unknown) => {
+    void vscode.window.showWarningMessage(
+      'Bordje Cloud unavailable: ' + String(error),
+    );
+  });
 }
