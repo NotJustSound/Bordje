@@ -316,6 +316,7 @@
     }
   },
   "scripts": {
+    "cleanup:worktrees": "node tools/cleanup-worktrees.mjs",
     "build:standalone": "tsc -p tsconfig.webview.json && node esbuild.mjs --standalone",
     "build": "npm run typecheck && node esbuild.mjs",
     "build:production": "npm run typecheck && node esbuild.mjs --production",

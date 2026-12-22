@@ -319,3 +319,35 @@ recovery. Dependencies are pinned and all webview assets are bundled locally.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) and
 [project context](project-context.md) for conventions and deferred decisions.
+
+## Optional Linux worktree cleanup
+
+Run `npm run cleanup:worktrees` to preview the current repository. Add
+`-- --apply` to remove eligible sibling `bordje-*` worktrees with Git,
+keeping local branches. Requires GNU find, lsof and authenticated GitHub
+CLI access. Only conventionally named topic branches with an exact matching
+merged PR into main and no open PR qualify. The script skips locked and
+detached trees, local changes, ongoing Git operations, activity in the last
+72 hours (file and HEAD log timestamps), and open files reported by lsof
+for the current user. Failed checks preserve the worktree.
+
+Treat node_modules, .vscode-test, test-results, compiled JS/CSS in dist and
+out, and standard packages in builds as disposable. Other ignored content,
+including .local, blocks removal. Move evidence you want to keep outside the
+worktree. An editor can hold a buffer without an open file descriptor.
+Use `git worktree lock <path>` to retain a checkout and unlock it when done.
+
+For a primary checkout at ~/Dev/Bordje with Node 22 at /usr/bin/node,
+install a stable copy independent of the current branch. Adjust the service
+paths first for other installations. Repeat installation after script updates.
+
+```sh
+install -Dm644 tools/cleanup-worktrees.mjs ~/.local/lib/bordje/cleanup-worktrees.mjs
+install -Dm644 -t ~/.config/systemd/user tools/systemd/bordje-cleanup.{service,timer}
+systemctl --user daemon-reload
+systemctl --user enable --now bordje-cleanup.timer
+```
+
+The timer runs daily at 04:00 local time and catches up on missed runs.
+Inspect logs with `journalctl --user -u bordje-cleanup.service` or stop future
+runs with `systemctl --user disable --now bordje-cleanup.timer`.
