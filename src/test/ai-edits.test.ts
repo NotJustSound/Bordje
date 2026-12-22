@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
 import { createBoard, parseBoard, serializeBoard } from '../board/model';
+import type { ClientMessage, HostMessage } from '../board/protocol/messages';
 import { emptyCatalog } from '../board/legend/types';
 import { BoardDocument } from '../host/document';
 import {
@@ -16,6 +17,81 @@ import { BoardEditor } from '../host/editor';
 import { BoardConnection } from '../mcp/connection';
 import { nativeEdit } from './native';
 import { WorkspaceFiles } from '../host/files';
+
+function waitForMessage<T>(
+  panel: vscode.WebviewPanel,
+  description: string,
+  match: (message: ClientMessage) => T | undefined,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const listener = panel.webview.onDidReceiveMessage(
+      (message: ClientMessage) => {
+        const result = match(message);
+        if (result === undefined) return;
+        clearTimeout(timer);
+        listener.dispose();
+        resolve(result);
+      },
+    );
+    const timer = setTimeout(() => {
+      listener.dispose();
+      reject(
+        new Error(`Timed out waiting for ${panel.title} to ${description}`),
+      );
+    }, 5000);
+  });
+}
+
+function openCanvas(
+  editor: BoardEditor,
+  document: vscode.TextDocument,
+  panel: vscode.WebviewPanel,
+) {
+  const ready = waitForMessage(panel, 'send ready', (message) =>
+    message.type === 'ready' ? true : undefined,
+  );
+  editor.resolveCustomTextEditor(document, panel);
+  return ready;
+}
+
+// "ready" only means the message listener is installed. A small capture checks
+// the revision before and after rendering, including two animation frames.
+async function waitForRender(panel: vscode.WebviewPanel, revision: number) {
+  const deadline = Date.now() + 5000;
+  for (;;) {
+    const requestId = randomUUID();
+    const response = waitForMessage(
+      panel,
+      `render revision ${revision}`,
+      (message) =>
+        message.type === 'boardImage' && message.requestId === requestId
+          ? message
+          : undefined,
+    );
+    void panel.webview.postMessage({
+      type: 'viewBoard',
+      requestId,
+      revision,
+      plan: {
+        bounds: { x: 0, y: 0, width: 32, height: 32 },
+        width: 32,
+        height: 32,
+        scale: 1,
+      },
+    } satisfies HostMessage);
+    const result = await response;
+    if (result.data) return;
+    if (
+      Date.now() >= deadline ||
+      !result.error?.startsWith('The canvas changed or has an active edit')
+    ) {
+      assert.fail(
+        `${panel.title} failed to render revision ${revision}: ${result.error}`,
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
 
 suite('Native AI edits', () => {
   let directory: string;
@@ -572,22 +648,11 @@ suite('Native AI edits', () => {
       vscode.ViewColumn.Two,
       {},
     );
-    const ready = new Promise<void>((resolve) => {
-      const listener = b.webview.onDidReceiveMessage((message: unknown) => {
-        if (
-          typeof message === 'object' &&
-          message !== null &&
-          'type' in message &&
-          message.type === 'ready'
-        ) {
-          listener.dispose();
-          resolve();
-        }
-      });
-    });
     try {
-      editor.resolveCustomTextEditor(document, a);
-      editor.resolveCustomTextEditor(document, b);
+      await Promise.all([
+        openCanvas(editor, document, a),
+        openCanvas(editor, document, b),
+      ]);
       await editor.ensureBridge();
       const root = vscode.workspace.workspaceFolders![0].uri.fsPath;
       const connection = new BoardConnection(editor.bridge.directory, root);
@@ -640,7 +705,11 @@ suite('Native AI edits', () => {
         ids: [parseBoard(document.getText()).nodes[0].id],
       });
       assert.ok(JSON.stringify(inspected).includes('blockedBy'));
-      await ready;
+      // The bridge may select either visible split.
+      await Promise.all([
+        waitForRender(a, refreshed.revision),
+        waitForRender(b, refreshed.revision),
+      ]);
       const image = (await connection.call('view_board', {
         boardHandle,
         revision: document.version,
@@ -660,26 +729,17 @@ suite('Native AI edits', () => {
       );
       // Exercise dismissal through the real webview/host boundary, then create
       // a fresh webview document while the other split keeps the session alive.
-      const feedback = (panel: vscode.WebviewPanel, dismiss = false) =>
-        new Promise<string[]>((resolve) => {
-          const probeId = randomUUID();
-          const listener = panel.webview.onDidReceiveMessage(
-            (value: unknown) => {
-              if (
-                typeof value === 'object' &&
-                value !== null &&
-                'type' in value &&
-                value.type === 'selection' &&
-                'ids' in value &&
-                Array.isArray(value.ids) &&
-                value.ids[0] === probeId
-              ) {
-                listener.dispose();
-                resolve(value.ids.slice(1) as string[]);
-              }
-            },
-          );
-          panel.webview.html = `<script>
+      const feedback = (panel: vscode.WebviewPanel, dismiss = false) => {
+        const probeId = randomUUID();
+        const response = waitForMessage(
+          panel,
+          dismiss ? 'dismiss AI feedback' : 'report reopened AI feedback',
+          (message) =>
+            message.type === 'selection' && message.ids[0] === probeId
+              ? message.ids.slice(1)
+              : undefined,
+        );
+        panel.webview.html = `<script>
             const api = acquireVsCodeApi();
             const editToDismiss = ${JSON.stringify(dismiss ? applied.id : null)};
             let dismissRequested = false;
@@ -699,8 +759,9 @@ suite('Native AI edits', () => {
             });
             api.postMessage({type:'ready'});
           </script>`;
-          panel.reveal(panel.viewColumn);
-        });
+        panel.reveal(panel.viewColumn);
+        return response;
+      };
       const beforeDismiss = document.getText();
       assert.deepEqual(await feedback(b, true), []);
       a.dispose();
@@ -710,7 +771,7 @@ suite('Native AI edits', () => {
         vscode.ViewColumn.One,
         {},
       );
-      editor.resolveCustomTextEditor(document, a);
+      await openCanvas(editor, document, a);
       assert.deepEqual(await feedback(a), []);
       assert.equal(document.getText(), beforeDismiss);
       const retained = (await connection.call('read_board', {
