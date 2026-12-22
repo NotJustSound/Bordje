@@ -74,6 +74,12 @@ Use `npm run format` before committing. Keep changes scoped to the current miles
 Add tests for meaningful behavior and keep documentation accurate. Update
 `docs/project-context.md` when decisions or project structure change.
 
+Choose the release impact in the PR template. CI uses unpublished notes as
+the release signal. Describe what changes for extension users. Keep implementation
+details in commits and PRs. Tests, internal refactoring, formatting, CI and
+documentation alone need no entry. Include a dependency update only when it
+delivers a benefit to users.
+
 For each user-facing change, add a new file such as
 `.changelog/rename-board.md` to the PR. Choose a unique filename using letters,
 digits, hyphens or underscores. Write one short paragraph for users.

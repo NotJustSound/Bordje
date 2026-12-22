@@ -40,7 +40,15 @@ headless Linux can use
 `xvfb-run -a npm test`. Use `VSCODE_TEST_VERSION=stable npm test` for current stable.
 Browser tests require `npx playwright install chromium`; an existing Chromium can
 be selected with `BORDJE_CHROMIUM_PATH=/path/to/chrome npm run test:browser`.
-CI runs extension-host tests on minimum and stable VS Code, plus browser tests
+CI first validates release notes and reports the number still unpublished.
+With no pending notes, changes confined to Markdown under `docs/` or the root
+README, AGENTS, CONTRIBUTING, SECURITY and CHANGELOG Markdown files get
+formatting checks in **Canvas and package**. This includes removing published
+notes alongside their changelog update. Both VS Code jobs report the skip
+under their usual names. Mixed changes, unknown paths, manual runs and any
+pending release get full validation.
+
+Full CI runs extension-host tests on minimum and stable VS Code, plus browser tests
 against both development and production bundles.
 It runs on pull requests, merge groups and pushes to `main`, with a manual trigger for other
 branches once the workflow is on `main`. The **VS Code 1.82.0** and **VS Code stable**
@@ -163,14 +171,15 @@ release tags. Run `git fetch --tags` to refresh them. Both commands generate
 `builds/CHANGELOG.md` without changing tracked files. Local previews include
 untracked notes and predict the next version. The local VSIX keeps the series
 version. Marketplace packaging uses the prepared version for both the manifest
-and the changelog. Releases without notes get a maintenance entry.
+and the changelog. Without pending entries the preview keeps published history
+and adds no new version.
 
 After publication and tagging, **Record published changelog** takes the same
 Markdown file from the tested VSIX artifact and updates
 `automation/release-changelog`. This branch is reserved for CI. It removes
 only entries that still match the released snapshot, preserving later changes
 on `main`. CI opens or updates one PR. Review it and squash merge through the
-normal queue. A changelog-only merge runs checks and skips publication.
+normal queue. Recording published entries creates no release of its own.
 If another release ships first, packaging uses the tags since the latest
 heading to keep each outstanding entry under its original version.
 
@@ -226,13 +235,16 @@ publishing until a repository administrator enables releases. To set up:
    repository variable `MARKETPLACE_PUBLISHER` to the registered ID. This enables
    releases and overrides the default publisher for release builds. Remove the
    variable to pause publishing.
-5. The next push to `main` runs the release. To launch from an existing commit,
+5. A push to `main` with unpublished notes triggers a release. To retry from
+   an existing commit with pending notes,
    use **Actions → CI → Run workflow**, select `main` and check **Publish**.
    Pull requests and ordinary manual runs only validate the change.
 
-With no release tags the first build publishes **1.0.0**. Each subsequent
-successful push to `main` publishes one patch, including documentation changes
-except for recording the changelog alone.
+Automatic and manual publishing both require an unpublished user-facing note.
+CI excludes entries already shipped in tagged releases, including those awaiting
+cleanup. A pending note from a failed or paused release still triggers full
+validation and publication on the next eligible push, even for a docs change.
+Internal merges without pending notes leave the version unchanged.
 Squash merge each PR to keep one commit per change. CI reads the highest
 `vX.Y.Z` tag, updates the runner's manifest and lockfile, and tests both editor
 versions and both browser bundles. The publish job uploads the exact VSIX from
