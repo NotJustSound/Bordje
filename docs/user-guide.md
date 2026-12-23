@@ -260,9 +260,9 @@ HTTPS address, Bordje imports it just like **Import image**.
 
 If you paste a web image with an HTTPS address or paste the address directly,
 Bordje saves the URL in the board, including any query parameters. Anyone with the board can
-read it. Pasting contacts the image host. When reopening the board, click
-**Load image** to allow the request. Hosts can block requests or change images.
-Image exports show a placeholder for remote images.
+read it. Web images load automatically when they enter the viewport or are
+included in an image export. Hosts can block requests, change images or restrict
+cross-origin pixel exports, which fall back to an unavailable-image placeholder.
 
 Use **Import image** for a static local PNG, JPEG or WebP. In the browser,
 Bordje stores a static PNG inside the board. The encoded image must fit in

@@ -65,8 +65,10 @@ The VS Code host validates webview messages and owns mutations through native do
 edits with Undo/Redo. Explicit image import creates bounded, validated immutable
 managed assets; ordinary edits never write or delete them.
 Pasting screenshots and image files uses the same importer as the file picker.
-Pasting web images stores HTTPS links. The webview loads them on paste or explicit
-approval in that view. The host resolves only managed image paths.
+Pasting web images stores HTTPS links. The webview loads them automatically when
+they enter the viewport or are captured for image export, embedding
+CORS-accessible remote images in PNG and JPG captures. The host resolves only
+managed image paths.
 User-requested image export writes only to validated destinations.
 A linked object can store a line and/or literal text in `fileTarget`. Only
 opening the link in VS Code resolves the location against the current document.

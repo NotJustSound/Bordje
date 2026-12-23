@@ -1,4 +1,4 @@
-import { allowedImageLinks, pastedImageLink } from '../images/image-links';
+import { loadedImageLinks, pastedImageLink } from '../images/image-links';
 import { imageAssetLimits, initialImageFrame } from '../../board/images/assets';
 import { BoardName } from '../toolbars/board-name';
 import { DrawingTools } from '../toolbars/drawing-tools';
@@ -1459,7 +1459,7 @@ export function Canvas() {
             else send({ type: 'pasteContext', position });
             return;
           }
-          allowedImageLinks.add(image);
+          loadedImageLinks.add(image);
           operate({
             type: 'addObject',
             node: { id: crypto.randomUUID(), text: '', image },

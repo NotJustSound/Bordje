@@ -650,7 +650,7 @@ test('private image survives failed save, recovery, duplication and local round 
   await expect(picture).toHaveJSProperty('naturalWidth', 8);
 });
 
-test('cloud links retain URL text and require permission after reload', async ({
+test('cloud links retain URL text and reload automatically', async ({
   page,
 }) => {
   await service()(page);
@@ -684,8 +684,12 @@ test('cloud links retain URL text and require permission after reload', async ({
   );
   await saved(page);
   await page.reload();
-  await expect(control(page, 'Load image from example.org')).toBeVisible();
-  expect(requests).toBe(1);
+  await expect(control(page, 'Load image from example.org')).toHaveCount(0);
+  await expect(page.locator('.object-image')).toHaveJSProperty(
+    'naturalWidth',
+    8,
+  );
+  expect(requests).toBe(2);
   const board = await download(page);
   expect(board.nodes[0].image).toBe(url);
   expect(JSON.stringify(board)).not.toContain('base64');
