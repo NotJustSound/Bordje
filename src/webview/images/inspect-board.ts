@@ -1,9 +1,60 @@
 import { artworkBounds } from '../canvas/artwork-bounds';
+import { imageAssetLimits } from '../../board/images/assets';
 import {
   exportImageLimits,
   type ImageExportOptions,
 } from '../../board/images/export';
 import { imageLimits, type BoardImagePlan } from '../../board/images/types';
+
+async function inlineRemoteImage(
+  url: string,
+  width: number,
+  height: number,
+): Promise<string | undefined> {
+  const image = new Image();
+  image.crossOrigin = 'anonymous';
+  image.referrerPolicy = 'no-referrer';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      (async () => {
+        image.src = url;
+        await image.decode();
+      })(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Remote image timed out.')),
+          5000,
+        );
+      }),
+    ]);
+    if (image.naturalWidth <= 0 || image.naturalHeight <= 0) return undefined;
+    const fit = Math.min(
+      1,
+      width / image.naturalWidth,
+      height / image.naturalHeight,
+      imageAssetLimits.side / image.naturalWidth,
+      imageAssetLimits.side / image.naturalHeight,
+      Math.sqrt(
+        imageAssetLimits.pixels / (image.naturalWidth * image.naturalHeight),
+      ),
+    );
+    const targetWidth = Math.max(1, Math.round(image.naturalWidth * fit));
+    const targetHeight = Math.max(1, Math.round(image.naturalHeight * fit));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const context = canvas.getContext('2d');
+    if (!context) return undefined;
+    context.drawImage(image, 0, 0, targetWidth, targetHeight);
+    return canvas.toDataURL('image/png');
+  } catch {
+    image.src = '';
+    return undefined;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 /** Bundled labels can be rendered by an unselected connector on behalf of peers. */
 export function includedInImage(element: Element, ids: Set<string>): boolean {
@@ -44,10 +95,37 @@ export async function captureBoardImage(
     right: viewport.left + (plan.bounds.x + plan.bounds.width + 32) * zoom,
     bottom: viewport.top + (plan.bounds.y + plan.bounds.height + 32) * zoom,
   };
-  // Decode only inline managed images intersecting this
-  // requested crop before cloning, so capture retains photos and transparency.
-  await Promise.all(
-    [
+  // Decode inline managed images and CORS-accessible web images intersecting
+  // this requested crop before cloning, so capture retains photos and transparency.
+  const remoteTargets = new Map<string, { width: number; height: number }>();
+  for (const artwork of source.querySelectorAll<HTMLElement>(
+    '.image-artwork[data-image-link]',
+  )) {
+    const url = artwork.dataset.imageLink;
+    if (!url) continue;
+    if (options) {
+      const node = artwork.closest('.react-flow__node');
+      if (!node || !includedInImage(node, options.ids)) continue;
+    }
+    const box = artwork.getBoundingClientRect();
+    if (
+      box.right < crop.left ||
+      box.left > crop.right ||
+      box.bottom < crop.top ||
+      box.top > crop.bottom
+    )
+      continue;
+    const width = Math.max(1, Math.ceil((box.width / zoom) * plan.scale));
+    const height = Math.max(1, Math.ceil((box.height / zoom) * plan.scale));
+    const existing = remoteTargets.get(url);
+    remoteTargets.set(url, {
+      width: Math.max(existing?.width ?? 0, width),
+      height: Math.max(existing?.height ?? 0, height),
+    });
+  }
+  const remoteImages = new Map<string, string>();
+  await Promise.all([
+    ...[
       ...source.querySelectorAll<HTMLImageElement>(
         'img.object-image[src^="data:"]',
       ),
@@ -62,7 +140,11 @@ export async function captureBoardImage(
         );
       })
       .map((image) => image.decode().catch(() => undefined)),
-  );
+    ...[...remoteTargets.entries()].map(async ([url, size]) => {
+      const inlined = await inlineRemoteImage(url, size.width, size.height);
+      if (inlined) remoteImages.set(url, inlined);
+    }),
+  ]);
   // Compute normal styles on a detached copy attached offscreen: selected/hovered
   // controls and highlights must never become part of a shared picture.
   let staging: HTMLDivElement | undefined;
@@ -105,20 +187,51 @@ export async function captureBoardImage(
     source.parentElement!.append(staging);
     source = neutral;
   }
+  const bodyStyle = getComputedStyle(document.body);
+  const placeholderBackground =
+    bodyStyle.getPropertyValue('--vscode-editor-background').trim() ||
+    '#101820';
+  const placeholderForeground =
+    bodyStyle.getPropertyValue('--vscode-descriptionForeground').trim() ||
+    '#8b949e';
+  const unavailablePlaceholder = () => {
+    const placeholder = document.createElement('div');
+    placeholder.className = 'image-placeholder';
+    Object.assign(placeholder.style, {
+      boxSizing: 'border-box',
+      width: '100%',
+      height: '100%',
+      display: 'flex',
+      flexDirection: 'column',
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: '6px',
+      background: placeholderBackground,
+      border: `1px dashed ${placeholderForeground}`,
+      color: placeholderForeground,
+      fontFamily: bodyStyle.fontFamily,
+      fontSize: '12px',
+    });
+    const icon = document.createElement('span');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = '▧';
+    const label = document.createElement('small');
+    label.textContent = 'Image unavailable';
+    placeholder.append(icon, label);
+    return placeholder;
+  };
   let count = 0;
   const copyElement = (element: Element): Element => {
     if (++count > (options ? 60000 : 15000))
       throw new Error(
         'This crop contains too many rendered elements. Request a smaller crop.',
       );
-    // A standalone SVG capture cannot embed cross-origin images.
+    // A standalone SVG capture cannot embed external cross-origin URLs directly.
     if (
       element instanceof HTMLImageElement &&
       element.src.startsWith('https:')
     ) {
-      const placeholder = document.createElement('div');
-      placeholder.textContent = 'Linked image';
-      return placeholder;
+      return unavailablePlaceholder();
     }
     const copy = element.cloneNode(false) as HTMLElement | SVGElement;
     const computed = getComputedStyle(element);
@@ -126,6 +239,27 @@ export async function captureBoardImage(
       copy.style.setProperty(property, computed.getPropertyValue(property));
     copy.style.setProperty('animation', 'none');
     copy.style.setProperty('transition', 'none');
+    if (element instanceof HTMLElement && element.dataset.imageLink) {
+      copy.removeAttribute('data-image-link');
+      copy.removeAttribute('data-image-alt');
+      const inlined = remoteImages.get(element.dataset.imageLink);
+      if (inlined) {
+        const image = document.createElement('img');
+        image.className = 'object-image';
+        image.setAttribute('src', inlined);
+        image.setAttribute('alt', element.dataset.imageAlt ?? 'Linked image');
+        Object.assign(image.style, {
+          display: 'block',
+          width: '100%',
+          height: '100%',
+          objectFit: 'contain',
+        });
+        copy.append(image);
+      } else {
+        copy.append(unavailablePlaceholder());
+      }
+      return copy;
+    }
     for (const child of element.childNodes) {
       if (child instanceof Element) {
         if (

@@ -270,6 +270,10 @@ test('standalone paste renders HTTPS images and saves only the URL', async ({
   expect(JSON.stringify(saved)).not.toContain('base64');
   await open(page, JSON.stringify(saved));
   await expect(
-    page.getByRole('button', { name: 'Load image from example.org' }),
-  ).toBeVisible();
+    page.getByRole('button', { name: /Load image from/i }),
+  ).toHaveCount(0);
+  await expect(page.locator('.object-image')).toHaveJSProperty(
+    'naturalWidth',
+    8,
+  );
 });

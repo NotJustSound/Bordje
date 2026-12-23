@@ -1,4 +1,4 @@
-import { allowedImageLinks } from './image-links';
+import { loadedImageLinks } from './image-links';
 import {
   createContext,
   useContext,
@@ -13,6 +13,7 @@ import {
   isImageLink,
   type ImageAssetsState,
 } from '../../board/images/assets';
+import { ActionsContext } from '../canvas/canvas-actions';
 
 const emptyAssets: ImageAssetsState = {};
 export const ImageAssetsContext = createContext<ImageAssetsState>(emptyAssets);
@@ -65,26 +66,47 @@ export function ImageArtwork({
   caption: string;
 }) {
   const assets = useContext(ImageAssetsContext);
+  const actions = useContext(ActionsContext);
+  const container = useRef<HTMLDivElement>(null);
   const embedded = localData(reference);
   const asset = embedded ? undefined : assets[reference];
   const [failed, setFailed] = useState<string>();
-  const [approved, setApproved] = useState<string>();
+  const [loaded, setLoaded] = useState<string>();
   const remote = isImageLink(reference);
-  if (remote && approved !== reference && !allowedImageLinks.has(reference)) {
+  const ready =
+    !remote || loaded === reference || loadedImageLinks.has(reference);
+  useEffect(() => {
+    if (ready || actions?.preview) return;
+    const element = container.current;
+    if (!element) return;
+    const activate = () => {
+      loadedImageLinks.add(reference);
+      setLoaded(reference);
+    };
+    if (typeof IntersectionObserver === 'undefined') {
+      activate();
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          activate();
+        }
+      },
+      { root: element.closest('.react-flow') },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ready, reference, actions?.preview]);
+  if (remote && !ready) {
     return (
-      <div className="image-artwork">
-        <button
-          type="button"
-          className="image-placeholder nodrag"
-          title={reference}
-          onClick={() => {
-            allowedImageLinks.add(reference);
-            setApproved(reference);
-          }}
-        >
-          Load image from {new URL(reference).host}
-        </button>
-      </div>
+      <div
+        ref={container}
+        className="image-artwork"
+        data-image-link={reference}
+        data-image-alt={caption || 'Linked image'}
+      />
     );
   }
   const src =
@@ -93,8 +115,13 @@ export function ImageArtwork({
       : localData(asset?.src)
         ? asset.src
         : undefined;
+  const activeRemote = remote && src && failed !== src;
   return (
-    <div className="image-artwork">
+    <div
+      className="image-artwork"
+      data-image-link={activeRemote ? reference : undefined}
+      data-image-alt={activeRemote ? caption || 'Linked image' : undefined}
+    >
       {src && failed !== src ? (
         <img
           className="object-image"

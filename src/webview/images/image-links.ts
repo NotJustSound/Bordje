@@ -1,7 +1,7 @@
 import { isImageLink } from '../../board/images/assets';
 
-// Keep permission in this view only. Opening a board must not contact third parties.
-export const allowedImageLinks = new Set<string>();
+// Remember remote image URLs that have entered the viewport in this view.
+export const loadedImageLinks = new Set<string>();
 
 export function pastedImageLink(data: DataTransfer): string | undefined {
   const html = data.getData('text/html');

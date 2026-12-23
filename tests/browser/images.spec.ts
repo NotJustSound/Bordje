@@ -23,8 +23,12 @@ import {
   requireDecodedImage,
 } from '../../src/host/images/image-codec';
 
-async function fixture(page: Page) {
-  let board = createBoard(randomUUID(), 'Image examples'),
+async function fixture(
+  page: Page,
+  initialBoard?: Board,
+  viewport?: { x: number; y: number; zoom: number },
+) {
+  let board = initialBoard ?? createBoard(randomUUID(), 'Image examples'),
     revision = 1;
   let source = 'sample.png';
   const assets: ImageAssetsState = {};
@@ -146,8 +150,10 @@ async function fixture(page: Page) {
       await post({ type: 'result', operationId: message.operationId });
     }
   });
-  await page.addInitScript(() => {
-    let state: unknown;
+  await page.addInitScript((initialViewport) => {
+    let state: unknown = initialViewport
+      ? { viewport: initialViewport }
+      : undefined;
     Object.assign(window, {
       acquireVsCodeApi: () => ({
         getState: () => state,
@@ -161,7 +167,7 @@ async function fixture(page: Page) {
         },
       }),
     });
-  });
+  }, viewport);
   await page.route('http://localhost:4173/**', async (route) => {
     const name = new URL(route.request().url()).pathname;
     await route.fulfill(
@@ -177,7 +183,7 @@ async function fixture(page: Page) {
     );
   });
   await page.goto('http://localhost:4173/');
-  await expect(page.getByRole('toolbar')).toContainText('Image examples');
+  await expect(page.getByRole('toolbar')).toContainText(board.name);
   return {
     board: () => board,
     assets,
@@ -872,31 +878,213 @@ test('paste web images as links, keep native Undo and skip managed import', asyn
   expect(host.errors).toEqual([]);
 });
 
-test('saved links wait for permission and broken links remain editable', async ({
+test('saved web images load automatically on entering the viewport and broken links remain editable', async ({
   page,
 }) => {
-  const host = await fixture(page);
-  let requests = 0;
+  const visibleUrl = 'https://example.org/visible.png';
+  const offscreenUrl = 'https://example.org/offscreen.png';
+  const missingUrl = 'https://example.org/missing.png';
+  const requested: string[] = [];
   await page.route('https://example.org/**', async (route) => {
-    requests++;
-    await route.abort();
+    const url = route.request().url();
+    requested.push(url);
+    expect(route.request().headers().referer).toBeUndefined();
+    if (url === missingUrl) {
+      await route.abort();
+      return;
+    }
+    await route.fulfill({
+      contentType: 'image/png',
+      body: await readFile('src/test/fixtures/images/sample.png'),
+    });
   });
-  const id = randomUUID();
-  await host.apply({
+  let initialBoard = createBoard(randomUUID(), 'Saved web images');
+  const visibleId = randomUUID();
+  const offscreenId = randomUUID();
+  const missingId = randomUUID();
+  initialBoard = applyOperation(initialBoard, {
     type: 'addObject',
-    node: { id, text: '', image: 'https://example.org/missing.png' },
+    node: { id: visibleId, text: '', image: visibleUrl },
     visual: {
-      ...defaultVisual({ x: 0, y: 0 }),
+      ...defaultVisual({ x: 80, y: 80 }),
       widthMode: 'fixed',
       heightMode: 'fixed',
     },
   });
-  const load = page.getByRole('button', {
-    name: 'Load image from example.org',
+  initialBoard = applyOperation(initialBoard, {
+    type: 'addObject',
+    node: { id: offscreenId, text: '', image: offscreenUrl },
+    visual: {
+      ...defaultVisual({ x: 3600, y: 80 }),
+      widthMode: 'fixed',
+      heightMode: 'fixed',
+    },
   });
-  await expect(load).toBeVisible();
-  expect(requests).toBe(0);
-  await load.click();
-  await expect(page.getByText('Image unavailable')).toBeVisible();
-  expect(requests).toBe(1);
+  initialBoard = applyOperation(initialBoard, {
+    type: 'addObject',
+    node: { id: missingId, text: '', image: missingUrl },
+    visual: {
+      ...defaultVisual({ x: 80, y: 320 }),
+      widthMode: 'fixed',
+      heightMode: 'fixed',
+    },
+  });
+  const host = await fixture(page, initialBoard, { x: 0, y: 0, zoom: 1 });
+  await expect(
+    page.getByRole('button', { name: /Load image from/i }),
+  ).toHaveCount(0);
+  await expect(
+    page.locator(`[data-id="${visibleId}"] .object-image`),
+  ).toHaveJSProperty('naturalWidth', 8);
+  await expect(
+    page.locator(`[data-id="${missingId}"]`).getByText('Image unavailable'),
+  ).toBeVisible();
+  expect(requested).toContain(visibleUrl);
+  expect(requested).toContain(missingUrl);
+  expect(requested).not.toContain(offscreenUrl);
+  await expect(
+    page.locator(`[data-id="${offscreenId}"] .object-image`),
+  ).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Fit View', exact: true }).click();
+  await expect(
+    page.locator(`[data-id="${offscreenId}"] .object-image`),
+  ).toHaveJSProperty('naturalWidth', 8);
+  expect(requested).toContain(offscreenUrl);
+
+  await host.apply({
+    type: 'updateObject',
+    id: missingId,
+    changes: { text: 'Caption on broken link' },
+  });
+  await expect(
+    page.locator(`[data-id="${missingId}"] .object-text`),
+  ).toContainText('Caption on broken link');
+  expect(host.errors).toEqual([]);
+});
+
+test('Copy as PNG and PNG/JPG exports render web images including offscreen items', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        write: async (items: ClipboardItem[]) => {
+          const blob = await items[0].getType('image/png');
+          const reader = new FileReader();
+          reader.onload = () => {
+            (window as unknown as { copiedPng: string }).copiedPng = String(
+              reader.result,
+            ).split(',')[1];
+          };
+          reader.readAsDataURL(blob);
+        },
+      },
+    });
+  });
+  const corsUrl = 'https://example.org/red-cors.png';
+  const offscreenCorsUrl = 'https://example.org/offscreen-cors.png';
+  const nonCorsUrl = 'https://restricted.example/no-cors.png';
+  const requested: string[] = [];
+  await page.route('https://example.org/**', async (route) => {
+    requested.push(route.request().url());
+    await route.fulfill({
+      contentType: 'image/png',
+      headers: { 'access-control-allow-origin': '*' },
+      body: await readFile('src/test/fixtures/images/sample.png'),
+    });
+  });
+  await page.route(nonCorsUrl, async (route) => {
+    requested.push(route.request().url());
+    await route.fulfill({
+      contentType: 'image/png',
+      body: await readFile('src/test/fixtures/images/sample.png'),
+    });
+  });
+  let initialBoard = createBoard(randomUUID(), 'Export web images');
+  const visibleId = randomUUID();
+  const offscreenId = randomUUID();
+  const nonCorsId = randomUUID();
+  initialBoard = applyOperation(initialBoard, {
+    type: 'addObject',
+    node: { id: visibleId, text: '', image: corsUrl },
+    visual: {
+      ...defaultVisual({ x: 80, y: 80 }),
+      width: 160,
+      height: 100,
+      widthMode: 'fixed',
+      heightMode: 'fixed',
+    },
+  });
+  initialBoard = applyOperation(initialBoard, {
+    type: 'addObject',
+    node: { id: nonCorsId, text: '', image: nonCorsUrl },
+    visual: {
+      ...defaultVisual({ x: 280, y: 80 }),
+      width: 160,
+      height: 100,
+      widthMode: 'fixed',
+      heightMode: 'fixed',
+    },
+  });
+  initialBoard = applyOperation(initialBoard, {
+    type: 'addObject',
+    node: { id: offscreenId, text: '', image: offscreenCorsUrl },
+    visual: {
+      ...defaultVisual({ x: 2600, y: 80 }),
+      width: 160,
+      height: 100,
+      widthMode: 'fixed',
+      heightMode: 'fixed',
+    },
+  });
+  const host = await fixture(page, initialBoard, { x: 0, y: 0, zoom: 1 });
+  await expect(
+    page.locator(`[data-id="${visibleId}"] .object-image`),
+  ).toHaveJSProperty('naturalWidth', 8);
+  await expect(
+    page.locator(`[data-id="${nonCorsId}"] .object-image`),
+  ).toHaveJSProperty('naturalWidth', 8);
+  expect(requested).not.toContain(offscreenCorsUrl);
+
+  await page
+    .locator(`[data-id="${visibleId}"]`)
+    .dispatchEvent('contextmenu', { clientX: 140, clientY: 120 });
+  await page
+    .getByRole('menuitem', { name: 'Copy as PNG', exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { copiedPng?: string }).copiedPng,
+      ),
+    )
+    .toBeTruthy();
+  const copiedData = await page.evaluate(
+    () => (window as unknown as { copiedPng: string }).copiedPng,
+  );
+  const copiedPixels = await exportedPixels(page, copiedData);
+  expect(copiedPixels.corner[3]).toBe(0);
+  expect(copiedPixels.red).toBeGreaterThan(100);
+  expect(requested).not.toContain(offscreenCorsUrl);
+
+  await page
+    .locator(`[data-id="${visibleId}"]`)
+    .dispatchEvent('contextmenu', { clientX: 140, clientY: 120 });
+  await page
+    .getByRole('menuitem', { name: 'Export selection…', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Export', exact: true });
+  await dialog.getByLabel('Export area').selectOption('board');
+  await dialog.getByLabel('File type').selectOption('jpg');
+  await dialog.getByLabel('Resolution').selectOption('1');
+  await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect.poll(() => findExport(host.messages)).toBeTruthy();
+  expect(requested).toContain(offscreenCorsUrl);
+  const exported = findExport(host.messages)!.intent;
+  expect(exported.format).toBe('jpg');
+  const jpgPixels = await exportedPixels(page, exported.data, 'jpg');
+  expect(jpgPixels.red).toBeGreaterThan(200);
+  expect(host.errors).toEqual([]);
 });
