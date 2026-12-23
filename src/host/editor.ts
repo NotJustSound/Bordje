@@ -475,6 +475,7 @@ export class BoardEditor
             focusId,
           });
         },
+        message.intent.clipboardBytes,
       );
       return;
     }

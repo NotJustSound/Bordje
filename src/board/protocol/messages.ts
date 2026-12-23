@@ -2,7 +2,7 @@ import { validToolbar, type ToolbarItem } from '../rendering/toolbar';
 import { exportImageLimits } from '../images/export';
 import { imageLimits, type BoardImagePlan } from '../images/types';
 import { parseHotkeys, type Hotkeys } from './hotkeys';
-import type { ImageAssetsState } from '../images/assets';
+import { imageAssetLimits, type ImageAssetsState } from '../images/assets';
 import {
   paletteEntries,
   isHexColour,
@@ -75,7 +75,11 @@ export type Intent =
   | { type: 'cleanLayout'; direction: 'right' | 'down'; ids: string[] }
   | { type: 'pasteContext'; position: Position }
   | { type: 'copyContext'; ids: string[]; mode: 'connections' | 'selection' }
-  | { type: 'importImage'; position: Position }
+  | {
+      type: 'importImage';
+      position: Position;
+      clipboardBytes?: Uint8Array<ArrayBuffer>;
+    }
   | { type: 'importSvg' }
   | {
       type: 'setUiPreferences';
@@ -337,6 +341,13 @@ export function parseClientMessage(value: unknown): ClientMessage {
       break;
     case 'importImage':
       invariant(isPosition(intent.position), 'Invalid image placement.');
+      invariant(
+        intent.clipboardBytes === undefined ||
+          (intent.clipboardBytes instanceof Uint8Array &&
+            intent.clipboardBytes.byteLength > 0 &&
+            intent.clipboardBytes.byteLength <= imageAssetLimits.bytes),
+        'Invalid clipboard image. Paste an image no larger than 8 MiB.',
+      );
       break;
     case 'importSvg':
       break;

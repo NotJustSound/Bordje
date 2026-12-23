@@ -333,7 +333,7 @@ async function apply(intent: Intent): Promise<Edit | void> {
       return;
     }
     case 'importImage':
-      return importImage(board, intent.position);
+      return importImage(board, intent.position, intent.clipboardBytes);
     case 'exportImage': {
       const bytes = Uint8Array.from(atob(intent.data), (c) => c.charCodeAt(0));
       download(

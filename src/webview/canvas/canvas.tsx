@@ -1,5 +1,5 @@
 import { allowedImageLinks, pastedImageLink } from '../images/image-links';
-import { initialImageFrame } from '../../board/images/assets';
+import { imageAssetLimits, initialImageFrame } from '../../board/images/assets';
 import { BoardName } from '../toolbars/board-name';
 import { DrawingTools } from '../toolbars/drawing-tools';
 import { usePanGesture } from './pan-gesture';
@@ -89,6 +89,7 @@ import {
   styledColors,
   type Board,
   type Operation,
+  type Position,
   type Shape,
   type Side,
 } from '../../board/model';
@@ -865,6 +866,22 @@ export function Canvas() {
       throw new Error('The board changed during export. Please try again.');
     return data;
   };
+  const pasteImage = async (file: File, position: Position) => {
+    if (!file.size || file.size > imageAssetLimits.bytes) {
+      setError('Paste a non-empty image no larger than 8 MiB.');
+      return;
+    }
+    const expected = revision.current;
+    setImageBusy(true);
+    try {
+      const clipboardBytes = new Uint8Array(await file.arrayBuffer());
+      send({ type: 'importImage', position, clipboardBytes }, expected);
+    } catch {
+      setError('Could not read the clipboard image. Try copying it again.');
+    } finally {
+      setImageBusy(false);
+    }
+  };
   const copyImage = (ids: string[]) => {
     flushSync(() => setImageBusy(true));
     setError(undefined);
@@ -1435,17 +1452,11 @@ export function Canvas() {
           const position = canvasCenter();
           const image = pastedImageLink(event.clipboardData);
           if (!image) {
-            if (
-              Array.from(event.clipboardData.files).some((file) =>
-                file.type.startsWith('image/'),
-              )
-            ) {
-              setError(
-                'This image has no web address. Copy its HTTPS image address and paste again.',
-              );
-              return;
-            }
-            send({ type: 'pasteContext', position });
+            const file = Array.from(event.clipboardData.files).find((file) =>
+              file.type.startsWith('image/'),
+            );
+            if (file) void pasteImage(file, position);
+            else send({ type: 'pasteContext', position });
             return;
           }
           allowedImageLinks.add(image);
@@ -1522,7 +1533,7 @@ export function Canvas() {
           }
           const action = match.action;
           if (!action) return;
-          // Native paste exposes the image HTML even when the clipboard text is empty.
+          // Native paste exposes clipboard files and HTML even when the text is empty.
           if (
             action === 'paste' &&
             (e.ctrlKey || e.metaKey) &&

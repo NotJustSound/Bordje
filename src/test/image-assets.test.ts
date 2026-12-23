@@ -222,6 +222,28 @@ suite('Local image assets', () => {
       }),
     );
   });
+  test('rejects invalid clipboard payloads before import', () => {
+    for (const clipboardBytes of [
+      'file:///photo.jpg',
+      new Uint8Array(),
+      new Uint8Array(imageAssetLimits.bytes + 1),
+    ]) {
+      assert.throws(
+        () =>
+          parseClientMessage({
+            type: 'intent',
+            operationId: randomUUID(),
+            revision: 1,
+            intent: {
+              type: 'importImage',
+              position: { x: 0, y: 0 },
+              clipboardBytes,
+            },
+          }),
+        /Invalid clipboard image/,
+      );
+    }
+  });
   test('copies binary bytes exclusively; source, asset and references survive native operations and relocation', async () => {
     const source = await readImageFile(fixture('sample.png'));
     const sourceBefore = await fs.stat(fixture('sample.png'));
@@ -491,7 +513,7 @@ suite('Local image assets', () => {
     const imports = new ImageImports(async () => fixture('sample.png'));
     const sent: HostMessage[] = [];
     let lastError: string | undefined;
-    const begin = () =>
+    const begin = (clipboardBytes?: Uint8Array) =>
       imports.begin(
         panel,
         session,
@@ -502,10 +524,14 @@ suite('Local image assets', () => {
         async (error) => {
           lastError = error;
         },
+        clipboardBytes,
       );
     const latest = () =>
       sent.at(-1) as Extract<HostMessage, { type: 'decodeImage' }>;
     try {
+      await begin(await bytes('animated.png'));
+      assert.match(lastError!, /Animated PNG/);
+      assert.equal(sent.length, 0);
       await begin();
       const first = latest();
       await imports.finish(other, {
@@ -598,33 +624,49 @@ suite('Local image assets', () => {
       other.dispose();
     }
   });
-  for (const [name, width, height] of [
+  for (const [name, width, height, paste] of [
     ['sample.png', 8, 4],
     ['sample.jpg', 8, 4],
     ['sample.webp', 8, 4],
     ['oriented.jpg', 4, 8],
     ['decode-invalid.png', 0, 0],
+    ['sample.png', 8, 4, true],
   ] as const) {
-    test(`real webview decodes ${name} before one native attachment`, async () => {
+    test(`real webview decodes ${paste ? 'pasted ' : ''}${name} before one native attachment`, async () => {
       const panel = vscode.window.createWebviewPanel(
         'image-codec',
         'Image codec',
         { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
         { enableScripts: true },
       );
-      const imports = new ImageImports(async () => fixture(name));
+      const imports = new ImageImports(async () => {
+        assert.ok(!paste, 'Pasting should skip the picker.');
+        return fixture(name);
+      });
       let ready = false;
+      let clipboardBytes: Uint8Array | undefined;
       let result: { error?: string; id?: string } | undefined;
       let decoded: { width?: number; height?: number } | undefined;
       const listener = panel.webview.onDidReceiveMessage((value: unknown) => {
         const message = parseClientMessage(value);
         if (message.type === 'ready') ready = true;
+        if (
+          message.type === 'intent' &&
+          message.intent.type === 'importImage'
+        ) {
+          clipboardBytes = message.intent.clipboardBytes;
+          ready = true;
+        }
         if (message.type === 'imageDecoded') {
           decoded = message;
           void imports.finish(panel, message);
         }
       });
-      panel.webview.html = `<html><body><script>const api=acquireVsCodeApi();window.addEventListener('message',async({data})=>{if(data.type!=='decodeImage')return;try{const image=new Image();image.src=data.src;await image.decode();api.postMessage({type:'imageDecoded',token:data.token,width:image.naturalWidth,height:image.naturalHeight});}catch(error){api.postMessage({type:'imageDecoded',token:data.token,error:String(error)});}});api.postMessage({type:'ready'});</script></body></html>`;
+      const start = paste
+        ? `api.postMessage({type:'intent', operationId:'${randomUUID()}', revision:${document.version},
+            intent:{type:'importImage', position:{x:300,y:200}, clipboardBytes:new Uint8Array([${(await bytes(name)).join(',')}])}});`
+        : "api.postMessage({type:'ready'});";
+      panel.webview.html = `<html><body><script>const api=acquireVsCodeApi();window.addEventListener('message',async({data})=>{if(data.type!=='decodeImage')return;try{const image=new Image();image.src=data.src;await image.decode();api.postMessage({type:'imageDecoded',token:data.token,width:image.naturalWidth,height:image.naturalHeight});}catch(error){api.postMessage({type:'imageDecoded',token:data.token,error:String(error)});}});${start}</script></body></html>`;
       const before = document.getText();
       try {
         await until(() => ready);
@@ -640,6 +682,7 @@ suite('Local image assets', () => {
           async (error, id) => {
             result = { error, id };
           },
+          clipboardBytes,
         );
         await until(() => !!result);
         if (name === 'decode-invalid.png') {

@@ -254,10 +254,12 @@ in **Settings → UI** to draw each independently.
 
 ## Images
 
-Copy a web image or its direct HTTPS image address, click the canvas and paste
-with **Ctrl+V** (**Cmd+V** on macOS). If the clipboard contains only pixels,
-choose **Copy image address** in your browser and try again. Bordje saves the
-URL in the board, including any query parameters. Anyone with the board can
+Copy a screenshot, image file or web image, click the canvas and paste with
+**Ctrl+V** (**Cmd+V** on macOS). If the clipboard has image data without an
+HTTPS address, Bordje imports it just like **Import image**.
+
+If you paste a web image with an HTTPS address or paste the address directly,
+Bordje saves the URL in the board, including any query parameters. Anyone with the board can
 read it. Pasting contacts the image host. When reopening the board, click
 **Load image** to allow the request. Hosts can block requests or change images.
 Image exports show a placeholder for remote images.
