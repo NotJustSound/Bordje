@@ -61,6 +61,11 @@ overrides inherit from linked types by default. The webview bundles its emoji
 search data locally. Group frames and group types share fill and outline controls,
 independent opacity and theme-aware automatic contrast on either side.
 
+Both hosts use the board model’s applyOperations for selection edits. Independent
+property changes share one working board and validation pass. Edits involving
+templates, repeated targets, structural changes or dependent resizing retain
+ordered application.
+
 The VS Code host validates webview messages and owns mutations through native document
 edits with Undo/Redo. Explicit image import creates bounded, validated immutable
 managed assets; ordinary edits never write or delete them.

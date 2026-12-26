@@ -1,6 +1,12 @@
 import * as assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { applyOperation, createBoard, defaultVisual } from '../board/model';
+import {
+  applyOperation,
+  applyOperations,
+  createBoard,
+  defaultVisual,
+  type Operation,
+} from '../board/model';
 import { selectionOperations } from '../board/editing/multi-edit';
 import { parseClientMessage } from '../board/protocol/messages';
 import { emptyCatalog } from '../board/legend/types';
@@ -83,5 +89,127 @@ suite('Selection property edits', () => {
       parsed.intent.edit,
     );
     assert.equal(operations[0].type === 'updateObject' && operations[0].id, id);
+  });
+});
+
+suite('Board property transactions', () => {
+  const board = createBoard(randomUUID(), 'Batch');
+  const [a, b, c, frame, edge, other] = Array.from({ length: 6 }, () =>
+    randomUUID(),
+  );
+  board.nodes.push({
+    id: frame,
+    text: 'Frame',
+    kind: 'group',
+    entries: [a, b, c].map((id) => ({ id, text: 'x' })),
+  });
+  board.layout.objects[frame] = {
+    ...defaultVisual({ x: 0, y: 0 }, 'group'),
+    width: 340,
+    height: 140,
+  };
+  for (const [i, id] of [a, b, c].entries())
+    board.layout.objects[id] = {
+      ...defaultVisual({ x: 20 + 100 * i, y: 20 }),
+      width: 100,
+      height: 100,
+      widthMode: 'auto',
+      minWidth: 100,
+    };
+  for (const id of [edge, other]) {
+    board.edges.push({
+      id,
+      source: b,
+      target: c,
+      label: '',
+      direction: 'forward',
+    });
+    board.layout.connectors[id] = {
+      routing: 'elbow',
+      sourceSide: 'right',
+      targetSide: 'left',
+      bendPoints: [
+        { x: 210, y: 40 },
+        { x: 210, y: 80 },
+      ],
+    };
+  }
+
+  function compare(operations: Operation[]) {
+    const original = structuredClone(board);
+    const expected = operations.reduce(applyOperation, board);
+    const result = applyOperations(board, operations);
+    assert.deepEqual(result, expected);
+    assert.deepEqual(board, original);
+    return result;
+  }
+
+  test('matches ordered object, group paint, type and relationship edits together', () => {
+    compare([
+      { type: 'updateObject', id: a, changes: { comment: 'Note' } },
+      { type: 'updateVisual', id: b, changes: { fill: '#abcdef' } },
+      {
+        type: 'setType',
+        id: c,
+        typeId: 'shared',
+        visual: { ...board.layout.objects[c], widthMode: 'fixed' },
+      },
+      {
+        type: 'updateVisual',
+        id: frame,
+        changes: { groupFillColour: '#ff0000' },
+      },
+      { type: 'invertConnector', id: edge },
+      {
+        type: 'updateConnectorVisual',
+        id: other,
+        changes: { endMarker: 'diamond-open' },
+      },
+    ]);
+  });
+
+  test('preserves ordered automatic growth, hugging, frame fit and manual bends', () => {
+    const result = compare([
+      { type: 'updateObject', id: a, changes: { text: 'W'.repeat(60) } },
+      { type: 'updateConnector', id: edge, changes: { label: 'Moved' } },
+      { type: 'updateObject', id: b, changes: { text: 'W'.repeat(30) } },
+    ]);
+    assert.ok(result.layout.objects[b].x > 120);
+    assert.ok(result.layout.objects[frame].width > 340);
+    assert.ok(result.layout.connectors[edge].bendPoints![0].x > 210);
+  });
+
+  test('fits previously unmeasured text before a later edit shortens it', () => {
+    const imported = structuredClone(board);
+    imported.nodes[0].entries![0].text = 'W'.repeat(60);
+    const operations: Operation[] = [
+      { type: 'invertConnector', id: edge },
+      { type: 'updateObject', id: a, changes: { text: 'x' } },
+    ];
+    assert.deepEqual(
+      applyOperations(imported, operations),
+      operations.reduce(applyOperation, imported),
+    );
+  });
+
+  test('rejects missing targets and invalid values even when overwritten', () => {
+    const original = structuredClone(board);
+    const paint: Operation = {
+      type: 'updateVisual',
+      id: a,
+      changes: { fill: '#abcdef' },
+    };
+    assert.throws(
+      () => applyOperations(board, [paint, { ...paint, id: randomUUID() }]),
+      /Object no longer exists/,
+    );
+    const invalid: Operation = {
+      ...paint,
+      id: b,
+      changes: { fill: 'invalid' },
+    };
+    assert.throws(() => applyOperations(board, [paint, invalid]));
+    assert.throws(() => applyOperations(board, [invalid, { ...paint, id: b }]));
+    assert.deepEqual(board, original);
   });
 });

@@ -128,12 +128,84 @@ function closeDeletedHuggingGaps(
 
 export function applyOperation(current: Board, operation: Operation): Board {
   validateOperation(operation);
+  const board = workingBoard(current);
+  mutate(board, current, operation);
+  return finish(board, current, operation);
+}
+
+/** Distinct property targets cannot mask an invalid intermediate value.
+ * Structural edits and explicit geometry need the preceding layout as input.
+ */
+function independent(current: Board, operation: Operation): boolean {
+  switch (operation.type) {
+    case 'updateObject':
+    case 'updateConnector':
+    case 'updateConnectorVisual':
+    case 'invertConnector':
+      return true;
+    case 'updateVisual':
+      return !['x', 'y', 'width', 'height', 'shape'].some(
+        (key) => key in operation.changes,
+      );
+    case 'setType': {
+      const before = current.layout.objects[operation.id];
+      const after = operation.visual;
+      return (
+        !!before &&
+        !operation.kind &&
+        after.shape !== 'group' &&
+        before.x === after.x &&
+        before.y === after.y &&
+        before.width === after.width &&
+        before.height === after.height
+      );
+    }
+    default:
+      return false;
+  }
+}
+
+export function applyOperations(
+  current: Board,
+  operations: readonly Operation[],
+): Board {
+  if (operations.length < 2 || current.templates?.length)
+    return operations.reduce(applyOperation, current);
+  const targets = new Set<string>();
+  for (const operation of operations) {
+    validateOperation(operation);
+    if (
+      !('id' in operation) ||
+      targets.has(operation.id) ||
+      !independent(current, operation)
+    )
+      return operations.reduce(applyOperation, current);
+    targets.add(operation.id);
+  }
+  const board = workingBoard(current);
+  // Imported boards may still need fitting. A later text edit could otherwise
+  // hide growth (and sibling movement) caused by the first operation.
+  mutate(board, current, operations[0]);
+  for (const node of board.nodes)
+    if (targets.has(node.id) && fitChangedSize(board, node))
+      return operations.reduce(applyOperation, current);
+  for (let i = 1; i < operations.length; i++)
+    mutate(board, current, operations[i]);
+  // All compatible operations have the same default nesting and routing rules.
+  return finish(board, current, operations[0], operations);
+}
+
+function workingBoard(current: Board): Board {
   const board = structuredClone(resolveGroupTypes(current));
   board.nodes = allObjects(board).map((node) => {
     const flat = { ...node };
     delete flat.entries;
     return flat;
   });
+  return board;
+}
+
+function mutate(board: Board, current: Board, operation: Operation): void {
   const node =
     'id' in operation
       ? board.nodes.find((n) => n.id === operation.id)
@@ -660,18 +732,30 @@ export function applyOperation(current: Board, operation: Operation): Board {
       break;
     }
   }
+}
+
+function fitChangedSize(board: Board, object: CanvasObject): boolean {
+  const visual = board.layout.objects[object.id];
+  const { width, height } = visual;
+  fitObjectText(object, visual, board.legend);
+  return visual.width !== width || visual.height !== height;
+}
+
+function finish(
+  board: Board,
+  current: Board,
+  operation: Operation,
+  batch?: readonly Operation[],
+): Board {
   for (const object of board.nodes) {
     if (board.layout.objects[object.id].shape === 'group')
       object.kind = 'group';
   }
   const textResized = new Set<string>();
-  for (const object of board.nodes) {
-    const visual = board.layout.objects[object.id];
-    const { width, height } = visual;
-    fitObjectText(object, visual, board.legend);
-    if (visual.width !== width || visual.height !== height)
-      textResized.add(object.id);
-  }
+  for (const object of board.nodes)
+    if (fitChangedSize(board, object)) textResized.add(object.id);
+  // Text or inherited sizes can change adjacency and manual routes between edits.
+  if (batch && textResized.size) return batch.reduce(applyOperation, current);
   respaceHuggingObjects(
     board,
     current,

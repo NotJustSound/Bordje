@@ -1,4 +1,9 @@
-import { applyOperation, invariant, type Board } from '../../board/model';
+import {
+  applyOperation,
+  applyOperations,
+  invariant,
+  type Board,
+} from '../../board/model';
 import type { Intent } from '../../board/protocol/messages';
 import { selectionOperations } from '../../board/editing/multi-edit';
 import { cleanLayout } from '../../board/layout/commands';
@@ -65,9 +70,9 @@ export async function editBoard(board: Board, intent: Intent): Promise<Edit> {
       if (edit.type === 'assignGroupType')
         return { board: assignGroupTypeSelection(board, ids, edit.templateId) };
       return {
-        board: selectionOperations(board, catalog, ids, edit).reduce(
-          applyOperation,
+        board: applyOperations(
           board,
+          selectionOperations(board, catalog, ids, edit),
         ),
       };
     }
