@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.30
+
+### Performance
+
+- Changing colours and other properties across large selections is faster in VS Code and the browser. You can still undo the entire edit in one step.
+
+## 1.0.29
+
+### Improvements
+
+- Close the red warning bar with the × on its right without having to edit the board.
+
 ## 1.0.28
 
 ### Features
