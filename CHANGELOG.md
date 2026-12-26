@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.29
+
+### Improvements
+
+- Close the red warning bar with the × on its right without having to edit the board.
+
 ## 1.0.28
 
 ### Features
