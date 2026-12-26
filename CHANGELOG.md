@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.28
+
+### Features
+
+- Share private cloud boards with signed-in viewers. Review requests on bordje.dev, block new requests or revoke access. Approved viewers can open boards and their images in the browser or VS Code.
+- Load web images automatically when they enter the viewport and include CORS-accessible web images in PNG and JPG exports.
+
+## 1.0.27
+
+### Bug fixes
+
+- Paste screenshots and image files directly onto the canvas even when the clipboard has no web address.
+
+## 1.0.26
+
+### Features
+
+- Link GitHub, Google and Microsoft in Account settings on bordje.dev to open the same cloud boards with any linked sign-in method. Unlinking a method ends its sessions and keeps your boards.
+
 ## 1.0.25
 
 - Maintenance release.
