@@ -24,6 +24,20 @@
       <button id="reload" hidden>Reload remote</button>
       <button
         class="toolbar-button"
+        id="share"
+        title="Share"
+        aria-label="Share"
+        hidden
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="9" cy="8" r="3.5" />
+          <path d="M2.5 20a6.5 5.5 0 0 1 13 0Z" />
+          <circle cx="17.5" cy="9" r="2.5" />
+          <path d="M15.5 20c.3-2.6 2-4.3 4.5-4.3.8 0 1.4.2 2 .5V20Z" />
+        </svg>
+      </button>
+      <button
+        class="toolbar-button"
         id="boards"
         title="Boards"
         aria-label="Boards"
@@ -150,12 +164,20 @@
       <h3>What goes online</h3>
       <p>
         Signing in alone leaves your draft on this device. While signed in, new
-        boards and your first edit to a draft or opened file create cloud boards
-        unless marked Local only. You can also upload a draft explicitly. We
-        store the latest document, including text, comments, layout, Legend,
-        imported images and file links, with its owner, board ID, revision and
-        edit time so you can reopen and sync it. Linked files stay on your
-        device.
+        boards and your first edit to a draft or opened file create private
+        cloud boards unless marked Local only. You can also upload a draft
+        explicitly. We store the latest document, including text, comments,
+        layout, Legend, imported images and file links, with its owner, board
+        ID, revision and edit time so you can reopen and sync it. Linked files
+        stay on your device.
+      </p>
+      <p>
+        Boards are private unless the owner approves a signed-in person’s access
+        request. Requesting access records your account identifier and request
+        time for the board owner, who sees your display name or provider
+        username and can approve view-only access, deny or block requests, or
+        revoke access at any time. Viewers can keep independent copies of the
+        board and its embedded images.
       </p>
       <p>
         Viewing or exporting a web image on a board sends a request to the image
@@ -237,6 +259,72 @@
         </div>
       </div>
     </dialog>
+    <dialog id="access-account" aria-label="Account">
+      <button aria-label="Close">Close</button>
+    </dialog>
+    <dialog id="share-dialog" aria-labelledby="share-title">
+      <div class="settings-header">
+        <h2 id="share-title">Share board</h2>
+        <button class="settings-close" aria-label="Close">×</button>
+      </div>
+      <div class="settings-content">
+        <p id="share-board-name"></p>
+        <div class="share-link-row">
+          <input id="share-link" type="text" readonly aria-label="Board link" />
+          <button type="button" id="copy-share-link">Copy link</button>
+        </div>
+        <small class="share-hint">
+          People opening this link must sign in and request permission before
+          viewing.
+        </small>
+        <label class="share-toggle">
+          <input type="checkbox" id="share-block-requests" />
+          Block new access requests
+        </label>
+        <p id="share-status" role="status" hidden></p>
+        <section id="share-requests">
+          <h3>Access requests</h3>
+          <div id="share-requests-list"></div>
+        </section>
+        <section id="share-members">
+          <h3>People with access</h3>
+          <div id="share-members-list"></div>
+        </section>
+        <section id="share-blocked" hidden>
+          <h3>Blocked from requesting</h3>
+          <div id="share-blocked-list"></div>
+        </section>
+      </div>
+    </dialog>
+    <section id="access-gate" aria-labelledby="access-gate-title" hidden>
+      <div class="access-gate-card">
+        <h2 id="access-gate-title">Permission required to view board</h2>
+        <p id="access-gate-copy"></p>
+        <div id="access-signin" hidden>
+          <a href="/v1/auth/github" target="_blank" rel="noopener noreferrer"
+            >Sign in with GitHub</a
+          >
+          <a href="/v1/auth/google" target="_blank" rel="noopener noreferrer"
+            >Sign in with Google</a
+          >
+          <a href="/v1/auth/microsoft" target="_blank" rel="noopener noreferrer"
+            >Sign in with Microsoft</a
+          >
+        </div>
+        <div class="access-gate-actions">
+          <button
+            type="button"
+            id="request-access"
+            class="button-primary"
+            hidden
+          >
+            Request permission
+          </button>
+          <button type="button" id="access-local">Continue locally</button>
+        </div>
+        <p id="access-gate-status" role="status" hidden></p>
+      </div>
+    </section>
     <div id="root"></div>
     <dialog id="json-view">
       <button>Close</button>

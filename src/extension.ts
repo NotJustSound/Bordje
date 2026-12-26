@@ -30,7 +30,7 @@ export async function activate(
       );
     }),
   );
-  await registerCloud(context).catch((error: unknown) => {
+  await registerCloud(context, editor).catch((error: unknown) => {
     void vscode.window.showWarningMessage(
       'Bordje Cloud unavailable: ' + String(error),
     );

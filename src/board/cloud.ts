@@ -1,16 +1,104 @@
 import { parseBoard, type Board } from './model';
 
+export type BoardRole = 'owner' | 'viewer';
+
 export interface Snapshot {
   boardId: string;
   revision: string;
+  role?: BoardRole;
   board: Board;
 }
+
+export interface BoardMember {
+  userId: string;
+  role: 'viewer';
+  displayName?: string;
+  provider?: string;
+  login?: string;
+}
+
+export interface BoardRequest {
+  userId: string;
+  status: 'pending' | 'blocked';
+  created: number;
+  displayName?: string;
+  provider?: string;
+  login?: string;
+}
+
+export interface BoardAccess {
+  blockRequests: boolean;
+  members: BoardMember[];
+  requests: BoardRequest[];
+}
+
+export function isBoardRole(value: unknown): value is BoardRole {
+  return value === 'owner' || value === 'viewer';
+}
+
+function parseAccess(data: unknown): BoardAccess {
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    typeof (data as BoardAccess).blockRequests !== 'boolean' ||
+    !Array.isArray((data as BoardAccess).members) ||
+    !Array.isArray((data as BoardAccess).requests)
+  )
+    throw new Error('Invalid sharing settings.');
+  const members: BoardMember[] = [];
+  for (const entry of (data as BoardAccess).members) {
+    if (
+      !entry ||
+      typeof entry !== 'object' ||
+      typeof entry.userId !== 'string' ||
+      !entry.userId ||
+      entry.role !== 'viewer'
+    )
+      throw new Error('Invalid board member.');
+    members.push({
+      userId: entry.userId,
+      role: entry.role,
+      displayName:
+        typeof entry.displayName === 'string' ? entry.displayName : undefined,
+      provider: typeof entry.provider === 'string' ? entry.provider : undefined,
+      login: typeof entry.login === 'string' ? entry.login : undefined,
+    });
+  }
+  const requests: BoardRequest[] = [];
+  for (const entry of (data as BoardAccess).requests) {
+    if (
+      !entry ||
+      typeof entry !== 'object' ||
+      typeof entry.userId !== 'string' ||
+      !entry.userId ||
+      (entry.status !== 'pending' && entry.status !== 'blocked') ||
+      typeof entry.created !== 'number'
+    )
+      throw new Error('Invalid access request.');
+    requests.push({
+      userId: entry.userId,
+      status: entry.status,
+      created: entry.created,
+      displayName:
+        typeof entry.displayName === 'string' ? entry.displayName : undefined,
+      provider: typeof entry.provider === 'string' ? entry.provider : undefined,
+      login: typeof entry.login === 'string' ? entry.login : undefined,
+    });
+  }
+  return {
+    blockRequests: (data as BoardAccess).blockRequests,
+    members,
+    requests,
+  };
+}
+
 export class ApiError extends Error {
   constructor(readonly status: number) {
     super(
       (
         {
           401: 'Session ended. Sign in again.',
+          403: 'You only have view access to this board.',
           404: 'Board unavailable.',
           409: 'Board limit reached.',
           412: 'Another version was saved.',
@@ -21,6 +109,7 @@ export class ApiError extends Error {
     );
   }
 }
+
 export class Client {
   constructor(
     readonly owner: string,
@@ -36,20 +125,23 @@ export class Client {
     ) => Promise<{ status: number; ok: boolean; json(): Promise<unknown> }>,
   ) {}
   active = true;
-  async request(method = 'GET', id = '', text?: string, revision?: string) {
+  private async call(
+    method: string,
+    subpath: string,
+    text?: string,
+    revision?: string,
+    affectsUsage = false,
+  ) {
     if (!this.active) throw new Error('Account changed.');
-    const response = await this.send(
-      '/v1/boards' + (id ? '/' + encodeURIComponent(id) : ''),
-      {
-        method,
-        headers: {
-          'X-Bordje-Account': this.owner,
-          'Content-Type': 'application/json',
-          ...(revision ? { 'If-Match': JSON.stringify(revision) } : {}),
-        },
-        body: text,
+    const response = await this.send('/v1/boards' + subpath, {
+      method,
+      headers: {
+        'X-Bordje-Account': this.owner,
+        'Content-Type': 'application/json',
+        ...(revision ? { 'If-Match': JSON.stringify(revision) } : {}),
       },
-    );
+      body: text,
+    });
     if (!response.ok) {
       if (this.active && response.status === 401) this.expired();
       throw new ApiError(response.status);
@@ -57,8 +149,17 @@ export class Client {
     const result: unknown =
       response.status === 204 ? null : await response.json();
     if (!this.active) throw new Error('Account changed.');
-    if (method === 'POST' || method === 'DELETE') this.usageChanged();
+    if (affectsUsage) this.usageChanged();
     return result;
+  }
+  async request(method = 'GET', id = '', text?: string, revision?: string) {
+    return this.call(
+      method,
+      id ? '/' + encodeURIComponent(id) : '',
+      text,
+      revision,
+      method === 'POST' || method === 'DELETE',
+    );
   }
   async snapshot(method: string, id = '', text?: string, revision?: string) {
     const data = (await this.request(method, id, text, revision)) as Snapshot;
@@ -68,9 +169,77 @@ export class Client {
       !/^[\w-]+$/.test(data.boardId) ||
       (id && data.boardId !== id) ||
       typeof data.revision !== 'string' ||
-      !/^[\w-]+$/.test(data.revision)
+      !/^[\w-]+$/.test(data.revision) ||
+      (data.role !== undefined && !isBoardRole(data.role))
     )
       throw new Error('Invalid snapshot.');
-    return { ...data, board: parseBoard(JSON.stringify(data.board)) };
+    return {
+      ...data,
+      role: data.role ?? 'owner',
+      board: parseBoard(JSON.stringify(data.board)),
+    };
+  }
+  async requestAccess(boardId: string) {
+    await this.call('POST', '/' + encodeURIComponent(boardId) + '/requests');
+  }
+  async access(boardId: string) {
+    return parseAccess(
+      await this.call('GET', '/' + encodeURIComponent(boardId) + '/access'),
+    );
+  }
+  async setBlockRequests(boardId: string, blockRequests: boolean) {
+    return parseAccess(
+      await this.call(
+        'PATCH',
+        '/' + encodeURIComponent(boardId) + '/access',
+        JSON.stringify({ blockRequests }),
+      ),
+    );
+  }
+  async approveRequest(boardId: string, userId: string) {
+    return parseAccess(
+      await this.call(
+        'PUT',
+        '/' +
+          encodeURIComponent(boardId) +
+          '/members/' +
+          encodeURIComponent(userId),
+        JSON.stringify({ role: 'viewer' }),
+      ),
+    );
+  }
+  async removeMember(boardId: string, userId: string) {
+    return parseAccess(
+      await this.call(
+        'DELETE',
+        '/' +
+          encodeURIComponent(boardId) +
+          '/members/' +
+          encodeURIComponent(userId),
+      ),
+    );
+  }
+  async blockRequester(boardId: string, userId: string) {
+    return parseAccess(
+      await this.call(
+        'PUT',
+        '/' +
+          encodeURIComponent(boardId) +
+          '/requests/' +
+          encodeURIComponent(userId),
+        JSON.stringify({ status: 'blocked' }),
+      ),
+    );
+  }
+  async removeRequest(boardId: string, userId: string) {
+    return parseAccess(
+      await this.call(
+        'DELETE',
+        '/' +
+          encodeURIComponent(boardId) +
+          '/requests/' +
+          encodeURIComponent(userId),
+      ),
+    );
   }
 }

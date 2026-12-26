@@ -7,10 +7,12 @@ export function ObjectComment({
   id,
   comment,
   selected,
+  readOnly = false,
 }: {
   id: string;
   comment: string;
   selected: boolean;
+  readOnly?: boolean;
 }) {
   const actions = useContext(ActionsContext);
   const [open, setOpen] = useState(false);
@@ -43,16 +45,21 @@ export function ObjectComment({
   useEffect(() => {
     if (open) input.current?.focus({ preventScroll: true });
   }, [open]);
+  const label = readOnly
+    ? 'View comment'
+    : comment
+      ? 'Edit comment'
+      : 'Add comment';
   return (
     <>
-      {selected && (
+      {selected && (!readOnly || comment) && (
         <button
           ref={button}
           className={`object-comment-button nodrag nopan ${comment ? 'has-comment' : ''}`}
-          aria-label={comment ? 'Edit comment' : 'Add comment'}
-          title={comment ? 'Edit comment' : 'Add comment'}
+          aria-label={label}
+          title={label}
           aria-expanded={open}
-          disabled={actions.disabled}
+          disabled={!readOnly && actions.disabled}
           onDoubleClick={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation();
@@ -87,7 +94,8 @@ export function ObjectComment({
               id={`comment-${id}`}
               aria-label="Object comment"
               value={draft}
-              disabled={actions.disabled}
+              readOnly={readOnly}
+              disabled={!readOnly && actions.disabled}
               placeholder="Write a comment…"
               onChange={(event) => setDraft(event.target.value)}
               onBlur={() => finish()}
@@ -99,7 +107,7 @@ export function ObjectComment({
                 }
               }}
             />
-            <small>Click away to save · Escape to cancel</small>
+            {!readOnly && <small>Click away to save · Escape to cancel</small>}
           </div>,
           document.body,
         )}

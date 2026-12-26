@@ -22,6 +22,7 @@ import {
 
 import { gallery, type Summary } from './gallery';
 import { editBoard } from './edits';
+import { connectShare } from './share';
 
 const button = (id: string) =>
   document.querySelector<HTMLButtonElement>('#' + id)!;
@@ -35,17 +36,61 @@ export function connectLibrary(
   const list = dialog.querySelector<HTMLElement>('#board-list')!;
   const label = document.querySelector<HTMLElement>('#sync')!;
   const root = document.querySelector<HTMLElement>('#root')!;
+  const gate = document.querySelector<HTMLElement>('#access-gate')!;
+  const gateCopy = document.querySelector<HTMLElement>('#access-gate-copy')!;
+  const gateSignIn = document.querySelector<HTMLElement>('#access-signin')!;
+  const gateStatus = document.querySelector<HTMLElement>(
+    '#access-gate-status',
+  )!;
+  const requestButton = button('request-access');
+  const continueLocal = button('access-local');
   const boards = gallery(dialog, list);
   let client: Client | undefined;
   let sync: Sync | undefined;
+  const share = connectShare(() => client);
   let busy = false;
   let checking = true;
   let listing = 0;
   let notice = '';
   let lastOwner: string | undefined;
   let direct = new URL(location.href).searchParams.get('board');
+  let gateBoardId: string | undefined;
+  let requestedAccess = false;
+  let requestingAccess = false;
+  let gateMessage = '';
+
+  if (direct && /^[\w-]+$/.test(direct)) root.hidden = true;
 
   void ready.then(refresh);
+
+  function showGate(boardId: string) {
+    if (gateBoardId !== boardId) {
+      gateBoardId = boardId;
+      requestedAccess = false;
+      requestingAccess = false;
+      gateMessage = '';
+    }
+    dialog.close();
+    share.close();
+    boards.forget();
+    document.querySelector<HTMLDialogElement>('#json-view')!.close();
+    document.querySelector('#json-view pre')!.textContent = '';
+    notice = '';
+    refresh();
+    window.dispatchEvent(new Event('bordje-status'));
+  }
+
+  function hideGate() {
+    const wasOpen = !gate.hidden || root.hidden;
+    gateBoardId = undefined;
+    requestedAccess = false;
+    requestingAccess = false;
+    gateMessage = '';
+    gate.hidden = true;
+    document.querySelector<HTMLDialogElement>('#access-account')!.close();
+    root.hidden = false;
+    if (wasOpen) window.dispatchEvent(new Event('bordje-status'));
+  }
 
   function refresh() {
     const card = button('local-new');
@@ -55,9 +100,14 @@ export function connectLibrary(
     card.querySelector('small')!.textContent = client
       ? 'Cloud board'
       : 'Browser draft';
-    button('upload').hidden = !client || !!sync;
+    button('upload').hidden = !client || !!sync || !!gateBoardId;
+    button('share').hidden = !sync || sync.role !== 'owner';
+    button('share').disabled = busy;
     const feedback = sync?.feedback;
-    const quiet = feedback === undefined || feedback === 'Saved';
+    const quiet =
+      feedback === undefined ||
+      feedback === 'Saved' ||
+      feedback === 'View only';
     button('retry').hidden = quiet || !!sync?.blocked;
     button('retry').disabled = busy || !sync?.canRetry;
     button('save-local').hidden = quiet;
@@ -70,23 +120,89 @@ export function connectLibrary(
       .querySelectorAll('.board-actions button, .board-grid button')
       .forEach((el) => el.toggleAttribute('disabled', busy));
     card.disabled = busy || checking;
+    button('local-save').disabled = busy || !!gateBoardId;
+
+    if (gateBoardId) {
+      gate.hidden = false;
+      root.hidden = true;
+      gateCopy.textContent = client
+        ? 'You do not have access to this board. Request view permission from its owner, or switch accounts if it was shared with another sign-in.'
+        : 'Sign in to open this private board or request permission from its owner.';
+      gateSignIn.hidden = !!client;
+      requestButton.hidden = !client;
+      requestButton.disabled = busy || requestingAccess || requestedAccess;
+      requestButton.textContent = requestedAccess
+        ? 'Request sent'
+        : requestingAccess
+          ? 'Sending request…'
+          : 'Request permission';
+      continueLocal.disabled = busy || requestingAccess;
+      gateStatus.textContent = gateMessage;
+      gateStatus.hidden = !gateMessage;
+    } else if (!checking) {
+      gate.hidden = true;
+      root.hidden = false;
+    }
+
     const warning =
       sync?.dirty() && !sync.hasRecovery()
         ? ' · No local recovery. Download a copy.'
         : '';
     label.textContent =
       notice ||
-      (sync
-        ? feedback + warning
-        : client
-          ? status().localOnly
-            ? 'Local only'
-            : 'Edits save to cloud'
-          : direct
-            ? 'Sign in to open this board.'
-            : '');
-    if (!status().restoring) root.inert = busy;
+      (gateBoardId
+        ? client
+          ? 'Permission required'
+          : 'Sign in to open this board.'
+        : sync
+          ? feedback + warning
+          : client
+            ? status().localOnly
+              ? 'Local only'
+              : 'Edits save to cloud'
+            : direct
+              ? 'Sign in to open this board.'
+              : '');
+    if (!status().restoring) root.inert = busy || !!gateBoardId;
   }
+
+  requestButton.onclick = () => {
+    const api = client;
+    const target = gateBoardId;
+    if (!api || !target || requestingAccess || requestedAccess || busy) return;
+    requestingAccess = true;
+    gateMessage = '';
+    refresh();
+    void (async () => {
+      try {
+        await api.requestAccess(target);
+        if (!api.active || gateBoardId !== target) return;
+        requestedAccess = true;
+        gateMessage =
+          'Request sent. If this board accepts requests, the owner can grant view access.';
+      } catch (error) {
+        if (!api.active || gateBoardId !== target) return;
+        gateMessage =
+          error instanceof Error ? error.message : 'Could not send request.';
+      } finally {
+        if (gateBoardId === target) {
+          requestingAccess = false;
+          refresh();
+        }
+      }
+    })();
+  };
+
+  continueLocal.onclick = () => {
+    hideGate();
+    address();
+    mountCanvas();
+    refresh();
+  };
+
+  button('share').onclick = () => {
+    if (sync?.role === 'owner') share.open(sync.id, currentBoard().name);
+  };
 
   function canLeave() {
     if (status().pending || status().writing || busy) return false;
@@ -109,10 +225,26 @@ export function connectLibrary(
     direct = id ?? null;
   }
   function guest(keepLink = false) {
+    if (status().pending && sync?.readOnly) {
+      const current = sync;
+      root.hidden = true;
+      window.addEventListener(
+        'bordje-status',
+        () => {
+          if (sync === current) guest(keepLink);
+        },
+        { once: true },
+      );
+      return;
+    }
     sync?.stop();
     sync = undefined;
+    share.close();
     displayCloud();
-    if (!keepLink) address();
+    if (!keepLink) {
+      hideGate();
+      address();
+    }
     mountCanvas();
     dialog.close();
     notice = '';
@@ -123,6 +255,7 @@ export function connectLibrary(
       api,
       data.boardId,
       data.revision,
+      data.role ?? 'owner',
       (sender) => {
         if (sync === sender) {
           notice = '';
@@ -140,6 +273,8 @@ export function connectLibrary(
     recovery?: Recovery,
     discard = false,
   ) {
+    hideGate();
+    share.close();
     const next = connect(api, data, recovery);
     displayCloud(data.board, next);
     sync?.stop(discard);
@@ -198,6 +333,57 @@ export function connectLibrary(
       );
     } else show(api, await api.snapshot('GET', id), undefined, discard);
   }
+
+  async function openDirect(api: Client, id: string, discard = false) {
+    try {
+      await open(api, id, undefined, discard);
+    } catch (error) {
+      if (!api.active) return;
+      if (error instanceof ApiError && error.status === 404) {
+        if (sync) guest(true);
+        address(id);
+        showGate(id);
+        return;
+      }
+      hideGate();
+      throw error;
+    }
+  }
+
+  let validating: Sync | undefined;
+  async function revalidate(api: Client) {
+    const active = sync;
+    if (!active?.readOnly || active === validating || busy || status().pending)
+      return;
+    validating = active;
+    try {
+      const latest = await api.snapshot('GET', active.id);
+      if (
+        sync === active &&
+        !busy &&
+        !status().pending &&
+        latest.revision !== active.currentRevision
+      )
+        show(api, latest);
+    } catch (error) {
+      if (
+        api.active &&
+        sync === active &&
+        error instanceof ApiError &&
+        error.status === 404
+      ) {
+        guest(true);
+        showGate(active.id);
+      }
+    } finally {
+      if (validating === active) validating = undefined;
+    }
+  }
+
+  window.setInterval(() => {
+    if (client && !document.hidden) void revalidate(client);
+  }, 30000);
+
   async function create(api: Client, board: Board, discard = false) {
     const name = prompt('Cloud board name', board.name)?.trim();
     if (!name) return;
@@ -258,11 +444,85 @@ export function connectLibrary(
       return;
     }
     if (!dialog.open || request !== listing || !api.active) return;
+    if (sync?.readOnly && !items.some((item) => item.boardId === sync?.id)) {
+      const id = sync.id;
+      guest(true);
+      showGate(id);
+      return;
+    }
     info.textContent = items.length
-      ? 'Private to your account'
+      ? items.some((item) => item.role && item.role !== 'owner')
+        ? 'Your private and shared boards'
+        : 'Private to your account'
       : 'No boards saved online yet.';
     for (const item of items.sort((a, b) => b.modified - a.modified)) {
       const { boardId: id, name, revision } = item;
+      const role = item.role ?? 'owner';
+      const actions: Record<string, () => void> = {};
+      if (role === 'owner') {
+        actions.Rename = () =>
+          void run(async (a) => {
+            const next = prompt('Cloud board name', name)?.trim();
+            if (!next || next === name) return;
+            if (sync?.id === id) {
+              await renameCurrent(next);
+              if (sync?.id === id) {
+                await sync.flush();
+                if (sync.feedback !== 'Saved') info.textContent = sync.feedback;
+              }
+              return;
+            }
+            const original = await a.snapshot('GET', id);
+            const edit = await editBoard(original.board, {
+              type: 'renameBoard',
+              name: next,
+            });
+            await a.snapshot('PUT', id, serializeBoard(edit.board), revision);
+            if (dialog.open) void library(a);
+          });
+        actions['Share…'] = () => {
+          dialog.close();
+          share.open(id, name);
+        };
+      }
+      actions.Duplicate = () => {
+        if (canLeave())
+          void run(async (a) => {
+            const original = await a.snapshot('GET', id);
+            await create(a, {
+              ...original.board,
+              name: original.board.name + ' copy',
+            });
+          });
+      };
+      actions.Download = () =>
+        void run(async (a) => {
+          downloadBoard(
+            sync?.id === id
+              ? currentBoard()
+              : (await a.snapshot('GET', id)).board,
+          );
+        });
+      actions['Open in new tab'] = () => {
+        const url = new URL(location.href);
+        url.searchParams.set('board', id);
+        window.open(url, '_blank', 'noopener,noreferrer');
+      };
+      if (role === 'owner') {
+        actions.Delete = () => {
+          if (sync?.id === id && !canLeave()) return;
+          void run(async (a) => {
+            if (!confirm('Permanently delete “' + name + '” from Boards?'))
+              return;
+            await a.request('DELETE', id, undefined, revision);
+            if (sync?.id === id) {
+              guest();
+              dialog.showModal();
+            }
+            if (dialog.open) void library(a);
+          });
+        };
+      }
       boards.card(
         api,
         item,
@@ -270,65 +530,7 @@ export function connectLibrary(
           if (sync?.id === id) dialog.close();
           else if (canLeave()) void run((a) => open(a, id));
         },
-        {
-          Rename: () =>
-            void run(async (a) => {
-              const next = prompt('Cloud board name', name)?.trim();
-              if (!next || next === name) return;
-              if (sync?.id === id) {
-                await renameCurrent(next);
-                if (sync?.id === id) {
-                  await sync.flush();
-                  if (sync.feedback !== 'Saved')
-                    info.textContent = sync.feedback;
-                }
-                return;
-              }
-              const original = await a.snapshot('GET', id);
-              const edit = await editBoard(original.board, {
-                type: 'renameBoard',
-                name: next,
-              });
-              await a.snapshot('PUT', id, serializeBoard(edit.board), revision);
-              if (dialog.open) void library(a);
-            }),
-          Duplicate: () => {
-            if (canLeave())
-              void run(async (a) => {
-                const original = await a.snapshot('GET', id);
-                await create(a, {
-                  ...original.board,
-                  name: original.board.name + ' copy',
-                });
-              });
-          },
-          Download: () =>
-            void run(async (a) => {
-              downloadBoard(
-                sync?.id === id
-                  ? currentBoard()
-                  : (await a.snapshot('GET', id)).board,
-              );
-            }),
-          'Open in new tab': () => {
-            const url = new URL(location.href);
-            url.searchParams.set('board', id);
-            window.open(url, '_blank', 'noopener,noreferrer');
-          },
-          Delete: () => {
-            if (sync?.id === id && !canLeave()) return;
-            void run(async (a) => {
-              if (!confirm('Permanently delete “' + name + '” from Boards?'))
-                return;
-              await a.request('DELETE', id, undefined, revision);
-              if (sync?.id === id) {
-                guest();
-                dialog.showModal();
-              }
-              if (dialog.open) void library(a);
-            });
-          },
-        },
+        actions,
       );
     }
   }
@@ -353,6 +555,7 @@ export function connectLibrary(
         return;
       if (sync) guest();
       if (replaceDocument(undefined, true)) {
+        hideGate();
         address();
         mountCanvas();
         dialog.close();
@@ -405,7 +608,7 @@ export function connectLibrary(
     void run((api) => create(api, currentBoard(), true));
   button('reload').onclick = () => {
     if (sync && confirm('Discard local changes and load the saved version?'))
-      void run((api) => open(api, sync!.id, undefined, true));
+      void run((api) => openDirect(api, sync!.id, true));
   };
   window.addEventListener('online', () => void sync?.flush());
   window.addEventListener('offline', () => {
@@ -416,10 +619,20 @@ export function connectLibrary(
   });
   function identify(id?: string) {
     checking = false;
-    if (id === client?.owner && (client || !sync)) {
+    if (client && id === client.owner) {
+      const target = gateBoardId;
+      if (sync) void revalidate(client);
+      else if (target && !busy && !requestingAccess)
+        void run((a) => openDirect(a, target));
       refresh();
       return;
     }
+    if (!client && !sync && !id) {
+      if (!gateBoardId && direct && /^[\w-]+$/.test(direct)) showGate(direct);
+      else refresh();
+      return;
+    }
+    const hadSync = !!sync;
     if (client) client.active = false;
     client = undefined;
     setCloudAutosave(undefined);
@@ -429,6 +642,7 @@ export function connectLibrary(
     boards.forget();
     info.textContent = '';
     dialog.close();
+    share.close();
     document.querySelector<HTMLDialogElement>('#json-view')!.close();
     document.querySelector('#json-view pre')!.textContent = '';
     if (status().pending && sync) {
@@ -440,13 +654,26 @@ export function connectLibrary(
     }
     if (sync) guest(true);
     if (id) {
-      if (lastOwner && lastOwner !== id) address();
+      if (hadSync && lastOwner && lastOwner !== id) {
+        hideGate();
+        address();
+      } else if (gateBoardId && lastOwner !== id) {
+        requestedAccess = false;
+        requestingAccess = false;
+        gateMessage = '';
+      }
       lastOwner = id;
       const api = new Client(id, restore, usageChanged);
       client = api;
       setCloudAutosave((text) => firstSave(api, text));
-      if (direct && /^[\w-]+$/.test(direct))
-        void run((api) => open(api, direct!));
+      const target = direct;
+      if (target && /^[\w-]+$/.test(target))
+        void run((a) => openDirect(a, target));
+      else hideGate();
+    } else if (direct && /^[\w-]+$/.test(direct)) {
+      showGate(direct);
+    } else {
+      hideGate();
     }
     refresh();
   }
@@ -454,12 +681,16 @@ export function connectLibrary(
     identify,
     canLeave,
     canDelete: () => !busy && !status().pending && !status().writing,
-    deleted: () => address(),
+    deleted: () => {
+      hideGate();
+      address();
+    },
     newBoard() {
       if (!canLeave()) return;
       if (client) void run(newCloudBoard);
       else {
         dialog.close();
+        hideGate();
         if (direct) address();
         if (replaceDocument()) mountCanvas();
       }
@@ -470,6 +701,7 @@ export function connectLibrary(
     },
     leaveForFile() {
       if (!canLeave()) return false;
+      hideGate();
       if (sync) guest();
       else if (direct) address();
       return true;

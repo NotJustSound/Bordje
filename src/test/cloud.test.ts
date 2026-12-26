@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { Client } from '../board/cloud';
+import { Client, type BoardRole } from '../board/cloud';
 import {
   applyOperation,
   createBoard,
@@ -32,6 +32,7 @@ suite('Cloud documents', () => {
     const state = {
       online: true,
       revision: 'initial',
+      role: 'owner' as BoardRole | 'revoked',
       board: applyOperation(createBoard(randomUUID(), 'Browser'), {
         type: 'addObject',
         node: {
@@ -56,6 +57,10 @@ suite('Cloud documents', () => {
           const { method, body, headers } = options;
           assert.equal(url, '/v1/boards' + (method === 'POST' ? '' : '/' + id));
           await state.delay;
+          if (state.role === 'revoked')
+            return { status: 404, ok: false, json: async () => null };
+          if (method === 'PUT' && state.role === 'viewer')
+            return { status: 403, ok: false, json: async () => null };
           if (
             method === 'PUT' &&
             headers['If-Match'] !== JSON.stringify(state.revision)
@@ -73,6 +78,7 @@ suite('Cloud documents', () => {
               board: state.board,
               boardId: id,
               revision: state.revision,
+              role: state.role,
             }),
           };
         },
@@ -215,5 +221,41 @@ suite('Cloud documents', () => {
       registration.dispose();
       files.events.dispose();
     }
+  });
+  test('viewer access is read-only, session-bound and rechecked after revocation', async () => {
+    const { id, state, open } = fixture();
+    state.role = 'viewer';
+    const viewerStore = await open('bob');
+    const viewerFiles = new CloudFiles(() => viewerStore, 'bordje-cloud-role');
+    const viewerBoard = await viewerStore.open(id);
+    assert.equal(viewerBoard.readOnly, true);
+    assert.equal(viewerBoard.status, 'View only');
+    const stat = await viewerFiles.stat(viewerFiles.uri(id));
+    assert.equal(stat.permissions, vscode.FilePermission.Readonly);
+    await assert.rejects(
+      viewerBoard.edit(contents({ ...state.board, name: 'Blocked edit' })),
+      /view only/i,
+    );
+    assert.deepEqual(await fs.readdir(viewerStore.directory), []);
+    await assert.rejects(
+      viewerFiles.writeFile(viewerFiles.uri(id), Buffer.from(viewerBoard.text)),
+      /view only/i,
+    );
+    assert.deepEqual(state.writes, []);
+    state.role = 'revoked';
+    await assert.rejects(
+      viewerFiles.readFile(viewerFiles.uri(id)),
+      vscode.FileSystemError,
+    );
+    assert.equal(viewerBoard.revoked, true);
+    assert.equal(viewerStore.boards.has(id), false);
+    await assert.rejects(
+      viewerFiles.readFile(viewerFiles.uri(id)),
+      /unavailable/,
+    );
+    const reopened = await open('bob');
+    assert.equal(reopened.boards.size, 0);
+    await assert.rejects(reopened.open(id), /unavailable/);
+    viewerFiles.events.dispose();
   });
 });
