@@ -32,6 +32,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import {
   applyOperation,
+  applyOperations,
   createBoard,
   defaultVisual,
   allObjects,
@@ -468,14 +469,14 @@ export async function fixture(
               m.intent.ids,
               m.intent.edit.templateId,
             )
-          : selectionOperations(
+          : applyOperations(
               board,
-              legend.catalog,
-              m.intent.ids,
-              m.intent.edit,
-            ).reduce(
-              (current, operation) => applyOperation(current, operation),
-              board,
+              selectionOperations(
+                board,
+                legend.catalog,
+                m.intent.ids,
+                m.intent.edit,
+              ),
             );
     } else if (m.intent.type === 'assignType') {
       const intent = m.intent;

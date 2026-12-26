@@ -3,7 +3,7 @@ import { lstat } from 'node:fs/promises';
 import * as path from 'node:path';
 import { hasFileErrorCode, type WorkspaceFiles } from './files';
 import {
-  applyOperation,
+  applyOperations,
   invariant,
   parseBoard,
   serializeBoard,
@@ -114,10 +114,7 @@ export class BoardDocument {
   async applyAll(revision: number, operations: Operation[]): Promise<void> {
     this.requireRevision(revision);
     if (!operations.length) return;
-    const next = operations.reduce(
-      (board, operation) => applyOperation(board, operation),
-      parseBoard(this.text.getText()),
-    );
+    const next = applyOperations(parseBoard(this.text.getText()), operations);
     await this.replace(revision, next);
   }
 

@@ -50,4 +50,4 @@ export {
   serializeBoard,
   validateOperation,
 } from './model/validation';
-export { applyOperation } from './model/operations';
+export { applyOperation, applyOperations } from './model/operations';
