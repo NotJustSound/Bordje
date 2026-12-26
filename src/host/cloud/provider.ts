@@ -45,10 +45,25 @@ export class CloudFiles implements vscode.FileSystemProvider {
       ctime: 0,
       mtime: board.mtime,
       size: Buffer.byteLength(board.text),
+      ...(board.readOnly
+        ? { permissions: vscode.FilePermission.Readonly }
+        : {}),
     };
   }
   async readFile(uri: vscode.Uri) {
-    return Buffer.from((await this.resolve(uri)).text);
+    const board = await this.resolve(uri);
+    // VS Code can reopen a URI directly without going through the tree command.
+    if (board.readOnly) {
+      await board.sync();
+      if (
+        board.revoked ||
+        !board.accessConfirmed ||
+        this.current()?.boards.get(board.id) !== board ||
+        !this.current()?.api.active
+      )
+        throw vscode.FileSystemError.NoPermissions(uri);
+    }
+    return Buffer.from(board.text);
   }
   async writeFile(uri: vscode.Uri, bytes: Uint8Array) {
     const { store, id } = this.entry(uri);

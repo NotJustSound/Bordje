@@ -20,6 +20,7 @@ window.addEventListener(
 );
 const file = document.querySelector<HTMLInputElement>('#file')!;
 const root = document.querySelector<HTMLElement>('#root')!;
+const gate = document.querySelector<HTMLElement>('#access-gate');
 const alert = document.querySelector<HTMLElement>('#storage-warning')!;
 if (hosted) {
   document.querySelector('#about h2')!.textContent =
@@ -29,11 +30,14 @@ if (hosted) {
 let opening = false;
 function refresh() {
   const { name, dirty, pending, restoring, warning } = status();
-  root.inert = restoring;
+  root.inert = restoring || !!(gate && !gate.hidden);
   alert.hidden = !warning;
   if (alert.textContent !== warning) alert.textContent = warning;
   if (restoring) return;
-  document.title = (dirty ? '* ' : '') + name + ' · Bordje';
+  document.title =
+    gate && !gate.hidden
+      ? 'Permission required · Bordje'
+      : (dirty ? '* ' : '') + name + ' · Bordje';
   for (const button of document.querySelectorAll<HTMLButtonElement>(
     '.standalone-file-actions button, .standalone-help',
   ))
@@ -78,7 +82,13 @@ file.addEventListener('change', async () => {
   }
 });
 function download() {
-  if (opening || status().pending || status().restoring) return;
+  if (
+    opening ||
+    status().pending ||
+    status().restoring ||
+    (gate && !gate.hidden)
+  )
+    return;
   downloadBoard();
 }
 window.addEventListener('bordje-standalone-save', download);
@@ -114,11 +124,18 @@ if (library) {
   document.querySelector('#save-help')!.textContent =
     'Boards → Save local copy';
   const dialog = document.querySelector<HTMLDialogElement>('#library')!;
-  document
-    .querySelector('#profile')!
-    .addEventListener('click', () =>
-      window.dispatchEvent(new Event('bordje-account')),
-    );
+  document.querySelector('#profile')!.addEventListener('click', () => {
+    if (gate && !gate.hidden && vscode.account) {
+      const panel =
+        document.querySelector<HTMLDialogElement>('#access-account')!;
+      panel.append(vscode.account);
+      vscode.account.hidden = false;
+      panel.showModal();
+      vscode.account.dispatchEvent(new Event('account-visible'));
+      return;
+    }
+    window.dispatchEvent(new Event('bordje-account'));
+  });
   const icons = { save: 'save', open: 'folder', new: 'plus' } as const;
   for (const [action, name] of Object.entries(icons)) {
     const button = document.getElementById('local-' + action)!;

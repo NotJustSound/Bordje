@@ -38,7 +38,9 @@ export function connectAccount(bar: HTMLElement) {
   const providers = bar.querySelectorAll<HTMLAnchorElement>(
     'a[href^="/v1/auth/"]',
   );
-  providers.forEach((link) => link.addEventListener('click', openSignIn));
+  document
+    .querySelectorAll<HTMLAnchorElement>('a[href^="/v1/auth/"]')
+    .forEach((link) => link.addEventListener('click', openSignIn));
   const privacy = document.querySelector<HTMLDialogElement>('#privacy')!;
   bar.querySelector('#privacy-link')!.addEventListener('click', (event) => {
     event.preventDefault();

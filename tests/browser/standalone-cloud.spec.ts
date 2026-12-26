@@ -30,7 +30,14 @@ async function rename(page: Page, name: string) {
 function service() {
   const boards = new Map<
     string,
-    { owner: string; revision: string; board: Board }
+    {
+      owner: string;
+      revision: string;
+      board: Board;
+      blockRequests: boolean;
+      members: Map<string, 'viewer'>;
+      requests: Map<string, { status: 'pending' | 'blocked'; created: number }>;
+    }
   >();
   return async (page: Page) => {
     const session = { login: 'github:alice', fail: false, prompt: '' };
@@ -51,9 +58,12 @@ function service() {
           contentType: 'text/html',
         });
       if (!owner) return route.fulfill({ status: 401 });
+      const [provider, login] = owner.includes(':')
+        ? [owner.split(':')[0], owner.split(':').at(-1)!]
+        : ['github', owner];
       if (path === '/v1/session')
         return route.fulfill({
-          json: { id: owner, login: owner.split(':').at(-1) },
+          json: { id: owner, provider, login },
         });
       if (req.headers()['x-bordje-account'] !== owner)
         return route.fulfill({ status: 401 });
@@ -65,28 +75,129 @@ function service() {
             limit: 100,
           },
         });
-      const boardId = path.split('/')[3] || randomUUID();
+      const parts = path.split('/').slice(3);
+      const boardId = parts[0] || randomUUID();
       const current = boards.get(boardId);
       const method = req.method();
+      const describeUser = (userId: string) => ({
+        userId,
+        provider: userId.split(':')[0],
+        login: userId.split(':').at(-1),
+      });
+      const accessJson = (entry: NonNullable<typeof current>) => ({
+        blockRequests: entry.blockRequests,
+        members: [...entry.members].map(([userId, role]) => ({
+          ...describeUser(userId),
+          role,
+        })),
+        requests: [...entry.requests].map(([userId, info]) => ({
+          ...describeUser(userId),
+          ...info,
+        })),
+      });
+
+      if (parts.length === 2 && parts[1] === 'requests') {
+        if (method !== 'POST') return route.fulfill({ status: 405 });
+        if (
+          current &&
+          current.owner !== owner &&
+          !current.blockRequests &&
+          !current.members.has(owner) &&
+          !current.requests.has(owner) &&
+          [...current.requests.values()].filter((r) => r.status === 'pending')
+            .length < 50
+        ) {
+          current.requests.set(owner, {
+            status: 'pending',
+            created: Date.now(),
+          });
+        }
+        return route.fulfill({ status: 202, json: { accepted: true } });
+      }
+      if (parts.length >= 2) {
+        if (
+          !current ||
+          (current.owner !== owner && !current.members.has(owner))
+        )
+          return route.fulfill({ status: 404 });
+        if (current.owner !== owner) return route.fulfill({ status: 403 });
+        if (parts.length === 2 && parts[1] === 'access') {
+          if (method === 'GET')
+            return route.fulfill({ json: accessJson(current) });
+          if (method === 'PATCH') {
+            current.blockRequests = !!req.postDataJSON().blockRequests;
+            return route.fulfill({ json: accessJson(current) });
+          }
+          return route.fulfill({ status: 405 });
+        }
+        const targetUser = decodeURIComponent(parts[2] ?? '');
+        if (parts[1] === 'members') {
+          if (method === 'DELETE') {
+            current.members.delete(targetUser);
+            return route.fulfill({ json: accessJson(current) });
+          }
+          if (method === 'PUT') {
+            if (req.postDataJSON().role !== 'viewer')
+              return route.fulfill({ status: 400 });
+            if (current.requests.get(targetUser)?.status !== 'pending')
+              return route.fulfill({ status: 404 });
+            current.requests.delete(targetUser);
+            current.members.set(targetUser, 'viewer');
+            return route.fulfill({ json: accessJson(current) });
+          }
+        }
+        if (parts[1] === 'requests') {
+          if (method === 'DELETE') {
+            current.requests.delete(targetUser);
+            return route.fulfill({ json: accessJson(current) });
+          }
+          if (method === 'PUT') {
+            if (
+              !current.requests.has(targetUser) &&
+              !current.members.has(targetUser)
+            )
+              return route.fulfill({ status: 404 });
+            current.members.delete(targetUser);
+            current.requests.set(targetUser, {
+              status: 'blocked',
+              created: Date.now(),
+            });
+            return route.fulfill({ json: accessJson(current) });
+          }
+        }
+        return route.fulfill({ status: 405 });
+      }
+
       if (method === 'GET' && path === '/v1/boards')
         return route.fulfill({
           json: [...boards]
-            .filter(([, b]) => b.owner === owner)
+            .filter(([, b]) => b.owner === owner || b.members.has(owner))
             .map(([boardId, b]) => ({
               boardId,
               name: b.board.name,
+              role: b.owner === owner ? 'owner' : b.members.get(owner),
               modified:
                 b.board.name === 'Untitled' ? Date.now() : Date.now() - 300000,
               revision: b.revision,
             })),
         });
-      if (method !== 'POST' && current?.owner !== owner)
-        return route.fulfill({ status: 404 });
+      const role =
+        current?.owner === owner ? 'owner' : current?.members.get(owner);
+      if (method !== 'POST' && !role) return route.fulfill({ status: 404 });
       if (method === 'GET')
         return route.fulfill({
-          json: { boardId, board: current!.board, revision: current!.revision },
+          json: {
+            boardId,
+            role,
+            board: current!.board,
+            revision: current!.revision,
+          },
         });
       if (session.fail) return route.fulfill({ status: 503 });
+      if (method === 'DELETE' && role !== 'owner')
+        return route.fulfill({ status: 403 });
+      if (method === 'PUT' && role === 'viewer')
+        return route.fulfill({ status: 403 });
       if (
         current &&
         req.headers()['if-match'] !== JSON.stringify(current.revision)
@@ -98,10 +209,22 @@ function service() {
       }
       const board = req.postDataJSON();
       const revision = randomUUID();
-      boards.set(boardId, { board, revision, owner });
+      if (current) {
+        current.board = board;
+        current.revision = revision;
+      } else {
+        boards.set(boardId, {
+          board,
+          revision,
+          owner,
+          blockRequests: false,
+          members: new Map(),
+          requests: new Map(),
+        });
+      }
       return route.fulfill({
         status: current ? 200 : 201,
-        json: { boardId, board, revision },
+        json: { boardId, role: current ? role : 'owner', board, revision },
       });
     });
     return session;
@@ -143,7 +266,10 @@ test('import, resume in a second profile, resolve conflict and isolate accounts'
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(title(page)).toHaveText('Imported');
   await page.goto(url);
-  await expect(page.locator('#sync')).toHaveText('Board unavailable.');
+  await expect(page.locator('#access-gate')).toContainText(
+    'Permission required to view board',
+  );
+  await expect(page).toHaveTitle('Permission required · Bordje');
   await control(page, 'Boards').click();
   await expect(page.locator('#library')).toContainText('No boards');
 });
@@ -198,7 +324,7 @@ test('autosave stays quiet for five seconds from the first edit', async ({
     new Date((await page.evaluate(() => Date.now())) + 1000),
   );
   const actions = page.locator(
-    '#account > button:visible:not(#boards, #profile)',
+    '#account > button:visible:not(#share, #boards, #profile)',
   );
   const label = page.locator('#sync');
   let release!: () => void;
@@ -693,4 +819,203 @@ test('cloud links retain URL text and reload automatically', async ({
   const board = await download(page);
   expect(board.nodes[0].image).toBe(url);
   expect(JSON.stringify(board)).not.toContain('base64');
+});
+
+test('share a private board with signed-in viewers, block requests and revoke an open viewer', async ({
+  page,
+  browser,
+}) => {
+  const connect = service();
+  await connect(page);
+  await page.goto(site);
+
+  // Alice creates a private board with a private embedded PNG image, plus an unrelated private board.
+  await control(page, 'Boards').click();
+  await control(page, 'New board').click();
+  await saved(page);
+  await rename(page, 'Team Plan');
+  await saved(page);
+  const chooser = page.waitForEvent('filechooser');
+  await control(page, 'Import image').click();
+  await (await chooser).setFiles('src/test/fixtures/images/sample.png');
+  await expect(page.locator('#root .object-image')).toHaveJSProperty(
+    'naturalWidth',
+    8,
+  );
+  await saved(page);
+  await page.locator('#root .object.has-image').click();
+  await control(page, 'Add comment').click();
+  await page.getByLabel('Object comment').fill('Review notes');
+  await page.getByLabel('Object comment').blur();
+  await saved(page);
+  const sharedUrl = page.url();
+
+  await control(page, 'Boards').click();
+  await control(page, 'New board').click();
+  await saved(page);
+  await rename(page, 'Alice Secret');
+  await saved(page);
+  const secretUrl = page.url();
+  await page.goto(sharedUrl);
+  await expect(title(page)).toHaveText('Team Plan');
+
+  // Guest visitor sees sign-in requirement with no board title or existence leak.
+  const bob = await browser.newPage();
+  const bobSession = await connect(bob);
+  bobSession.login = '';
+  await bob.goto(sharedUrl);
+  const bobGate = bob.locator('#access-gate');
+  await expect(bobGate).toBeVisible();
+  await expect(bobGate).toContainText('Permission required to view board');
+  await expect(bobGate).not.toContainText('Team Plan');
+  await expect(bob).toHaveTitle('Permission required · Bordje');
+  await expect(bobGate.getByRole('link', { name: /Sign in/ })).toHaveCount(3);
+  await expect(bob.locator('#request-access')).toBeHidden();
+  await control(bob, 'Account').click();
+  await expect(bob.locator('#access-account')).toContainText('Guest');
+  await bob.keyboard.press('Escape');
+
+  // Signed-in Bob sees identical permission screen and uniform confirmation for missing and real boards.
+  bobSession.login = 'github:bob';
+  await bob.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(bobGate).toBeVisible();
+  await expect(bobGate).not.toContainText('Team Plan');
+  await control(bob, 'Request permission').click();
+  await expect(bob.locator('#access-gate-status')).toHaveText(
+    'Request sent. If this board accepts requests, the owner can grant view access.',
+  );
+  const expectedConfirmation = await bob
+    .locator('#access-gate-status')
+    .textContent();
+
+  await bob.goto(site + '?board=' + randomUUID());
+  await expect(bobGate).toContainText('Permission required to view board');
+  await control(bob, 'Request permission').click();
+  await expect(bob.locator('#access-gate-status')).toHaveText(
+    expectedConfirmation!,
+  );
+
+  // Alice denies Bob first (so Bob can re-request), blocks Carol, and toggles block-new-requests.
+  const carol = await browser.newPage();
+  const carolSession = await connect(carol);
+  carolSession.login = 'google:carol';
+  await carol.goto(sharedUrl);
+  await control(carol, 'Request permission').click();
+  await expect(carol.locator('#access-gate-status')).toHaveText(
+    expectedConfirmation!,
+  );
+
+  await control(page, 'Share').click();
+  const shareDialog = page.locator('#share-dialog');
+  await expect(shareDialog.locator('#share-link')).toHaveValue(sharedUrl);
+  await expect(shareDialog).toContainText('@bob');
+  await expect(shareDialog).toContainText('Google · carol');
+  await control(page, 'Deny @bob').click();
+  await expect(shareDialog.locator('#share-requests-list')).not.toContainText(
+    '@bob',
+  );
+  await control(page, 'Block Google · carol').click();
+  await expect(shareDialog.locator('#share-blocked')).toContainText(
+    'Google · carol',
+  );
+
+  // Blocked Carol gets the identical response without re-entering pending requests.
+  await carol.reload();
+  await control(carol, 'Request permission').click();
+  await expect(carol.locator('#access-gate-status')).toHaveText(
+    expectedConfirmation!,
+  );
+
+  // Per-board block toggle drops new requests with the identical response.
+  await shareDialog.getByLabel('Block new access requests').check();
+  await bob.goto(sharedUrl);
+  await control(bob, 'Request permission').click();
+  await expect(bob.locator('#access-gate-status')).toHaveText(
+    expectedConfirmation!,
+  );
+  await shareDialog.locator('.settings-close').click();
+  await control(page, 'Share').click();
+  await expect(shareDialog.locator('#share-requests-list')).toContainText(
+    'No pending requests.',
+  );
+
+  // Re-enable requests, let Bob re-request, and approve Bob as viewer.
+  await shareDialog.getByLabel('Block new access requests').uncheck();
+  await bob.reload();
+  await control(bob, 'Request permission').click();
+  await shareDialog.locator('.settings-close').click();
+  await control(page, 'Share').click();
+  await expect(shareDialog.locator('#share-requests-list')).toContainText(
+    '@bob',
+  );
+  await control(page, 'Approve @bob').click();
+  await expect(shareDialog.locator('#share-members-list')).toContainText(
+    '@bob',
+  );
+
+  // Bob focuses tab: board opens in View only mode with private image, 0 quota usage, no Share/Delete/edit.
+  await bob.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(bobGate).toBeHidden();
+  await expect(title(bob)).toHaveText('Team Plan');
+  await expect(bob.locator('#sync')).toHaveText('View only');
+  await expect(bob.locator('#root .object-image')).toHaveJSProperty(
+    'naturalWidth',
+    8,
+  );
+  await expect(title(bob)).toBeDisabled();
+  await expect(bob.locator('#share')).toBeHidden();
+  await bob.locator('#root .object.has-image').click();
+  await control(bob, 'View comment').click();
+  const comment = bob.getByLabel('Object comment');
+  await expect(comment).toHaveValue('Review notes');
+  await expect(comment).not.toBeEditable();
+  await comment.press('Escape');
+  await bob.keyboard.press('Delete');
+  await expect(bob.locator('#root .object-image')).toHaveCount(1);
+  await control(bob, 'Account').click();
+  await expect(bob.locator('#usage')).toContainText('0 of 100 cloud boards');
+  await bob.locator('.shape-manager .settings-close').click();
+  await control(bob, 'Boards').click();
+  await expect(control(bob, 'Open Team Plan')).toContainText('View only ·');
+  await control(bob, 'Actions for Team Plan').click();
+  await expect(control(bob, 'Delete')).toHaveCount(0);
+  await expect(control(bob, 'Rename')).toHaveCount(0);
+  await expect(control(bob, 'Share…')).toHaveCount(0);
+  await bob.locator('#library .settings-close').click();
+
+  // Unrelated board stays private to Alice.
+  await bob.goto(secretUrl);
+  await expect(bobGate).toContainText('Permission required to view board');
+  await bob.goto(sharedUrl);
+  await expect(title(bob)).toHaveText('Team Plan');
+
+  // Losing access clears an open viewer, including its private image.
+  await shareDialog.getByRole('button', { name: 'Revoke @bob' }).click();
+  await expect(shareDialog.locator('#share-members-list')).not.toContainText(
+    '@bob',
+  );
+  await bob.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(bobGate).toBeVisible();
+  await expect(bob).toHaveTitle('Permission required · Bordje');
+  await expect(bob.locator('#root .object-image')).toHaveCount(0);
+  await expect(bob.locator('body')).not.toContainText('Team Plan');
+  await control(bob, 'Request permission').click();
+  await expect(bob.locator('#access-gate-status')).toHaveText(
+    expectedConfirmation!,
+  );
+  await shareDialog.locator('.settings-close').click();
+  await control(page, 'Share').click();
+  await control(page, 'Approve @bob').click();
+  await expect(shareDialog.locator('#share-members-list')).toContainText(
+    '@bob',
+  );
+  await bob.reload();
+  await expect(bob.locator('#sync')).toHaveText('View only');
+
+  await expect(title(bob)).toBeDisabled();
+  await expect(shareDialog.locator('#share-members-list')).toContainText(
+    'Can view',
+  );
+  await bob.close();
+  await carol.close();
 });

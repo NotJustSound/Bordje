@@ -1,7 +1,12 @@
 import * as fs from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import * as path from 'node:path';
-import { ApiError, Client, type Snapshot } from '../../board/cloud';
+import {
+  ApiError,
+  Client,
+  type BoardRole,
+  type Snapshot,
+} from '../../board/cloud';
 import {
   invariant,
   parseBoard,
@@ -74,12 +79,16 @@ export class CloudStore {
     );
     const existing = this.boards.get(id);
     if (existing) return existing;
-    const entry = new CloudBoard(this, {
-      id,
-      revision: snapshot.revision,
-      text: contents(snapshot.board),
-      pending: false,
-    });
+    const entry = new CloudBoard(
+      this,
+      {
+        id,
+        revision: snapshot.revision,
+        text: contents(snapshot.board),
+        pending: false,
+      },
+      snapshot.role,
+    );
     this.boards.set(id, entry);
     try {
       await entry.initialize();
@@ -104,12 +113,29 @@ export class CloudBoard {
   mtime = Date.now();
   status: string;
   blocked = false;
+  revoked = false;
+  accessConfirmed = true;
   constructor(
     private store: CloudStore,
     private data: Cached,
+    readonly role: BoardRole = 'owner',
   ) {
     this.id = data.id;
-    this.status = data.pending ? 'Pending' : 'Cached';
+    this.status = this.readOnly
+      ? 'View only'
+      : data.pending
+        ? 'Pending'
+        : 'Cached';
+  }
+  get readOnly() {
+    return this.role === 'viewer';
+  }
+  revoke() {
+    if (!this.readOnly || this.revoked) return;
+    this.accessConfirmed = false;
+    this.revoked = true;
+    this.store.boards.delete(this.id);
+    this.report('Board unavailable.');
   }
   get text() {
     return this.data.text;
@@ -129,6 +155,11 @@ export class CloudBoard {
     return this.run(() => this.persist(this.data));
   }
   private async persist(data: Cached) {
+    // Only owners have offline documents. Never restore a viewer grant from disk.
+    if (this.readOnly) {
+      this.data = data;
+      return;
+    }
     const file = path.join(this.store.directory, keyFor(this.id) + '.json');
     const temp = file + '.' + randomUUID();
     await fs.writeFile(temp, JSON.stringify(data), { mode: 0o600, flag: 'wx' });
@@ -144,6 +175,7 @@ export class CloudBoard {
     const previous = this.data;
     return this.run(async () => {
       invariant(this.store.api.active, 'Account changed.');
+      invariant(!this.readOnly, 'This board is view only.');
       invariant(
         this.data.pending || previous.text === this.text,
         'The browser updated this board during save. Review the remote changes first.',
@@ -174,7 +206,7 @@ export class CloudBoard {
   }
   private async transfer(clean: () => boolean, discard: boolean) {
     const api = this.store.api;
-    if (!api.active) return;
+    if (!api.active || this.revoked) return;
     const base = this.data;
     const writing = base.pending && !discard;
     this.stop();
@@ -188,9 +220,10 @@ export class CloudBoard {
             base.revision,
           )
         : await api.snapshot('GET', this.id);
+      this.accessConfirmed = true;
       this.blocked = false;
       await this.run(async () => {
-        if (!api.active) return;
+        if (!api.active || this.revoked) return;
         if (!writing && (base !== this.data || !clean())) return;
         const pending = writing && base !== this.data;
         const text =
@@ -206,10 +239,22 @@ export class CloudBoard {
             pending,
           });
         if (changed) this.mtime = Math.max(Date.now(), this.mtime + 1);
-        this.report(pending ? 'Pending' : 'Synced', changed);
+        this.report(
+          this.readOnly ? 'View only' : pending ? 'Pending' : 'Synced',
+          changed,
+        );
       });
     } catch (error) {
-      if (!api.active) return;
+      if (!api.active || this.revoked) return;
+      this.accessConfirmed = false;
+      if (
+        this.readOnly &&
+        error instanceof ApiError &&
+        [401, 403, 404].includes(error.status)
+      ) {
+        this.revoke();
+        return;
+      }
       this.blocked =
         error instanceof ApiError &&
         [401, 404, 412, 413, 400].includes(error.status);
@@ -218,7 +263,9 @@ export class CloudBoard {
           ? error.status === 412
             ? 'Conflict'
             : error.message
-          : 'Sync failed · cached',
+          : this.readOnly
+            ? 'Unable to verify access'
+            : 'Sync failed · cached',
       );
     } finally {
       if (api.active && this.data !== base && this.pending) this.schedule();

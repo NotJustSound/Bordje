@@ -1,5 +1,9 @@
-import { ApiError, Client as BoardClient } from '../../board/cloud';
-export { ApiError, type Snapshot } from '../../board/cloud';
+import {
+  ApiError,
+  Client as BoardClient,
+  type BoardRole,
+} from '../../board/cloud';
+export { ApiError, type BoardRole, type Snapshot } from '../../board/cloud';
 
 export class Client extends BoardClient {
   constructor(owner: string, expired: () => void, usageChanged: () => void) {
@@ -91,6 +95,7 @@ export class Sync {
     readonly client: Client,
     readonly id: string,
     private revision: string,
+    readonly role: BoardRole,
     private refresh: (sender: Sync) => void,
     private recovery?: Recovery,
   ) {
@@ -99,6 +104,12 @@ export class Sync {
       this.save(recovery.text);
       if (this.durable) remove(recovery.key, recovery);
     }
+  }
+  get currentRevision() {
+    return this.revision;
+  }
+  get readOnly() {
+    return this.role === 'viewer';
   }
   dirty() {
     return this.text !== undefined;
@@ -118,6 +129,7 @@ export class Sync {
     }
   }
   get feedback() {
+    if (this.readOnly) return 'View only';
     if (this.message !== 'Pending' && this.message !== 'Saving…')
       return this.message;
     return this.feedbackTimer !== undefined && this.durable
@@ -128,6 +140,7 @@ export class Sync {
     return !this.sending && !this.blocked;
   }
   save(text: string) {
+    if (this.readOnly) return;
     // Only the first edit starts the grace period, independent of PUT debounce.
     if (!this.dirty()) {
       this.feedbackTimer = window.setTimeout(() => {
@@ -191,7 +204,7 @@ export class Sync {
       }
     } catch (error) {
       this.blocked =
-        error instanceof ApiError && [404, 412].includes(error.status);
+        error instanceof ApiError && [403, 404, 412].includes(error.status);
       this.message = !navigator.onLine
         ? 'Offline'
         : error instanceof ApiError

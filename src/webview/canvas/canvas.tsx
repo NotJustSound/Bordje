@@ -306,6 +306,7 @@ export function Canvas() {
   const [fatal, setFatal] = useState<string>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [readOnly, setReadOnly] = useState(false);
   const [editing, setEditing] = useState<string>();
   const [selectionText, setSelectionText] = useState<SelectionText>();
   const [tool, setTool] = useState<Shape | 'pen'>();
@@ -460,7 +461,8 @@ export function Canvas() {
     setNodes,
     setEdges,
   ]);
-  const disabled = busy || imageBusy || !!fatal || !board;
+  const interactive = !busy && !imageBusy && !fatal && !!board;
+  const disabled = !interactive || readOnly;
   const send = useCallback((intent: Intent, expectedRevision?: number) => {
     if (pending.current || revision.current < 0) return;
     const operationId = crypto.randomUUID();
@@ -588,6 +590,7 @@ export function Canvas() {
         const first = !received.current;
         received.current = true;
         revision.current = message.revision;
+        setReadOnly(!!message.readOnly);
         setFatal(undefined);
         setLegend(message.legend);
         setGridWidth(message.gridWidth ?? gridSize);
@@ -1836,7 +1839,7 @@ export function Canvas() {
                 <button
                   className="toolbar-button"
                   type="button"
-                  disabled={disabled}
+                  disabled={!interactive}
                   aria-label="Settings"
                   title="Settings: canvas display, toolbar and hotkeys."
                   onClick={() => setCustomizing('ui')}
@@ -1848,7 +1851,7 @@ export function Canvas() {
                 <button
                   className="toolbar-button"
                   type="button"
-                  disabled={disabled}
+                  disabled={!interactive}
                   aria-label="Copy context"
                   title={`Copy compact context for AI with direct connections${hotkeys.copy ? ` (${hotkeys.copy})` : ''}. With no selection, copies the whole board.`}
                   onClick={() => copyContext('connections')}
@@ -1882,7 +1885,7 @@ export function Canvas() {
                 <button
                   className="toolbar-button"
                   type="button"
-                  disabled={disabled}
+                  disabled={!interactive}
                   aria-pressed={uiPreferences.showLegend}
                   aria-label={
                     uiPreferences.showLegend ? 'Hide Legend' : 'Show Legend'
@@ -1937,19 +1940,21 @@ export function Canvas() {
         </header>
         {customizing && (
           <SettingsDialog
-            disabled={disabled}
+            disabled={!interactive}
             hostError={error}
             send={send}
             initialTab={customizing}
             close={() => setCustomizing(undefined)}
             hotkeys={
-              <HotkeySettingsEditor hotkeys={hotkeys} disabled={disabled} />
+              <HotkeySettingsEditor hotkeys={hotkeys} disabled={!interactive} />
             }
-            grid={<GridSettingsEditor width={gridWidth} disabled={disabled} />}
+            grid={
+              <GridSettingsEditor width={gridWidth} disabled={!interactive} />
+            }
             appearance={
               <UiSettingsEditor
                 preferences={uiPreferences}
-                disabled={disabled}
+                disabled={!interactive}
               />
             }
           />
@@ -2630,6 +2635,7 @@ export function Canvas() {
                   <ObjectComment
                     id={object.id}
                     comment={object.comment ?? ''}
+                    readOnly={readOnly}
                     selected
                   />
                 )}

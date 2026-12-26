@@ -23,7 +23,7 @@ body:has(> #account:not([hidden])) {
 #account:not([hidden]) ~ #root :is(.legend, .shape-manager) {
   --bordje-widget-border: var(--vscode-panel-border);
 }
-dialog:not(#library) button {
+dialog:not(#library, #share-dialog) button {
   padding: 6px 12px;
   border-radius: 5px;
 }
@@ -38,7 +38,7 @@ dialog {
 dialog::backdrop {
   background: #0008;
 }
-dialog:not(#library) button {
+dialog:not(#library, #share-dialog) button {
   float: right;
 }
 dialog pre {
@@ -310,4 +310,132 @@ dialog pre {
 #privacy-link {
   color: var(--vscode-textLink-foreground, #79beff);
   text-decoration: underline;
+}
+#access-gate {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--vscode-editor-background);
+}
+.access-gate-card {
+  width: min(440px, 100%);
+  padding: 24px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 10px;
+  background: var(--vscode-sideBar-background);
+  display: grid;
+  gap: 14px;
+}
+.access-gate-card h2,
+.access-gate-card p {
+  margin: 0;
+}
+.access-gate-card p {
+  color: var(--vscode-descriptionForeground, #abb1bc);
+  line-height: 1.5;
+}
+#access-signin {
+  display: grid;
+  gap: 8px;
+}
+#access-signin a {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: min(230px, 100%);
+  border: 1px solid var(--vscode-panel-border);
+  padding: 9px 14px;
+  border-radius: 5px;
+  font-weight: 600;
+  color: inherit;
+  background: #272727;
+  text-decoration: none;
+}
+#access-signin a:hover {
+  background: #353535;
+}
+.access-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.access-gate-actions button,
+#share-dialog .settings-content button {
+  padding: 6px 12px;
+  border-radius: 5px;
+}
+#share-dialog {
+  --vscode-sideBar-background: #272727;
+  width: min(560px, 94vw);
+  max-height: 85vh;
+  color: inherit;
+  background: var(--vscode-editor-background);
+  padding: 0;
+  box-shadow: 0 4px 16px var(--bordje-widget-shadow);
+}
+#share-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+#share-dialog .settings-close {
+  font-size: 21px;
+}
+#share-dialog .settings-content {
+  padding-top: 16px;
+  display: grid;
+  gap: 14px;
+}
+#share-board-name,
+.share-row span {
+  overflow-wrap: anywhere;
+}
+#share-board-name {
+  margin: 0;
+  font-weight: 600;
+}
+.share-link-row {
+  display: flex;
+  gap: 8px;
+}
+#share-link {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--vscode-panel-border);
+  background: var(--vscode-sideBar-background);
+  color: inherit;
+}
+.share-hint,
+#share-dialog small,
+#share-status {
+  color: var(--vscode-descriptionForeground, #abb1bc);
+  font-size: 12px;
+  margin: 0;
+}
+.share-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+#share-dialog section h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.share-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--vscode-panel-border);
+  flex-wrap: wrap;
+}
+.share-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }

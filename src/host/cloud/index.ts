@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { createBoard, parseBoard, invariant } from '../../board/model';
 import { emptyCatalog } from '../../board/legend/types';
-import { viewType } from '../editor';
+import { viewType, type BoardEditor } from '../editor';
+import { isBoardRole, type BoardRole } from '../../board/cloud';
 import { CloudStore, contents, type CloudBoard } from './store';
 import { CloudFiles, scheme, documentFor } from './provider';
 import { connect, exchange, logout, origin, type Session } from './api';
@@ -25,7 +26,10 @@ function showError(error: unknown) {
       (error instanceof Error ? error.message : 'Cloud request failed.'),
   );
 }
-export async function registerCloud(context: vscode.ExtensionContext) {
+export async function registerCloud(
+  context: vscode.ExtensionContext,
+  editor: BoardEditor,
+) {
   const subscriptions = context.subscriptions;
   const changed = new vscode.EventEmitter<void>();
   const status = vscode.window.createStatusBarItem(
@@ -35,8 +39,12 @@ export async function registerCloud(context: vscode.ExtensionContext) {
   status.command = 'bordje.syncCloud';
   let store: CloudStore | undefined;
   let user: Session | undefined;
-  let listing = new Map<string, string>();
+  let listing = new Map<string, { name: string; role: BoardRole }>();
   const files = new CloudFiles(() => store);
+  editor.cloudReadOnly = (uri) => {
+    if (!store || !uri.path.startsWith('/' + store.owner + '/')) return true;
+    return store.boards.get(files.entry(uri).id)?.readOnly ?? true;
+  };
   function update() {
     const uri = active();
     status.hide();
@@ -91,8 +99,18 @@ export async function registerCloud(context: vscode.ExtensionContext) {
         (context.storageUri ?? context.globalStorageUri).fsPath,
         api,
         (board, reload) => {
+          if (board.revoked) {
+            listing.delete(board.id);
+            const uri = files.uri(board.id).toString();
+            const tabs = cloudTabs().filter(
+              (tab) => tabUri(tab)?.toString() === uri,
+            );
+            if (tabs.length) void vscode.window.tabGroups.close(tabs);
+            update();
+            return;
+          }
           if (reload) files.refresh(board);
-          listing.set(board.id, board.name);
+          listing.set(board.id, { name: board.name, role: board.role });
           update();
         },
       );
@@ -104,7 +122,7 @@ export async function registerCloud(context: vscode.ExtensionContext) {
 
       store = candidate;
       for (const board of store.boards.values())
-        listing.set(board.id, board.name);
+        listing.set(board.id, { name: board.name, role: board.role });
       update();
       poll();
     }
@@ -125,9 +143,15 @@ export async function registerCloud(context: vscode.ExtensionContext) {
   function poll() {
     if (!store) return;
     const uri = active();
+    const openTabs = new Set(cloudTabs().map((tab) => tabUri(tab)?.toString()));
     for (const board of store.boards.values()) {
       if (board.blocked) continue;
-      if (board.pending || uri?.toString() === files.uri(board.id).toString())
+      const key = files.uri(board.id).toString();
+      if (
+        board.pending ||
+        uri?.toString() === key ||
+        (board.readOnly && openTabs.has(key))
+      )
         void sync(board);
     }
   }
@@ -135,18 +159,27 @@ export async function registerCloud(context: vscode.ExtensionContext) {
     const current = requireStore();
     const result = await current.api.request();
     invariant(Array.isArray(result), 'Invalid cloud board list.');
-    const rows = new Map<string, string>();
+    const rows = new Map<string, { name: string; role: BoardRole }>();
     for (const item of result) {
       invariant(
         typeof item.boardId === 'string' &&
           /^[\w-]+$/.test(item.boardId) &&
-          typeof item.name === 'string',
+          typeof item.name === 'string' &&
+          (item.role === undefined || isBoardRole(item.role)),
         'Invalid board.',
       );
-      rows.set(item.boardId, item.name);
+      rows.set(item.boardId, {
+        name: item.name,
+        role: item.role ?? 'owner',
+      });
     }
-    for (const board of current.boards.values())
-      if (board.pending || !rows.has(board.id)) rows.set(board.id, board.name);
+    for (const board of current.boards.values()) {
+      if (board.readOnly) {
+        if (store === current && !rows.has(board.id)) board.revoke();
+      } else if (board.pending || !rows.has(board.id)) {
+        rows.set(board.id, { name: board.name, role: board.role });
+      }
+    }
     if (store === current) {
       listing = rows;
       update();
@@ -154,13 +187,22 @@ export async function registerCloud(context: vscode.ExtensionContext) {
   }
   async function open(id: string) {
     const current = requireStore();
+    const cached = current.boards.get(id);
     const board = await current.open(id);
     if (store !== current) return;
+    if (cached?.readOnly) {
+      await sync(board);
+      if (store !== current || board.revoked) return;
+      invariant(
+        board.accessConfirmed,
+        'Could not verify access to this board.',
+      );
+    }
     const uri = files.uri(id);
     await vscode.commands.executeCommand('vscode.openWith', uri, viewType, {
       preview: false,
     });
-    if (store === current) await sync(board);
+    if (store === current && !board.readOnly) await sync(board);
   }
   async function create(copy: boolean) {
     const current = requireStore();
@@ -193,7 +235,10 @@ export async function registerCloud(context: vscode.ExtensionContext) {
     );
     await current.add(snapshot);
     if (current !== store) return;
-    listing.set(snapshot.boardId, name);
+    listing.set(snapshot.boardId, {
+      name,
+      role: snapshot.role ?? 'owner',
+    });
     update();
     await open(snapshot.boardId);
   }
@@ -304,7 +349,11 @@ export async function registerCloud(context: vscode.ExtensionContext) {
         if (!listing.size) throw error;
       }
       const choice = await vscode.window.showQuickPick(
-        [...listing].map(([id, label]) => ({ id, label })),
+        [...listing].map(([id, entry]) => ({
+          id,
+          label: entry.name,
+          description: entry.role === 'viewer' ? 'View only' : undefined,
+        })),
       );
       if (choice && store === current) await open(choice.id);
     },
@@ -327,9 +376,12 @@ export async function registerCloud(context: vscode.ExtensionContext) {
         }
         if (!store) action('Sign In', 'signIn');
         else {
-          for (const [id, name] of listing) {
-            const item = new vscode.TreeItem(name);
-            item.description = store.boards.get(id)?.status;
+          for (const [id, entry] of listing) {
+            const item = new vscode.TreeItem(entry.name);
+            const cachedStatus = store.boards.get(id)?.status;
+            item.description =
+              cachedStatus ??
+              (entry.role === 'viewer' ? 'View only' : undefined);
             item.iconPath = new vscode.ThemeIcon('cloud');
             item.command = {
               command: 'bordje.openCloudItem',
@@ -372,7 +424,7 @@ export async function registerCloud(context: vscode.ExtensionContext) {
       )
         return;
       const board = store.boards.get(files.entry(doc.uri).id);
-      if (board) void sync(board);
+      if (board && !board.readOnly) void sync(board);
     }),
     tree.onDidChangeVisibility(() => {
       if (tree.visible && store) void list().catch(showError);

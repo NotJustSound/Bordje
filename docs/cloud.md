@@ -31,12 +31,34 @@ identity starts a new library.
 2. Double-click the title to rename. Edits, Undo and Redo autosave online.
    Wait for the asterisk in the browser tab to disappear before switching devices.
    Sign in with the same account
-   and open the board from **Boards** or its bookmarked URL. A link does
+   and open the board from **Boards** or its bookmarked URL. A link alone does
    not grant access to anyone else.
 3. Recently edited boards appear first. Right-click a card or use its three-dot
-   button to rename, duplicate, download, open in a new tab or delete that board.
-   **Duplicate** copies the last online version. **Save local copy** downloads
+   button to rename, share (for owned boards), duplicate, download, open in a new tab or delete that board.
+   **Duplicate** copies the last online version into your own account. **Save local copy** downloads
    the current document, including pending edits. Signing out restores the browser draft.
+
+## Sharing private boards
+
+New cloud boards are private. Opening another user's `/?board={boardId}` link
+requires signing in and shows **Permission required to view board** without
+revealing the title, contents or whether the board exists. Signed-in visitors
+can choose **Request permission** to ask the owner for view access.
+
+Choose **Share** in the top bar or **Share…** on a board card to copy
+the link and review requests. **Approve** gives that account view-only access.
+**Deny** lets the person request again. **Block** stops further requests from
+that account until you unblock it. **Block new access requests** pauses new
+requests for the board and keeps current requests and viewers in place.
+
+Viewers can read the board and its embedded images, download a local copy or
+duplicate it into their own library. Only the owner can edit, manage access or
+delete the original. Only the owner's quota counts the original board.
+
+**Revoke** removes a viewer's access. The browser checks open shared boards
+on focus and every 30 seconds while visible. Once it detects a revocation,
+it clears the board and shows the permission screen. Copies people have
+already saved remain on their devices.
 
 Previews load as you scroll. Boards with more than 500 objects and connections
 combined, or boards that exceed the image capture limits, still open from
@@ -60,9 +82,11 @@ Local boards stay local even after sign-in. **Bordje: Save Copy to Cloud** and
 The status bar shows sync progress. Wait for **Synced** before changing devices.
 Canvas edits save to extension storage even with local save-on-edit disabled.
 The active board checks for remote changes every 30 seconds and on window focus.
-Refresh the Explorer view to see newly created boards. Reopen cached boards
+Refresh the Explorer view to see newly created boards. Reopen your own cached boards
 offline in the same workspace and profile. Empty windows use global extension
-storage. Pending edits retry on reconnect or **Bordje: Sync Cloud Board**.
+storage. Shared boards are marked **View only**. They require online access
+to open, stay out of the offline cache and close when VS Code detects revocation.
+Pending edits retry on reconnect or **Bordje: Sync Cloud Board**.
 A conflict preserves your edits. Click the sync status to save a separate copy
 or explicitly discard your edits and reload the remote version. Sign in again
 with the same account to resume expired sessions.
@@ -91,15 +115,17 @@ includes its own copy. Removing the object removes its bytes from the next
 saved snapshot. Other objects, templates and boards keep their own copies.
 
 Paste an HTTPS image address to save just the URL. The image host controls
-availability. Pasting or choosing **Load image** contacts that host. Anyone
+availability. Showing a web image in the viewport or exporting it contacts that host. Anyone
 with a copy of the board can read the full URL, including query parameters.
 Workspace asset paths stay as paths. Import the original image in the browser
 to include its pixels.
 
 ### Storage limits
 
-The initial limits are 100 boards per account, 1 MiB per upload and 256
-characters per title. Only the latest cloud version is available. It stays
+The initial limits are 100 owned boards per account, 50 pending access requests
+per board, 1 MiB per upload and 256
+characters per title. Shared boards do not count toward a viewer's
+board limit. Only the latest cloud version is available. It stays
 until deleted. Confirming **Delete** removes it from the service without
 an undo option. Operational backups may retain data temporarily. Downloads,
 browser drafts and pending recovery copies on devices remain separate.
@@ -183,22 +209,38 @@ response. A mismatch returns 401. Only the verified
 session authorizes access. Mutations require the editor Origin. All responses
 use no-store. Missing and inaccessible IDs both return 404.
 
-## v1 snapshot protocol
+## v1 snapshot and sharing protocol
 
-| Request                       | Successful response                                                         |
-| ----------------------------- | --------------------------------------------------------------------------- |
-| `GET /v1/boards`              | 200 with an array of boardId, name, revision and modified (Unix ms) records |
-| `DELETE /v1/boards/{boardId}` | 204 with no body                                                            |
-| `POST /v1/boards`             | 201 with a new snapshot, even for a repeated document ID                    |
-| `GET /v1/boards/{boardId}`    | 200 with the current snapshot                                               |
-| `PUT /v1/boards/{boardId}`    | 200 with the newly committed snapshot                                       |
+| Request                                         | Successful response                                                                        |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `GET /v1/boards`                                | 200 with an array of boardId, name, revision, modified (Unix ms) and role records          |
+| `DELETE /v1/boards/{boardId}`                   | 204 with no body (owner only)                                                              |
+| `POST /v1/boards`                               | 201 with a new owner snapshot, even for a repeated document ID                             |
+| `GET /v1/boards/{boardId}`                      | 200 with the current snapshot and caller `role` (`owner` or `viewer`)                      |
+| `PUT /v1/boards/{boardId}`                      | 200 with the newly committed snapshot (owner only)                                         |
+| `POST /v1/boards/{boardId}/requests`            | 202 with `{"accepted":true}` uniformly (recorded, missing, pending, capped or blocked)     |
+| `GET /v1/boards/{boardId}/access`               | 200 with `blockRequests`, `members` and `requests` (owner only)                            |
+| `PATCH /v1/boards/{boardId}/access`             | 200 with updated access state after setting `{"blockRequests":boolean}` (owner only)       |
+| `PUT /v1/boards/{boardId}/members/{userId}`     | 200 with updated access state (`{"role":"viewer"}` approves a pending request, owner only) |
+| `DELETE /v1/boards/{boardId}/members/{userId}`  | 200 with updated access state after revoking membership (owner only)                       |
+| `PUT /v1/boards/{boardId}/requests/{userId}`    | 200 with updated access state after `{"status":"blocked"}` (owner only)                    |
+| `DELETE /v1/boards/{boardId}/requests/{userId}` | 200 with updated access state after denying or unblocking a request (owner only)           |
 
-POST and PUT take a [board document](../schemas/bordje.schema.json) as JSON.
+POST and PUT `/v1/boards` take a [board document](../schemas/bordje.schema.json) as JSON.
 The [snapshot](../schemas/cloud-snapshot.schema.json) wraps the document with
-an opaque storage ID and revision. These values stay out of downloaded
+an opaque storage ID, revision and optional `role`. These values stay out of downloaded
 `.bordje.json` files. API and board format versions evolve independently.
 
-Return the revision as a quoted strong ETag. Require it in `If-Match` on PUT and DELETE.
+`POST /v1/boards/{boardId}/requests` always returns the same `202` response so
+it never leaks whether a board exists, whether a prior request is pending,
+whether the 50-pending-request cap per board was reached, or whether requests
+are blocked for that user or board. Unapproved and unrelated users still
+receive 404 on board and access endpoints. Approved `viewer` members receive
+403 on board `PUT` and `DELETE`
+and `/access`, `/members/*` or `/requests/*`. `GET /v1/usage` counts only
+boards owned by the requesting account.
+
+Return the snapshot revision as a quoted strong ETag. Require it in `If-Match` for board updates and deletion.
 Atomically reject a stale revision with 412 or a missing precondition with 428. Clients retain unsaved edits for recovery. Never retry by silently
 overwriting another session's changes. Duplicate by POSTing a fetched board and rename
 via PUT. Invalid documents return 400, oversized bodies 413, unsupported

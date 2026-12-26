@@ -1,11 +1,12 @@
 import { thumbnail } from './preview';
-import type { Client } from './sync';
+import type { BoardRole, Client } from './sync';
 
 export interface Summary {
   boardId: string;
   revision: string;
   modified: number;
   name: string;
+  role?: BoardRole;
 }
 function elapsed(modified: number) {
   const minutes = Math.floor((Date.now() - modified) / 60000);
@@ -123,7 +124,8 @@ export function gallery(dialog: HTMLDialogElement, list: HTMLElement) {
     title.textContent = item.name;
     title.title = item.name;
     const time = document.createElement('small');
-    time.textContent = elapsed(item.modified);
+    const rolePrefix = item.role === 'viewer' ? 'View only · ' : '';
+    time.textContent = rolePrefix + elapsed(item.modified);
     time.title = new Date(item.modified).toLocaleString();
     control.append(preview, title, time);
     const more = document.createElement('button');

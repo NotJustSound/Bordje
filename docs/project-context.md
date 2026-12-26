@@ -209,10 +209,17 @@ and board API. The hosted top bar opens the Account settings tab and a Boards
 dialog with local actions and a private gallery. Visible cards render one at a
 time in a separate read-only React Flow tree using the image inspector.
 Preview images stay in memory by revision and clear on account changes.
-The gallery uses same-origin snapshots with conditional writes. Cloud edits bypass the guest draft and keep pending documents in
-localStorage keyed by account, board and editing session. The standalone
-host swaps back to the guest document when leaving a cloud board. A conflict
-requires an explicit copy or reload.
+The gallery uses same-origin snapshots with conditional writes. A private
+board link requires sign-in. Missing and inaccessible boards show the same
+permission screen. Access requests return a uniform 202. Owners manage requests,
+blocks and read-only viewer grants in Share. Only owned boards count toward
+quota. The browser and VS Code recheck open shared boards and clear revoked
+views. VS Code keeps viewer snapshots in memory only. Shared editing and
+collaborator recovery are deferred to #87.
+Cloud edits bypass the guest draft and keep pending documents in localStorage
+keyed by account, board and editing session. The standalone host swaps back to
+the guest document when leaving a cloud board. A conflict requires an explicit
+copy or reload.
 Browser image imports embed a bounded base64 PNG on the object. Private
 snapshots, local downloads, recovery and duplicates carry their own bytes
 within the existing upload limit. HTTPS image links remain text.

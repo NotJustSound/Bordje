@@ -36,6 +36,7 @@ export function blankBoard() {
 interface CloudDocument {
   save(text: string): void;
   dirty(): boolean;
+  readonly readOnly: boolean;
 }
 let cloud: CloudDocument | undefined;
 let guest: { board: Board; saved: Board; dirty: boolean } | undefined;
@@ -208,6 +209,7 @@ function publish() {
     revision,
     board,
     missing: [],
+    readOnly: cloud?.readOnly ?? false,
     legend: {
       catalog: board.legend ?? emptyCatalog(),
       revision: String(legendRevision),
@@ -298,12 +300,6 @@ async function apply(intent: Intent): Promise<Edit | void> {
       return;
     case 'copyLegend':
       return navigator.clipboard.writeText(JSON.stringify(catalog, null, 2));
-    case 'pasteLegend':
-      return {
-        board: editTypes(board, catalog, {
-          paste: parseCatalog(await navigator.clipboard.readText()),
-        }),
-      };
     case 'copyContext': {
       const text = boardContext(board, catalog, intent.ids, intent.mode);
       const snapshot = copySelection(board, catalog, intent.ids);
@@ -311,6 +307,31 @@ async function apply(intent: Intent): Promise<Edit | void> {
       copied = { text, snapshot, count: 0 };
       return;
     }
+    case 'openWebLink': {
+      const url = allObjects(board).find((node) => node.id === intent.id)?.url;
+      invariant(isWebLink(url), 'Invalid web link.');
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    case 'exportImage': {
+      const bytes = Uint8Array.from(atob(intent.data), (c) => c.charCodeAt(0));
+      download(
+        new Blob([bytes], {
+          type: intent.format === 'png' ? 'image/png' : 'image/jpeg',
+        }),
+        '.' + intent.format,
+      );
+      return;
+    }
+  }
+  invariant(!cloud?.readOnly, 'This board is view only.');
+  switch (intent.type) {
+    case 'pasteLegend':
+      return {
+        board: editTypes(board, catalog, {
+          paste: parseCatalog(await navigator.clipboard.readText()),
+        }),
+      };
     case 'pasteContext': {
       invariant(
         copied && (await navigator.clipboard.readText()) === copied.text,
@@ -326,24 +347,8 @@ async function apply(intent: Intent): Promise<Edit | void> {
       );
       return { board: result.board, selectionIds: result.ids };
     }
-    case 'openWebLink': {
-      const url = allObjects(board).find((node) => node.id === intent.id)?.url;
-      invariant(isWebLink(url), 'Invalid web link.');
-      window.open(url, '_blank', 'noopener,noreferrer');
-      return;
-    }
     case 'importImage':
       return importImage(board, intent.position, intent.clipboardBytes);
-    case 'exportImage': {
-      const bytes = Uint8Array.from(atob(intent.data), (c) => c.charCodeAt(0));
-      download(
-        new Blob([bytes], {
-          type: intent.format === 'png' ? 'image/png' : 'image/jpeg',
-        }),
-        '.' + intent.format,
-      );
-      return;
-    }
     default:
       return editBoard(board, intent);
   }
@@ -407,7 +412,7 @@ export function acquireVsCodeApi(): typeof import('../vscode-api').vscode {
           break;
         case 'undo':
         case 'redo': {
-          if (pending) return;
+          if (pending || cloud?.readOnly) return;
           const undo = message.type === 'undo';
           const next = (undo ? past : future).pop();
           if (!next) return;

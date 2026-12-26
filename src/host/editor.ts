@@ -59,6 +59,21 @@ import { readLegendInputSchema } from '../board/legend/edits';
 import { legendEntries, orderEntries } from '../board/legend/order';
 import { convertLegendType, createLegendType } from '../board/legend/instances';
 
+const allowedInViewOnly = new Set<Intent['type']>([
+  'exportImage',
+  'copyContext',
+  'copyLegend',
+  'openFile',
+  'openWebLink',
+  'setUiPreferences',
+  'setLegendVisibility',
+  'setGridWidth',
+  'setHotkeys',
+  'setToolbar',
+  'importSvg',
+  'saveShape',
+]);
+
 export const viewType = 'bordje.boardEditor';
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -137,6 +152,11 @@ export class BoardEditor
   private readonly shapeLibraries: ShapeLibraries;
   private readonly syntaxColours = new SyntaxColours();
   readonly bridge: LocalBridge;
+  cloudReadOnly?: (uri: vscode.Uri) => boolean;
+
+  private isReadOnly(uri: vscode.Uri) {
+    return uri.scheme === 'bordje-cloud' && (this.cloudReadOnly?.(uri) ?? true);
+  }
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -255,6 +275,7 @@ export class BoardEditor
               .getConfiguration('bordje', text.uri)
               .get<boolean>('saveOnEdit', true),
           async (board) => {
+            invariant(!this.isReadOnly(text.uri), 'This board is view only.');
             if (board.legend !== undefined)
               return linkPaletteColours(board, aliases);
             const state = await this.legends.state(workspaceFiles(text.uri));
@@ -339,6 +360,7 @@ export class BoardEditor
         board,
         missing: missing.filter((id): id is string => id !== undefined),
         legend,
+        readOnly: this.isReadOnly(text.uri),
         shapeLibrary: await this.shapeLibraries.state(files),
         imageAssets: await imageAssetsState(files, board),
         uiPreferences: readUiPreferences(text.uri),
@@ -392,7 +414,7 @@ export class BoardEditor
         session.paletteSignature !== signature;
       session.paletteSignature = signature;
       rememberPalette(session.paletteAliases, message.colours);
-      if (changed)
+      if (changed && !this.isReadOnly(session.document.text.uri))
         await session.document.run(async () => {
           const document = session.document;
           const revision = document.text.version;
@@ -441,13 +463,23 @@ export class BoardEditor
       return;
     }
     if (message.type === 'undo' || message.type === 'redo') {
-      if (panel.active)
+      if (panel.active && !this.isReadOnly(session.document.text.uri))
         await session.document.run(async () => {
           await vscode.commands.executeCommand(message.type);
         });
       return;
     }
     if (message.type !== 'intent') return;
+    const viewOnly = this.isReadOnly(session.document.text.uri);
+    if (viewOnly && !allowedInViewOnly.has(message.intent.type)) {
+      await this.publish(session, panel);
+      this.send(panel, {
+        type: 'result',
+        operationId: message.operationId,
+        error: 'This board is view only.',
+      });
+      return;
+    }
     // Replayed operation IDs never repeat filesystem side effects.
     if (session.seen.has(message.operationId)) {
       await this.publish(session, panel);
@@ -1074,6 +1106,11 @@ export class BoardEditor
       readLegendInputSchema.parse(args);
       return session.aiEdits.readLegend();
     }
+    if (tool === 'replace_legend' || tool === 'apply_edits')
+      invariant(
+        !this.isReadOnly(session.document.text.uri),
+        'This board is view only.',
+      );
     if (tool === 'replace_legend')
       return session.aiEdits.replaceLegend(args, async (catalog) => {
         const custom = catalog.types.filter((type) =>

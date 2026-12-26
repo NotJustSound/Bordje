@@ -168,6 +168,7 @@ export type HostMessage =
       board: Board;
       missing: string[];
       legend: LegendState;
+      readOnly?: boolean;
       shapeLibrary?: ShapeLibrary;
       imageAssets?: ImageAssetsState;
       uiPreferences?: { showLegend: boolean; bundleConnections: boolean };
