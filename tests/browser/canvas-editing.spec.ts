@@ -69,6 +69,44 @@ test('all drawing tools create objects and inline multiline editing commits or c
   expect(host.getBoard().nodes[0].text).toBe('Player\ndata');
 });
 
+test('closing a canvas warning leaves the board untouched and allows the same warning again', async ({
+  page,
+}) => {
+  const host = await fixture(page, true);
+  const alert = page.getByRole('alert');
+  for (const key of ['click', 'Enter']) {
+    host.rejectNext();
+    await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
+    await page
+      .locator('.react-flow__pane')
+      .click({ position: { x: 300, y: 240 } });
+    await expect(alert).toContainText('The board changed');
+    const revision = host.revision();
+    const close = alert.getByRole('button', { name: 'Close warning' });
+    if (key === 'click') await close.click();
+    else await close.press(key);
+    await expect(alert).toHaveCount(0);
+    expect(host.revision()).toBe(revision);
+    expect(host.getBoard().nodes).toHaveLength(0);
+  }
+});
+
+test('closing an invalid board warning keeps editing disabled', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  await host.post({
+    type: 'invalid',
+    revision: host.revision(),
+    error: 'Invalid board',
+  });
+  await page.getByRole('button', { name: 'Close warning' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Rectangle', exact: true }),
+  ).toBeDisabled();
+});
+
 test('rejected creation does not open text editing and retry focuses the new object', async ({
   page,
 }) => {

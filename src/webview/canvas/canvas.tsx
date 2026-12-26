@@ -159,6 +159,31 @@ import {
 
 const nodeTypes = { object: memo(ObjectCard) };
 const edgeTypes = { connector: memo(Relationship) };
+
+function WarningBar({
+  message,
+  onClose,
+}: {
+  message: string;
+  onClose?: () => void;
+}) {
+  const [dismissed, setDismissed] = useState(false);
+  if (dismissed) return null;
+  return (
+    <div className="error" role="alert">
+      <span>{message}</span>
+      <button
+        type="button"
+        aria-label="Close warning"
+        title="Close warning"
+        onClick={onClose ?? (() => setDismissed(true))}
+      >
+        <span aria-hidden="true">×</span>
+      </button>
+    </div>
+  );
+}
+
 export function Canvas() {
   const { resolve: resolveColour } = useThemeColours();
   const themeResolver = useRef(resolveColour);
@@ -461,6 +486,7 @@ export function Canvas() {
     setNodes,
     setEdges,
   ]);
+  const warning = fatal ?? error ?? shapeLibrary.error;
   const interactive = !busy && !imageBusy && !fatal && !!board;
   const disabled = !interactive || readOnly;
   const send = useCallback((intent: Intent, expectedRevision?: number) => {
@@ -1959,10 +1985,12 @@ export function Canvas() {
             }
           />
         )}
-        {(error || fatal || shapeLibrary.error) && (
-          <div className="error" role="alert">
-            {fatal ?? error ?? shapeLibrary.error}
-          </div>
+        {warning && (
+          <WarningBar
+            key={warning}
+            message={warning}
+            onClose={!fatal && error ? () => setError(undefined) : undefined}
+          />
         )}
         <div className="workspace">
           {!fatal && board && uiPreferences.showLegend && (
