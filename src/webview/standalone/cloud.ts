@@ -135,7 +135,9 @@ export function connectLibrary(
         ? 'Request sent'
         : requestingAccess
           ? 'Sending request…'
-          : 'Request permission';
+          : gateMessage
+            ? 'Retry request'
+            : 'Request permission';
       continueLocal.disabled = busy || requestingAccess;
       gateStatus.textContent = gateMessage;
       gateStatus.hidden = !gateMessage;
@@ -183,9 +185,11 @@ export function connectLibrary(
       } catch (error) {
         if (!api.active || gateBoardId !== target) return;
         gateMessage =
-          error instanceof Error ? error.message : 'Could not send request.';
+          error instanceof ApiError && error.status === 401
+            ? error.message
+            : 'Could not send the access request. Please try again.';
       } finally {
-        if (gateBoardId === target) {
+        if (api.active && gateBoardId === target) {
           requestingAccess = false;
           refresh();
         }
@@ -381,7 +385,10 @@ export function connectLibrary(
   }
 
   window.setInterval(() => {
-    if (client && !document.hidden) void revalidate(client);
+    if (client && !document.hidden) {
+      share.refresh();
+      void revalidate(client);
+    }
   }, 30000);
 
   async function create(api: Client, board: Board, discard = false) {
@@ -620,6 +627,7 @@ export function connectLibrary(
   function identify(id?: string) {
     checking = false;
     if (client && id === client.owner) {
+      share.refresh();
       const target = gateBoardId;
       if (sync) void revalidate(client);
       else if (target && !busy && !requestingAccess)
