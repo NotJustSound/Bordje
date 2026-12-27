@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.31
+
+### Bug fixes
+
+- If an access request fails to send, you can retry it from the permission screen. Owners see new requests in Share when they return to the tab and every 30 seconds while the dialog is visible.
+
+## 1.0.30
+
+### Performance
+
+- Changing colours and other properties across large selections is faster in VS Code and the browser. You can still undo the entire edit in one step.
+
+## 1.0.29
+
+### Improvements
+
+- Close the red warning bar with the × on its right without having to edit the board.
+
 ## 1.0.28
 
 ### Features
