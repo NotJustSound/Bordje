@@ -821,6 +821,54 @@ test('cloud links retain URL text and reload automatically', async ({
   expect(JSON.stringify(board)).not.toContain('base64');
 });
 
+test('an open Share dialog receives requests on return and while visible', async ({
+  page,
+  browser,
+}) => {
+  const connect = service();
+  await connect(page);
+  await page.clock.install();
+  await page.goto(site);
+  await control(page, 'Boards').click();
+  await control(page, 'New board').click();
+  await saved(page);
+  await control(page, 'Share').click();
+  const requests = page.locator('#share-requests-list');
+  await expect(requests).toHaveText('No pending requests.');
+
+  const visitor = await browser.newPage();
+  const account = await connect(visitor);
+  account.login = 'google:carol';
+  await visitor.goto(await page.locator('#share-link').inputValue());
+  // An unavailable request endpoint must not look like a successful submission.
+  await visitor.route(
+    '**/v1/boards/*/requests',
+    (route) => route.fulfill({ status: 404 }),
+    { times: 1 },
+  );
+  await control(visitor, 'Request permission').click();
+  await expect(visitor.locator('#access-gate-status')).toContainText(
+    'Could not send',
+  );
+  await control(visitor, 'Retry request').click();
+  await expect(control(visitor, 'Request sent')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(requests).toContainText('Google · carol');
+
+  await control(page, 'Deny Google · carol').click();
+  await expect(requests).toHaveText('No pending requests.');
+  await visitor.reload();
+  await control(visitor, 'Request permission').click();
+  await expect(control(visitor, 'Request sent')).toBeVisible();
+  await page.clock.fastForward(30_000);
+  await expect(requests).toContainText('Google · carol');
+  await control(page, 'Approve Google · carol').click();
+  await expect(page.locator('#share-members-list')).toContainText(
+    'Google · carol',
+  );
+  await visitor.close();
+});
+
 test('share a private board with signed-in viewers, block requests and revoke an open viewer', async ({
   page,
   browser,

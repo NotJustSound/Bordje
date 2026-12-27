@@ -39,11 +39,10 @@ export function connectShare(getClient: () => Client | undefined) {
 
   let activeBoardId = '';
   let loading = 0;
-  let working = false;
+  let pending: 'read' | 'write' | undefined;
   let confirmed: BoardAccess | undefined;
 
   function setBusy(next: boolean) {
-    working = next;
     blockToggle.disabled = next;
     for (const control of dialog.querySelectorAll<HTMLButtonElement>(
       '#share-requests-list button, #share-members-list button, #share-blocked-list button',
@@ -56,32 +55,42 @@ export function connectShare(getClient: () => Client | undefined) {
     statusText.hidden = !message;
   }
 
-  async function mutate(
-    work: (api: Client, boardId: string) => Promise<BoardAccess>,
-  ) {
+  type Change = (api: Client, boardId: string) => Promise<BoardAccess>;
+
+  async function update(change?: Change) {
     const api = getClient();
     const boardId = activeBoardId;
-    if (!api || !boardId || working) return;
+    if (!api || !boardId || !dialog.open) return;
+    // A user action supersedes a background read, never the reverse.
+    if (pending === 'write' || (pending && !change)) return;
+    pending = change ? 'write' : 'read';
     const token = ++loading;
     const current = () => api.active && dialog.open && token === loading;
-    setBusy(true);
-    showStatus(confirmed ? '' : 'Loading…');
+    if (change || !confirmed) {
+      setBusy(true);
+      showStatus(confirmed ? '' : 'Loading…');
+    }
     try {
-      const next = await work(api, boardId);
+      const next = await (change ? change(api, boardId) : api.access(boardId));
       if (!current()) return;
+      // Preserve keyboard focus when a refresh returns the same people.
+      if (change || JSON.stringify(next) !== JSON.stringify(confirmed))
+        render(next);
       confirmed = next;
-      render(next);
       showStatus('');
     } catch (error) {
       if (!current()) return;
-      if (confirmed) render(confirmed);
+      if (change && confirmed) render(confirmed);
       showStatus(
         error instanceof Error
           ? error.message
           : 'Could not load sharing settings.',
       );
     } finally {
-      if (current() && confirmed) setBusy(false);
+      if (current()) {
+        pending = undefined;
+        if (confirmed) setBusy(false);
+      }
     }
   }
 
@@ -101,12 +110,12 @@ export function connectShare(getClient: () => Client | undefined) {
     controls.className = 'share-controls';
     row.append(name, controls);
 
-    function action(text: string, work: Parameters<typeof mutate>[0]) {
+    function action(text: string, work: Change) {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = text;
       button.setAttribute('aria-label', text + ' ' + label);
-      button.onclick = () => void mutate(work);
+      button.onclick = () => void update(work);
       controls.append(button);
       return button;
     }
@@ -152,7 +161,7 @@ export function connectShare(getClient: () => Client | undefined) {
 
   blockToggle.onchange = () => {
     const checked = blockToggle.checked;
-    void mutate((api, id) => api.setBlockRequests(id, checked));
+    void update((api, id) => api.setBlockRequests(id, checked));
   };
 
   copyButton.onclick = async () => {
@@ -171,7 +180,7 @@ export function connectShare(getClient: () => Client | undefined) {
     if (dialog.open) return;
     activeBoardId = '';
     ++loading;
-    working = false;
+    pending = undefined;
     confirmed = undefined;
     requestsList.replaceChildren();
     membersList.replaceChildren();
@@ -184,7 +193,7 @@ export function connectShare(getClient: () => Client | undefined) {
     open(boardId: string, name: string) {
       const api = getClient();
       if (!api) return;
-      working = false;
+      pending = undefined;
       blockToggle.checked = false;
       activeBoardId = boardId;
       boardTitle.textContent = name;
@@ -198,8 +207,9 @@ export function connectShare(getClient: () => Client | undefined) {
       blockedSection.hidden = true;
       confirmed = undefined;
       if (!dialog.open) dialog.showModal();
-      void mutate((client, id) => client.access(id));
+      void update();
     },
+    refresh: () => void update(),
     close() {
       dialog.close();
     },

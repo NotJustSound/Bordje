@@ -46,7 +46,9 @@ revealing the title, contents or whether the board exists. Signed-in visitors
 can choose **Request permission** to ask the owner for view access.
 
 Choose **Share** in the top bar or **Share…** on a board card to copy
-the link and review requests. **Approve** gives that account view-only access.
+the link and review requests. Leave Share open to see new requests when you
+return to the tab and every 30 seconds while the tab is visible.
+**Approve** gives that account view-only access.
 **Deny** lets the person request again. **Block** stops further requests from
 that account until you unblock it. **Block new access requests** pauses new
 requests for the board and keeps current requests and viewers in place.
