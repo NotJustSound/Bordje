@@ -14,7 +14,7 @@ and `inside`; sides are `auto`, `left`, `right`, `top`, `bottom`.
 - Hug inserts an ordinary object beside an ordinary anchor in a touching sequence,
   reflowing siblings and growing enclosing frames as needed. Preserve ownership;
   use `setMembership` explicitly when moving between frames.
-- Inside targets an editable canvas Group. It appends to a coherent touching row
+- Inside targets a canvas Group (including typed groups). It appends to a coherent touching row
   or column of direct members; otherwise it finds space within the frame padding.
 - Spaced placement centres objects across the flow direction. Rows and columns
   preserve a clear local edge/centre pattern; without one, they centre-align. Exact

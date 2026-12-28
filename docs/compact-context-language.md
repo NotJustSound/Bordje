@@ -29,7 +29,10 @@ VerticalHugging:
   Auto-sized objects use their current numeric bounds, with the same override rule.
   Frame geometry is expressed the same way. No per-object collision report is sent.
 - Type definitions include names, descriptions and default sizes, not colours or
-  repeated appearance. Group-template types use their root's default dimensions.
+  repeated appearance. Group-template types use readable keys/names, include
+  `kind: "group"` (and `hasTemplate: true` when they have a starting composition),
+  and use their root's default dimensions. Full-board actionable reads include
+  unused group types as well as ordinary types.
   Missing definitions use `{missing:true}`. Free-form labels use `typeLabel`.
 - Optional comment, file, `fileTarget` (saved line or search text), outside and abbreviated parent metadata
   preserve meaning. Paths reference files, never their contents. Outside endpoints

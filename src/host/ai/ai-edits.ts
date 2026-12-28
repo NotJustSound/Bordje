@@ -10,7 +10,11 @@ import {
   type AiEdit,
   type AiEditSummary,
 } from '../../board/ai/ai-edits';
-import { contextSnapshot, serializeContext } from '../../board/ai/context';
+import {
+  contextSnapshot,
+  describeGroupType,
+  serializeContext,
+} from '../../board/ai/context';
 import { inspectPlacement } from '../../board/layout/placement';
 import type { LegendState, TypeCatalog } from '../../board/legend/types';
 import { BoardDocument } from '../document';
@@ -196,11 +200,9 @@ export class BoardAiEdits {
       catalog: legend.catalog,
       ...(board.templates?.length
         ? {
-            groupTypes: board.templates.map((template) => ({
-              id: template.id,
-              name: template.name,
-              key: template.key ?? `group-${template.id}`,
-            })),
+            groupTypes: board.templates.map((template) =>
+              describeGroupType(template, board, legend.catalog),
+            ),
           }
         : {}),
     };

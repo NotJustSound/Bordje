@@ -138,8 +138,11 @@ and endpoints remain unchanged.
 
 MCP exposes board discovery/creation, board and section reads, Legend reads and
 replacement, placement inspection, edits and optional `view_board` inspection.
-Compact reads include text, comments, relationships, types, membership and file
-references alongside the geometry described in AGENTS.md. Protocol details are in
+Compact reads include text, comments, relationships, types (including unused
+group types), membership and file references alongside the geometry described in
+AGENTS.md. `read_legend` also returns group-type styling and starting template
+compositions so AI edits can create, assign and populate typed groups while
+preserving links to shared Legend styling. Protocol details are in
 [ai-board-editing.md](ai-board-editing.md) and
 [compact-context-language.md](compact-context-language.md).
 

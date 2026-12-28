@@ -102,12 +102,36 @@ export function groupTextFormatting(
   };
 }
 
+export const groupTypeKey = (
+  template: Pick<BoardTemplate, 'id' | 'key'>,
+): string => template.key ?? `group-${template.id}`;
+
+export function findGroupType(
+  board: Pick<Board, 'templates'>,
+  ref: string,
+): BoardTemplate | undefined {
+  const trimmed = ref.trim();
+  if (!board.templates?.length || !trimmed) return undefined;
+  const exact = board.templates.find(
+    (item) =>
+      groupTypeKey(item) === trimmed ||
+      item.id === trimmed ||
+      `group:${item.id}` === trimmed ||
+      item.name === trimmed,
+  );
+  if (exact) return exact;
+  const identity = typeNameIdentity(trimmed);
+  return board.templates.find(
+    (item) => typeNameIdentity(item.name) === identity,
+  );
+}
+
 export function groupTypeSettings(template: BoardTemplate): GroupTypeSettings {
   const visual = template.layout.objects[template.root.id];
   return {
     ...groupTextFormatting(visual),
     name: template.name,
-    key: template.key ?? `group-${template.id}`,
+    key: groupTypeKey(template),
     ...(template.group !== undefined ? { group: template.group } : {}),
     icon: template.icon ?? '',
     displayName: template.displayName !== false,
@@ -184,37 +208,41 @@ export function validateGroupTypeSettings(
   );
 }
 
+export function resolveGroupNodeVisual(
+  board: Pick<Board, 'templates'>,
+  node: CanvasObject,
+  layout: Board['layout'],
+): void {
+  const template = board.templates?.find((item) => item.id === node.templateId);
+  if (!template) return;
+  const settings = groupTypeSettings(template);
+  layout.objects[node.id] = deriveVisual({
+    ...defaultVisual(layout.objects[node.id], 'group'),
+    ...layout.objects[node.id],
+    shape: 'group',
+    fill: settings.fill,
+    ...groupAppearance(settings),
+    displayName: settings.displayName,
+    ...Object.fromEntries(
+      ['textSize', 'textAlign', 'bold', 'italic', 'underline'].map((key) => [
+        key,
+        template.layout.objects[template.root.id][key] ??
+          layout.objects[node.id][key],
+      ]),
+    ),
+    ...layout.objects[node.id].groupOverrides,
+  });
+}
+
 /** Resolve shared metadata without changing instance geometry, comments or children. */
 export function resolveGroupTypes(current: Board): Board {
   if (!current.templates?.length) return current;
   const board = structuredClone(current);
-  const resolve = (node: CanvasObject, layout: Board['layout']) => {
-    const template = board.templates!.find(
-      (item) => item.id === node.templateId,
-    );
-    if (!template) return;
-    const settings = groupTypeSettings(template);
-    layout.objects[node.id] = deriveVisual({
-      ...defaultVisual(layout.objects[node.id], 'group'),
-      ...layout.objects[node.id],
-      shape: 'group',
-      fill: settings.fill,
-      ...groupAppearance(settings),
-      displayName: settings.displayName,
-      ...Object.fromEntries(
-        ['textSize', 'textAlign', 'bold', 'italic', 'underline'].map((key) => [
-          key,
-          template.layout.objects[template.root.id][key] ??
-            layout.objects[node.id][key],
-        ]),
-      ),
-      ...layout.objects[node.id].groupOverrides,
-    });
-  };
-  for (const node of allObjects(board)) resolve(node, board.layout);
+  for (const node of allObjects(board))
+    resolveGroupNodeVisual(board, node, board.layout);
   for (const template of board.templates!)
     for (const node of allObjects({ nodes: [template.root] }))
-      resolve(node, template.layout);
+      resolveGroupNodeVisual(board, node, template.layout);
   return board;
 }
 
@@ -245,7 +273,7 @@ export function detachGroupInstance(
   delete node.templateId;
 }
 
-function assignGroupInstance(
+export function assignGroupInstance(
   board: Board,
   node: CanvasObject,
   templateId: string,

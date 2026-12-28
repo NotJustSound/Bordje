@@ -16,6 +16,11 @@ import {
   type AiEditInput,
 } from '../board/ai/ai-edits';
 import { boardContext } from '../board/ai/context';
+import {
+  editTemplate,
+  groupTypeSettings,
+  resolveGroupTypes,
+} from '../board/legend/templates';
 import { emptyCatalog } from '../board/legend/types';
 
 suite('Semantic AI edits', () => {
@@ -362,5 +367,257 @@ suite('Semantic AI edits', () => {
       randomUUID,
     );
     assert.equal(proposal.candidate.nodes.length, 12);
+  });
+  test('creates, populates and reassigns template-backed group types by key, name or UUID', () => {
+    const typedCatalog = {
+      schemaVersion: 1 as const,
+      types: [
+        {
+          id: 'Member',
+          name: 'Member',
+          description: 'Class member',
+          style: {
+            shape: 'rectangle' as const,
+            fill: '#445566',
+            width: 200,
+            height: 48,
+          },
+        },
+      ],
+    };
+    board = editTemplate(
+      board,
+      typedCatalog,
+      {
+        type: 'createTemplate',
+        settings: {
+          name: 'UML',
+          key: 'UML',
+          icon: '📦',
+          displayName: true,
+          description: 'UML class frame',
+          fill: '#224466',
+          width: 300,
+          height: 220,
+          groupOutline: true,
+          groupFill: true,
+        },
+      },
+      randomUUID,
+    );
+    const template = board.templates![0];
+
+    // Create typed UML group with members (name header + properties via hug).
+    const created = buildAiEdit(
+      board,
+      typedCatalog,
+      input([
+        {
+          type: 'addGroup',
+          id: 'cls',
+          text: 'User',
+          typeId: 'UML',
+          members: ['header', 'prop1', 'prop2'],
+        },
+        {
+          type: 'addObject',
+          id: 'header',
+          text: 'User',
+          position: { x: 100, y: 100 },
+          width: 200,
+          height: 48,
+        },
+        {
+          type: 'addObject',
+          id: 'prop1',
+          text: 'id: string',
+          typeId: 'Member',
+          placement: { anchor: 'header', mode: 'hug', side: 'bottom' },
+        },
+        {
+          type: 'addObject',
+          id: 'prop2',
+          text: 'name: string',
+          typeId: 'Member',
+          placement: { anchor: 'prop1', mode: 'hug', side: 'bottom' },
+        },
+      ]),
+      randomUUID,
+    );
+    const umlGroup = created.candidate.nodes.find((n) => n.text === 'User')!;
+    assert.equal(umlGroup.kind, 'group');
+    assert.equal(umlGroup.templateId, template.id);
+    assert.equal(umlGroup.typeId, undefined);
+    assert.equal(umlGroup.entries?.length, 3);
+    assert.equal(created.candidate.schemaVersion, 3);
+    assert.equal(created.candidate.layout.objects[umlGroup.id].fill, '#224466');
+    assert.equal(created.candidate.layout.objects[umlGroup.id].groupFill, true);
+
+    // Changing the group type fill updates the AI-created group automatically.
+    const recoloured = editTemplate(
+      created.candidate,
+      typedCatalog,
+      {
+        type: 'updateTemplate',
+        templateId: template.id,
+        settings: { ...groupTypeSettings(template), fill: '#883322' },
+      },
+      randomUUID,
+    );
+    assert.equal(
+      resolveGroupTypes(recoloured).layout.objects[umlGroup.id].fill,
+      '#883322',
+    );
+
+    // Case-insensitive name and UUID references work, empty groups inherit default size and honour overrides.
+    const emptyCreated = buildAiEdit(
+      board,
+      typedCatalog,
+      input([
+        {
+          type: 'addGroup',
+          id: 'g1',
+          text: 'Default',
+          typeId: 'uml',
+          members: [],
+        },
+        {
+          type: 'addGroup',
+          id: 'g2',
+          text: 'Sized',
+          typeId: template.id,
+          members: [],
+          width: 420,
+          height: 360,
+          position: { x: 400, y: 0 },
+        },
+      ]),
+      randomUUID,
+    );
+    const g1 = emptyCreated.candidate.nodes.find((n) => n.text === 'Default')!;
+    const g2 = emptyCreated.candidate.nodes.find((n) => n.text === 'Sized')!;
+    assert.equal(g1.templateId, template.id);
+    assert.equal(emptyCreated.candidate.layout.objects[g1.id].width, 300);
+    assert.equal(emptyCreated.candidate.layout.objects[g1.id].height, 220);
+    assert.equal(g2.templateId, template.id);
+    assert.equal(emptyCreated.candidate.layout.objects[g2.id].width, 420);
+    assert.equal(emptyCreated.candidate.layout.objects[g2.id].height, 360);
+
+    // inside placement works on empty typed groups and appends to touching stacks inside typed groups.
+    const insideEmpty = buildAiEdit(
+      emptyCreated.candidate,
+      typedCatalog,
+      input([
+        {
+          type: 'addObject',
+          id: 'child',
+          text: 'Method',
+          placement: { anchor: g1.id, mode: 'inside' },
+        },
+      ]),
+      randomUUID,
+    );
+    const updatedG1 = insideEmpty.candidate.nodes.find((n) => n.id === g1.id)!;
+    assert.equal(updatedG1.entries?.length, 1);
+
+    const insideStack = buildAiEdit(
+      created.candidate,
+      typedCatalog,
+      input([
+        {
+          type: 'addObject',
+          id: 'method',
+          text: 'save()',
+          typeId: 'Member',
+          placement: { anchor: umlGroup.id, mode: 'inside' },
+        },
+      ]),
+      randomUUID,
+    );
+    const updatedUml = insideStack.candidate.nodes.find(
+      (n) => n.id === umlGroup.id,
+    )!;
+    assert.equal(updatedUml.entries?.length, 4);
+
+    // Reject wrong targets for group types and ordinary types.
+    assert.throws(
+      () =>
+        buildAiEdit(
+          board,
+          typedCatalog,
+          input([{ type: 'addObject', id: 'o', text: 'Oops', typeId: 'UML' }]),
+          randomUUID,
+        ),
+      /addGroup/,
+    );
+    assert.throws(
+      () =>
+        buildAiEdit(
+          board,
+          typedCatalog,
+          input([
+            {
+              type: 'addGroup',
+              id: 'g',
+              text: 'Oops',
+              typeId: 'Member',
+              members: [],
+            },
+          ]),
+          randomUUID,
+        ),
+      /Group types/,
+    );
+    assert.throws(
+      () =>
+        buildAiEdit(
+          board,
+          typedCatalog,
+          input([
+            { type: 'addObject', id: 'o', text: 'Ordinary' },
+            { type: 'setType', id: 'o', typeId: 'UML' },
+          ]),
+          randomUUID,
+        ),
+      /Group types/,
+    );
+
+    // setType assigns a group type to an existing group and detaches preserving appearance and icon.
+    const plainGroupId = randomUUID();
+    const withPlain = applyOperation(board, {
+      type: 'addObject',
+      node: { id: plainGroupId, text: 'Existing', kind: 'group', entries: [] },
+      visual: {
+        ...defaultVisual({ x: 50, y: 50 }, 'group'),
+        width: 260,
+        height: 180,
+      },
+    });
+    const assigned = buildAiEdit(
+      withPlain,
+      typedCatalog,
+      input([{ type: 'setType', id: plainGroupId, typeId: 'UML' }]),
+      randomUUID,
+    );
+    assert.equal(assigned.candidate.nodes[0].templateId, template.id);
+    assert.equal(
+      assigned.candidate.layout.objects[plainGroupId].fill,
+      '#224466',
+    );
+    assert.equal(assigned.candidate.layout.objects[plainGroupId].width, 260);
+    assert.equal(assigned.candidate.layout.objects[plainGroupId].height, 180);
+
+    const detached = buildAiEdit(
+      assigned.candidate,
+      typedCatalog,
+      input([{ type: 'setType', id: plainGroupId, typeId: null }]),
+      randomUUID,
+    );
+    assert.equal(detached.candidate.nodes[0].templateId, undefined);
+    assert.equal(
+      detached.candidate.layout.objects[plainGroupId].fill,
+      '#224466',
+    );
+    assert.equal(detached.candidate.layout.objects[plainGroupId].icon, '📦');
   });
 });

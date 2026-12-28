@@ -21,8 +21,10 @@ VerticalHugging:
   that axis. Untyped and missing-type objects carry both dimensions. Bounds reflect
   current auto-sizing; omitted dimensions do not mean zero.
 - `@"Task"` references a Legend type. Types supply names, descriptions and sizes,
-  not colours. Reusing a type preserves its appearance. `typeLabel` is a free-form
-  label; `{missing:true}` indicates a missing definition.
+  not colours. Group types include `kind: "group"` (and `hasTemplate: true` when
+  they carry a starting composition in `read_legend`). Reusing a type preserves its
+  appearance. `typeLabel` is a free-form label; `{missing:true}` indicates a
+  missing definition.
 - Group indentation records frame membership. LinkedGroup blocks record separate
   legacy associations. Legend
   sections do not record frame membership.

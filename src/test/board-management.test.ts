@@ -5,11 +5,13 @@ import * as os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
 import {
+  applyOperation,
   createBoard,
   defaultVisual,
   parseBoard,
   serializeBoard,
 } from '../board/model';
+import { editTemplate, groupTypeSettings } from '../board/legend/templates';
 import {
   emptyCatalog,
   resolveVisual,
@@ -405,5 +407,110 @@ suite('AI board and Legend management', () => {
       }),
       /changed/,
     );
+  });
+  test('exposes group type compositions through readLegend and supports typed group edits with native Undo/Redo', async () => {
+    const header = randomUUID(),
+      attr = randomUUID(),
+      root = randomUUID();
+    let board = createBoard(randomUUID(), 'UML');
+    board = applyOperation(board, {
+      type: 'addObject',
+      node: { id: header, text: 'Class' },
+      visual: {
+        ...defaultVisual({ x: 0, y: 0 }, 'rectangle'),
+        width: 200,
+        height: 48,
+      },
+    });
+    board = applyOperation(board, {
+      type: 'addObject',
+      node: { id: attr, text: 'field: string' },
+      visual: {
+        ...defaultVisual({ x: 0, y: 48 }, 'rectangle'),
+        width: 200,
+        height: 48,
+      },
+    });
+    board = applyOperation(board, {
+      type: 'createGroup',
+      ids: [header, attr],
+      groupId: root,
+    });
+    board = editTemplate(
+      board,
+      emptyCatalog(),
+      {
+        type: 'saveTemplate',
+        id: root,
+        name: 'UML',
+        description: 'Reusable class',
+      },
+      randomUUID,
+    );
+    const template = board.templates![0];
+    const files = new WorkspaceFiles(directory);
+    const legends = new ProjectLegends();
+    await files.create('UML.bordje.json', serializeBoard(board));
+    const text = await vscode.workspace.openTextDocument(
+      vscode.Uri.file(path.join(directory, 'UML.bordje.json')),
+    );
+    await vscode.window.showTextDocument(text);
+    const document = new BoardDocument(text);
+    const ai = new BoardAiEdits(
+      document,
+      () => legends.read(files, document),
+      () => undefined,
+    );
+    const legendRead = await ai.readLegend();
+    assert.equal(legendRead.groupTypes?.length, 1);
+    assert.equal(legendRead.groupTypes![0].name, 'UML');
+    assert.equal(legendRead.groupTypes![0].style.shape, 'group');
+    assert.ok(legendRead.groupTypes![0].composition?.includes('field: string'));
+
+    const read = await ai.read();
+    assert.ok(read.board.includes('type "UML" "UML" {kind: "group"'));
+    assert.ok(read.board.includes('hasTemplate: true'));
+
+    const before = text.getText();
+    await ai.apply({
+      boardHandle: 'test',
+      revision: read.revision,
+      legendRevision: read.legendRevision,
+      explanation: 'Add typed UML group',
+      edits: [
+        {
+          type: 'addGroup',
+          id: 'order',
+          text: 'Order',
+          typeId: 'UML',
+          members: ['title'],
+        },
+        {
+          type: 'addObject',
+          id: 'title',
+          text: 'Order',
+          position: { x: 400, y: 100 },
+        },
+      ],
+    });
+    const afterBoard = parseBoard(text.getText());
+    const added = afterBoard.nodes.find((n) => n.text === 'Order')!;
+    assert.equal(added.templateId, template.id);
+    const updated = editTemplate(
+      afterBoard,
+      emptyCatalog(),
+      {
+        type: 'updateTemplate',
+        templateId: template.id,
+        settings: { ...groupTypeSettings(template), fill: '#772233' },
+      },
+      randomUUID,
+    );
+    assert.equal(updated.layout.objects[added.id].fill, '#772233');
+
+    await nativeEdit(text, 'undo');
+    assert.equal(text.getText(), before);
+    await nativeEdit(text, 'redo');
+    assert.ok(parseBoard(text.getText()).nodes.some((n) => n.text === 'Order'));
   });
 });
