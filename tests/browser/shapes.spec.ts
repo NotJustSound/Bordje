@@ -283,7 +283,7 @@ test('flowchart preset exposes all 23 symbols, supports ordering, and draws thei
   await page.getByTestId(`rf__node-${id}`).click();
   await expect(
     page.getByTestId(`rf__node-${id}`).locator('.object-shape path'),
-  ).toHaveAttribute('d', /C150/);
+  ).toHaveAttribute('d', /^M1 1H159V.*C/);
   await openSelectionProperties(page);
   await page.getByRole('button', { name: 'Object shape', exact: true }).click();
   await page
@@ -295,7 +295,7 @@ test('flowchart preset exposes all 23 symbols, supports ordering, and draws thei
     .toBe('off-page');
   await expect(
     page.getByTestId(`rf__node-${id}`).locator('.object-shape path'),
-  ).toHaveAttribute('d', /L100 118/);
+  ).toHaveAttribute('d', /L80 89/);
   expect(flowchartShapes).toContain('summing-junction');
 });
 for (const shape of ['connector', 'or', 'summing-junction'] as const)
@@ -791,4 +791,118 @@ test('toolbar preview reorders actions, protects Settings and manages dividers',
   );
   await dialog.getByRole('button', { name: 'Undo settings change' }).click();
   await expect.poll(() => host.library().toolbar[0]).toBe('select');
+});
+
+test('smart shapes preserve edge angles, wave height, and bar insets when resized', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  const topTrap = randomUUID();
+  const bottomTrap = randomUUID();
+  const docId = randomUUID();
+  const prepId = randomUUID();
+  const subId = randomUUID();
+  await host.apply({
+    type: 'addObject',
+    node: { id: topTrap, text: 'Top' },
+    visual: {
+      ...defaultVisual({ x: 80, y: 80 }, 'manual-loop'),
+      width: 300,
+      height: 90,
+    },
+  });
+  await host.apply({
+    type: 'addObject',
+    node: { id: bottomTrap, text: 'Bottom' },
+    visual: {
+      ...defaultVisual({ x: 110, y: 170 }, 'manual-loop'),
+      width: 180,
+      height: 60,
+    },
+  });
+  await host.apply({
+    type: 'addObject',
+    node: { id: docId, text: 'Doc' },
+    visual: {
+      ...defaultVisual({ x: 420, y: 80 }, 'document'),
+      width: 160,
+      height: 300,
+    },
+  });
+  await host.apply({
+    type: 'addObject',
+    node: { id: prepId, text: 'Prep' },
+    visual: {
+      ...defaultVisual({ x: 620, y: 80 }, 'preparation'),
+      width: 320,
+      height: 90,
+    },
+  });
+  await host.apply({
+    type: 'addObject',
+    node: { id: subId, text: 'Sub' },
+    visual: {
+      ...defaultVisual({ x: 620, y: 200 }, 'subroutine'),
+      width: 360,
+      height: 90,
+    },
+  });
+
+  const slope = async (id: string) => {
+    const d = await page
+      .getByTestId(`rf__node-${id}`)
+      .locator('.object-shape path')
+      .getAttribute('d');
+    const match = /L([\d.]+) ([\d.]+)H([\d.]+)Z/.exec(d ?? '');
+    expect(match).not.toBeNull();
+    const rightBottom = Number(match![1]);
+    const yBottom = Number(match![2]);
+    const leftBottom = Number(match![3]);
+    expect(leftBottom - 1).toBeCloseTo(
+      (await page
+        .getByTestId(`rf__node-${id}`)
+        .locator('.object-shape')
+        .getAttribute('viewBox'))!
+        .split(' ')
+        .map(Number)[2] -
+        1 -
+        rightBottom,
+      1,
+    );
+    return (leftBottom - 1) / (yBottom - 1);
+  };
+  await expect(
+    page.getByTestId(`rf__node-${topTrap}`).locator('.object-shape'),
+  ).toHaveAttribute('viewBox', '0 0 300 90');
+  expect(await slope(topTrap)).toBeCloseTo(38 / 116, 2);
+  expect(await slope(bottomTrap)).toBeCloseTo(38 / 116, 2);
+
+  await expect(
+    page.getByTestId(`rf__node-${docId}`).locator('.object-shape'),
+  ).toHaveAttribute('viewBox', '0 0 160 300');
+  const docPath = await page
+    .getByTestId(`rf__node-${docId}`)
+    .locator('.object-shape path')
+    .getAttribute('d');
+  // Constant 22px wave band -> waveY = 299 - 11 = 288
+  expect(docPath).toContain('V288C');
+
+  await expect(
+    page.getByTestId(`rf__node-${prepId}`).locator('.object-shape'),
+  ).toHaveAttribute('viewBox', '0 0 320 90');
+  const prepPath = await page
+    .getByTestId(`rf__node-${prepId}`)
+    .locator('.object-shape path')
+    .getAttribute('d');
+  expect(prepPath).toMatch(/^M22\.24 1H297\.76L/);
+
+  await expect(
+    page.getByTestId(`rf__node-${subId}`).locator('.object-shape'),
+  ).toHaveAttribute('viewBox', '0 0 360 90');
+  const subBars = await page
+    .getByTestId(`rf__node-${subId}`)
+    .locator('.object-shape path')
+    .nth(1)
+    .getAttribute('d');
+  expect(subBars).toBe('M21 1V89M339 1V89');
 });

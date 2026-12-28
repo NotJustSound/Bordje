@@ -470,9 +470,10 @@ test('rounded corners keep a constant radius when resized unevenly', async ({
       const rect = element as SVGRectElement;
       const svg = rect.ownerSVGElement!;
       const box = svg.getBoundingClientRect();
+      const view = svg.viewBox.baseVal;
       return {
-        x: Number(rect.getAttribute('rx')) * (box.width / 200),
-        y: Number(rect.getAttribute('ry')) * (box.height / 120),
+        x: Number(rect.getAttribute('rx')) * (box.width / view.width),
+        y: Number(rect.getAttribute('ry')) * (box.height / view.height),
       };
     });
   expect(radius.x).toBeCloseTo(18, 5);
