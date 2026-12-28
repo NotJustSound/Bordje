@@ -1,5 +1,10 @@
 import { useContext } from 'react';
-import { flowchartPaths, type Shape } from '../../board/rendering/shapes';
+import {
+  cylinderGeometry,
+  flowchartShapePaths,
+  flowchartShapes,
+  type Shape,
+} from '../../board/rendering/shapes';
 import { ShapeContext } from './shape-library';
 
 const roundedRadius = 18;
@@ -8,8 +13,8 @@ export function ShapeArtwork({
   shape,
   fill = 'none',
   border = 'currentColor',
-  width = 200,
-  height = 120,
+  width,
+  height,
   className,
   groupOutline = true,
   groupFill = false,
@@ -80,18 +85,31 @@ export function ShapeArtwork({
       />
     );
   }
-  const paths = flowchartPaths[shape as keyof typeof flowchartPaths];
+  const squareIcon = ['connector', 'or', 'summing-junction'].includes(shape);
+  const w = width ?? (squareIcon ? 120 : 200);
+  const h = height ?? 120;
+  const isFlowchart = flowchartShapes.includes(
+    shape as (typeof flowchartShapes)[number],
+  );
+  const paths = isFlowchart
+    ? flowchartShapePaths(shape as (typeof flowchartShapes)[number], w, h)
+    : undefined;
+  const cylinder = shape === 'cylinder' ? cylinderGeometry(w, h) : undefined;
+  const radius =
+    shape === 'rounded' || shape === 'group'
+      ? Math.min(
+          roundedRadius,
+          Math.max(0, (w - 2) / 2),
+          Math.max(0, (h - 2) / 2),
+        )
+      : 0;
   const groupColour = fill !== 'none' ? fill : border;
   return (
     <svg
       className={className}
       width="100%"
       height="100%"
-      viewBox={
-        ['connector', 'or', 'summing-junction'].includes(shape)
-          ? '40 0 120 120'
-          : '0 0 200 120'
-      }
+      viewBox={shape === 'text' ? '0 0 200 120' : `0 0 ${w} ${h}`}
       preserveAspectRatio="none"
       aria-hidden="true"
     >
@@ -105,25 +123,28 @@ export function ShapeArtwork({
           />
         ))
       ) : shape === 'ellipse' ? (
-        <ellipse cx="100" cy="60" rx="98" ry="58" fill={fill} stroke={border} />
-      ) : shape === 'diamond' ? (
-        <polygon
-          points="100,2 198,60 100,118 2,60"
+        <ellipse
+          cx={w / 2}
+          cy={h / 2}
+          rx={Math.max(0.5, (w - 2) / 2)}
+          ry={Math.max(0.5, (h - 2) / 2)}
           fill={fill}
           stroke={border}
         />
-      ) : shape === 'cylinder' ? (
+      ) : shape === 'diamond' ? (
+        <polygon
+          points={`${w / 2},1 ${w - 1},${h / 2} ${w / 2},${h - 1} 1,${h / 2}`}
+          fill={fill}
+          stroke={border}
+        />
+      ) : cylinder ? (
         <>
-          <path
-            d="M2 18 A98 16 0 0 1 198 18 L198 102 A98 16 0 0 1 2 102 Z"
-            fill={fill}
-            stroke={border}
-          />
+          <path d={cylinder.body} fill={fill} stroke={border} />
           <ellipse
-            cx="100"
-            cy="18"
-            rx="98"
-            ry="16"
+            cx={cylinder.cx}
+            cy={cylinder.cy}
+            rx={cylinder.rx}
+            ry={cylinder.ry}
             fill={fill}
             stroke={border}
           />
@@ -134,20 +155,12 @@ export function ShapeArtwork({
         </text>
       ) : (
         <rect
-          x="1"
-          y="1"
-          width="198"
-          height="118"
-          rx={
-            shape === 'rounded' || shape === 'group'
-              ? (roundedRadius * 200) / width
-              : 0
-          }
-          ry={
-            shape === 'rounded' || shape === 'group'
-              ? (roundedRadius * 120) / height
-              : 0
-          }
+          x={1}
+          y={1}
+          width={Math.max(0, w - 2)}
+          height={Math.max(0, h - 2)}
+          rx={radius}
+          ry={radius}
           className={
             shape === 'group' && !groupOutline
               ? 'group-outline-hidden'

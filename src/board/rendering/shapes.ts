@@ -160,42 +160,202 @@ export function shapeName(shape: Shape, library: CustomShape[] = []): string {
     `Missing shape: ${shape}`
   );
 }
-/** Paths use the same 200 × 120 coordinates as existing board shapes. */
+const n = (value: number) => String(Math.round(value * 100) / 100 || 0);
+
+/** Cylinder proportions that stretch vertical walls without distorting caps. */
+export function cylinderGeometry(
+  width: number,
+  height: number,
+): { body: string; ry: number; rx: number; cx: number; cy: number } {
+  const p = 1;
+  const iw = Math.max(1, width - 2 * p);
+  const ih = Math.max(1, height - 2 * p);
+  const right = p + iw;
+  const bottom = p + ih;
+  const rx = iw / 2;
+  const ry = Math.min(16, iw * 0.14, ih / 4);
+  const cx = width / 2;
+  const cy = p + ry;
+  const body = `M${n(p)} ${n(cy)}A${n(rx)} ${n(ry)} 0 0 1 ${n(right)} ${n(cy)}V${n(bottom - ry)}A${n(rx)} ${n(ry)} 0 0 1 ${n(p)} ${n(bottom - ry)}Z`;
+  return { body, ry, rx, cx, cy };
+}
+
+/** Smart flowchart paths in board coordinates so straight sections stretch cleanly. */
+export function flowchartShapePaths(
+  shape: (typeof flowchartShapes)[number],
+  width: number,
+  height: number,
+): string[] {
+  const p = 1;
+  const iw = Math.max(1, width - 2 * p);
+  const ih = Math.max(1, height - 2 * p);
+  const right = p + iw;
+  const bottom = p + ih;
+  const cx = width / 2;
+  const cy = height / 2;
+  switch (shape) {
+    case 'process':
+      return [`M${n(p)} ${n(p)}H${n(right)}V${n(bottom)}H${n(p)}Z`];
+    case 'start-end': {
+      const r = Math.min(iw / 2, ih / 2);
+      return [
+        `M${n(p + r)} ${n(p)}H${n(right - r)}A${n(r)} ${n(r)} 0 0 1 ${n(right)} ${n(p + r)}V${n(bottom - r)}A${n(r)} ${n(r)} 0 0 1 ${n(right - r)} ${n(bottom)}H${n(p + r)}A${n(r)} ${n(r)} 0 0 1 ${n(p)} ${n(bottom - r)}V${n(p + r)}A${n(r)} ${n(r)} 0 0 1 ${n(p + r)} ${n(p)}Z`,
+      ];
+    }
+    case 'document': {
+      const band = Math.min(22, ih * 0.25);
+      const dip = band / 2;
+      const waveY = bottom - dip;
+      const amp = dip / 0.288675;
+      return [
+        `M${n(p)} ${n(p)}H${n(right)}V${n(waveY)}C${n(p + iw * 0.75)} ${n(waveY - amp)} ${n(p + iw * 0.25)} ${n(waveY + amp)} ${n(p)} ${n(waveY)}Z`,
+      ];
+    }
+    case 'multiple-documents': {
+      const step = Math.min(10, iw * 0.08, ih * 0.1);
+      const sw = iw - 2 * step;
+      const sh = ih - 2 * step;
+      const band = Math.min(18, sh * 0.25);
+      const dip = band / 2;
+      const amp = dip / 0.288675;
+      return [0, 1, 2].map((i) => {
+        const x0 = p + (2 - i) * step;
+        const y0 = p + i * step;
+        const xr = x0 + sw;
+        const waveY = y0 + sh - dip;
+        return `M${n(x0)} ${n(y0)}H${n(xr)}V${n(waveY)}C${n(x0 + sw * 0.75)} ${n(waveY - amp)} ${n(x0 + sw * 0.25)} ${n(waveY + amp)} ${n(x0)} ${n(waveY)}Z`;
+      });
+    }
+    case 'decision':
+      return [
+        `M${n(cx)} ${n(p)}L${n(right)} ${n(cy)} ${n(cx)} ${n(bottom)} ${n(p)} ${n(cy)}Z`,
+      ];
+    case 'input-output': {
+      const slant = Math.min(ih * (28 / 116), iw * 0.3);
+      return [
+        `M${n(p + slant)} ${n(p)}H${n(right)}L${n(right - slant)} ${n(bottom)}H${n(p)}Z`,
+      ];
+    }
+    case 'manual-input': {
+      const drop = Math.min(24, ih * 0.35);
+      return [
+        `M${n(p)} ${n(p + drop)}L${n(right)} ${n(p)}V${n(bottom)}H${n(p)}Z`,
+      ];
+    }
+    case 'preparation': {
+      const tip = Math.min(ih * (28 / 116), iw * 0.35);
+      return [
+        `M${n(p + tip)} ${n(p)}H${n(right - tip)}L${n(right)} ${n(cy)} ${n(right - tip)} ${n(bottom)}H${n(p + tip)}L${n(p)} ${n(cy)}Z`,
+      ];
+    }
+    case 'connector': {
+      const cp = Math.min(1, Math.min(width, height) / 60);
+      const rx = Math.max(0.5, width / 2 - cp);
+      const ry = Math.max(0.5, height / 2 - cp);
+      return [
+        `M${n(cx + rx)} ${n(cy)}A${n(rx)} ${n(ry)} 0 1 1 ${n(cx - rx)} ${n(cy)}A${n(rx)} ${n(ry)} 0 1 1 ${n(cx + rx)} ${n(cy)}Z`,
+      ];
+    }
+    case 'or': {
+      const cp = Math.min(1, Math.min(width, height) / 60);
+      const rx = Math.max(0.5, width / 2 - cp);
+      const ry = Math.max(0.5, height / 2 - cp);
+      return [
+        `M${n(cx + rx)} ${n(cy)}A${n(rx)} ${n(ry)} 0 1 1 ${n(cx - rx)} ${n(cy)}A${n(rx)} ${n(ry)} 0 1 1 ${n(cx + rx)} ${n(cy)}Z`,
+        `M${n(cx - rx)} ${n(cy)}H${n(cx + rx)}M${n(cx)} ${n(cy - ry)}V${n(cy + ry)}`,
+      ];
+    }
+    case 'summing-junction': {
+      const cp = Math.min(1, Math.min(width, height) / 60);
+      const rx = Math.max(0.5, width / 2 - cp);
+      const ry = Math.max(0.5, height / 2 - cp);
+      const dx = rx / Math.SQRT2;
+      const dy = ry / Math.SQRT2;
+      return [
+        `M${n(cx + rx)} ${n(cy)}A${n(rx)} ${n(ry)} 0 1 1 ${n(cx - rx)} ${n(cy)}A${n(rx)} ${n(ry)} 0 1 1 ${n(cx + rx)} ${n(cy)}Z`,
+        `M${n(cx - dx)} ${n(cy - dy)}L${n(cx + dx)} ${n(cy + dy)}M${n(cx - dx)} ${n(cy + dy)}L${n(cx + dx)} ${n(cy - dy)}`,
+      ];
+    }
+    case 'merge':
+      return [`M${n(p)} ${n(p)}H${n(right)}L${n(cx)} ${n(bottom)}Z`];
+    case 'collate':
+      return [`M${n(p)} ${n(p)}H${n(right)}L${n(p)} ${n(bottom)}H${n(right)}Z`];
+    case 'sort':
+      return [
+        `M${n(cx)} ${n(p)}L${n(right)} ${n(cy)} ${n(cx)} ${n(bottom)} ${n(p)} ${n(cy)}Z`,
+        `M${n(p)} ${n(cy)}H${n(right)}`,
+      ];
+    case 'subroutine': {
+      const inset = Math.min(20, iw * 0.16);
+      return [
+        `M${n(p)} ${n(p)}H${n(right)}V${n(bottom)}H${n(p)}Z`,
+        `M${n(p + inset)} ${n(p)}V${n(bottom)}M${n(right - inset)} ${n(p)}V${n(bottom)}`,
+      ];
+    }
+    case 'manual-loop': {
+      const slant = Math.min(ih * (38 / 116), iw * 0.45);
+      return [
+        `M${n(p)} ${n(p)}H${n(right)}L${n(right - slant)} ${n(bottom)}H${n(p + slant)}Z`,
+      ];
+    }
+    case 'loop-limit': {
+      const cut = Math.min(24, iw * 0.3, ih * 0.4);
+      return [
+        `M${n(p + cut)} ${n(p)}H${n(right - cut)}L${n(right)} ${n(p + cut)}V${n(bottom)}H${n(p)}V${n(p + cut)}Z`,
+      ];
+    }
+    case 'delay': {
+      const rx = Math.min(ih / 2, iw);
+      return [
+        `M${n(p)} ${n(p)}H${n(right - rx)}A${n(rx)} ${n(ih / 2)} 0 0 1 ${n(right - rx)} ${n(bottom)}H${n(p)}Z`,
+      ];
+    }
+    case 'stored-data': {
+      const curve = Math.min(22, iw * 0.22);
+      const ctrl = curve * (4 / 3);
+      return [
+        `M${n(p + curve)} ${n(p)}H${n(right)}C${n(right - ctrl)} ${n(p + ih * 0.25)} ${n(right - ctrl)} ${n(p + ih * 0.75)} ${n(right)} ${n(bottom)}H${n(p + curve)}C${n(p + curve - ctrl)} ${n(p + ih * 0.75)} ${n(p + curve - ctrl)} ${n(p + ih * 0.25)} ${n(p + curve)} ${n(p)}Z`,
+      ];
+    }
+    case 'database': {
+      const { body, ry, rx, cy: topY } = cylinderGeometry(width, height);
+      return [
+        body,
+        `M${n(p)} ${n(topY)}A${n(rx)} ${n(ry)} 0 0 0 ${n(right)} ${n(topY)}`,
+      ];
+    }
+    case 'internal-storage': {
+      const insetX = Math.min(20, iw * 0.2);
+      const insetY = Math.min(20, ih * 0.2);
+      return [
+        `M${n(p)} ${n(p)}H${n(right)}V${n(bottom)}H${n(p)}Z`,
+        `M${n(p + insetX)} ${n(p)}V${n(bottom)}M${n(p)} ${n(p + insetY)}H${n(right)}`,
+      ];
+    }
+    case 'display': {
+      const leftTip = Math.min(ih * (28 / 116), iw * 0.28);
+      const rightCap = Math.min(ih * 0.38, iw * 0.35);
+      return [
+        `M${n(p + leftTip)} ${n(p)}H${n(right - rightCap)}A${n(rightCap)} ${n(ih / 2)} 0 0 1 ${n(right - rightCap)} ${n(bottom)}H${n(p + leftTip)}L${n(p)} ${n(cy)}Z`,
+      ];
+    }
+    case 'off-page': {
+      const tipH = Math.min(iw * 0.3, ih * 0.4);
+      return [
+        `M${n(p)} ${n(p)}H${n(right)}V${n(bottom - tipH)}L${n(cx)} ${n(bottom)} ${n(p)} ${n(bottom - tipH)}Z`,
+      ];
+    }
+  }
+}
+
+/** Default preview paths derived from smart geometry at canonical preview sizes. */
 export const flowchartPaths: Record<
   (typeof flowchartShapes)[number],
   string[]
-> = {
-  'start-end': ['M60 2H140A58 58 0 0 1 140 118H60A58 58 0 0 1 60 2Z'],
-  process: ['M2 2H198V118H2Z'],
-  document: ['M2 2H198V98C150 60 50 136 2 98Z'],
-  'multiple-documents': [
-    'M26 2H198V82C150 50 70 114 26 82Z',
-    'M14 14H186V94C138 62 58 126 14 94Z',
-    'M2 26H174V106C126 74 46 138 2 106Z',
-  ],
-  decision: ['M100 2L198 60 100 118 2 60Z'],
-  'input-output': ['M30 2H198L170 118H2Z'],
-  'manual-input': ['M2 30L198 2V118H2Z'],
-  preparation: ['M30 2H170L198 60 170 118H30L2 60Z'],
-  connector: ['M158 60A58 58 0 1 1 42 60A58 58 0 1 1 158 60Z'],
-  or: ['M158 60A58 58 0 1 1 42 60A58 58 0 1 1 158 60Z', 'M42 60H158M100 2V118'],
-  'summing-junction': [
-    'M158 60A58 58 0 1 1 42 60A58 58 0 1 1 158 60Z',
-    'M59 19L141 101M59 101L141 19',
-  ],
-  merge: ['M2 2H198L100 118Z'],
-  collate: ['M2 2H198L2 118H198Z'],
-  sort: ['M100 2L198 60 100 118 2 60Z', 'M2 60H198'],
-  subroutine: ['M2 2H198V118H2Z', 'M25 2V118M175 2V118'],
-  'manual-loop': ['M2 2H198L160 118H40Z'],
-  'loop-limit': ['M30 2H170L198 30V118H2V30Z'],
-  delay: ['M2 2H140A58 58 0 0 1 140 118H2Z'],
-  'stored-data': ['M25 2H198C165 30 165 90 198 118H25C-5 90-5 30 25 2Z'],
-  database: [
-    'M2 18A98 16 0 0 1 198 18V102A98 16 0 0 1 2 102Z',
-    'M2 18A98 16 0 0 0 198 18',
-  ],
-  'internal-storage': ['M2 2H198V118H2Z', 'M25 2V118M2 25H198'],
-  display: ['M30 2H155C212 2 212 118 155 118H30L2 60Z'],
-  'off-page': ['M2 2H198V75L100 118 2 75Z'],
-};
+> = Object.fromEntries(
+  flowchartShapes.map((shape) => {
+    const square =
+      shape === 'connector' || shape === 'or' || shape === 'summing-junction';
+    return [shape, flowchartShapePaths(shape, square ? 120 : 200, 120)];
+  }),
+) as Record<(typeof flowchartShapes)[number], string[]>;

@@ -16,7 +16,13 @@ import {
   parseBoard,
   serializeBoard,
 } from '../board/model';
-import { flowchartShapes, isShape } from '../board/rendering/shapes';
+import {
+  cylinderGeometry,
+  flowchartPaths,
+  flowchartShapePaths,
+  flowchartShapes,
+  isShape,
+} from '../board/rendering/shapes';
 import { sanitizeSvg } from '../board/rendering/svg';
 import { parseClientMessage } from '../board/protocol/messages';
 import {
@@ -229,5 +235,82 @@ suite('Shape library', () => {
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }
+  });
+  test('smart shapes preserve angles, curves, and insets across dimensions and small sizes', () => {
+    const trapezoidSlope = (w: number, h: number) => {
+      const [d] = flowchartShapePaths('manual-loop', w, h);
+      const m = /L([\d.]+) ([\d.]+)H([\d.]+)Z/.exec(d);
+      assert.ok(m, d);
+      const leftBottom = Number(m[3]);
+      const yBottom = Number(m[2]);
+      return (leftBottom - 1) / (yBottom - 1);
+    };
+    assert.ok(Math.abs(trapezoidSlope(300, 90) - 38 / 116) < 0.002);
+    assert.ok(Math.abs(trapezoidSlope(240, 90) - 38 / 116) < 0.002);
+    assert.ok(Math.abs(trapezoidSlope(180, 60) - 38 / 116) < 0.002);
+
+    const [docTall] = flowchartShapePaths('document', 160, 300);
+    assert.ok(docTall.includes('V288C'), docTall);
+    const docsTall = flowchartShapePaths('multiple-documents', 160, 300);
+    assert.equal(docsTall.length, 3);
+    assert.ok(docsTall[0].startsWith('M21 1H159'), docsTall[0]);
+    assert.ok(docsTall[2].startsWith('M1 21H139'), docsTall[2]);
+
+    const [prepWide] = flowchartShapePaths('preparation', 400, 90);
+    assert.ok(prepWide.startsWith('M22.24 1H377.76'), prepWide);
+
+    const [, subBars] = flowchartShapePaths('subroutine', 400, 90);
+    assert.equal(subBars, 'M21 1V89M379 1V89');
+
+    const [startEndWide] = flowchartShapePaths('start-end', 400, 60);
+    assert.ok(startEndWide.includes('A29 29'), startEndWide);
+
+    const [delayWide] = flowchartShapePaths('delay', 400, 90);
+    assert.ok(delayWide.includes('A44 44'), delayWide);
+
+    const [storedWide] = flowchartShapePaths('stored-data', 400, 90);
+    assert.ok(storedWide.startsWith('M23 1H399'), storedWide);
+
+    const [displayWide] = flowchartShapePaths('display', 400, 90);
+    assert.ok(displayWide.startsWith('M22.24 1H'), displayWide);
+
+    const [ioWide] = flowchartShapePaths('input-output', 400, 90);
+    assert.ok(ioWide.startsWith('M22.24 1H399'), ioWide);
+
+    const [loopWide] = flowchartShapePaths('loop-limit', 400, 120);
+    assert.ok(loopWide.startsWith('M25 1H375L399 25'), loopWide);
+
+    const [, internalBars] = flowchartShapePaths('internal-storage', 300, 240);
+    assert.equal(internalBars, 'M21 1V239M1 21H299');
+
+    const [manualTall] = flowchartShapePaths('manual-input', 160, 300);
+    assert.ok(manualTall.startsWith('M1 25L159 1V299H1Z'), manualTall);
+
+    const [offPageTall] = flowchartShapePaths('off-page', 120, 300);
+    assert.ok(offPageTall.includes('V263.6L60 299 1 263.6Z'), offPageTall);
+
+    const tallCyl = cylinderGeometry(120, 300);
+    const shortCyl = cylinderGeometry(120, 120);
+    assert.equal(tallCyl.ry, shortCyl.ry);
+    const [, dbCurve] = flowchartShapePaths('database', 120, 300);
+    assert.ok(dbCurve.includes(`A59 ${tallCyl.ry}`), dbCurve);
+
+    for (const shape of flowchartShapes) {
+      assert.ok(flowchartPaths[shape].length >= 1, shape);
+      for (const [w, h] of [
+        [40, 40],
+        [160, 90],
+        [400, 80],
+        [80, 300],
+      ]) {
+        const paths = flowchartShapePaths(shape, w, h);
+        assert.ok(paths.length >= 1, `${shape} ${w}x${h}`);
+        for (const d of paths) {
+          assert.ok(!/NaN|Infinity/.test(d), `${shape} ${w}x${h}: ${d}`);
+        }
+      }
+    }
+    const tinyCyl = cylinderGeometry(40, 40);
+    assert.ok(tinyCyl.ry > 0 && tinyCyl.ry <= 9.5);
   });
 });
