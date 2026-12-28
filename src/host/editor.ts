@@ -154,6 +154,34 @@ export class BoardEditor
   readonly bridge: LocalBridge;
   cloudReadOnly?: (uri: vscode.Uri) => boolean;
 
+  cloudBoard?: (
+    uri: vscode.Uri,
+  ) => import('./cloud/store').CloudBoard | undefined;
+  refreshCloud(uri: vscode.Uri) {
+    const session = this.sessions.get(uri.toString());
+    if (session) this.broadcast(session);
+  }
+  presence(
+    uri: vscode.Uri,
+    peers: import('../board/live').Peer[],
+    notice?: string,
+  ) {
+    const session = this.sessions.get(uri.toString());
+    if (session)
+      for (const panel of session.views)
+        this.send(panel, { type: 'presence', peers, notice });
+  }
+  private async reverse(session: Session, undo: boolean) {
+    const doc = session.document;
+    const live = this.cloudBoard?.(doc.text.uri)?.live;
+    if (!live) {
+      await vscode.commands.executeCommand(undo ? 'undo' : 'redo');
+      return;
+    }
+    const next = live.history.reverse(parseBoard(doc.text.getText()), undo);
+    if (next) await doc.replace(doc.text.version, next);
+    session.aiEdits?.dismiss(session.aiEdits.current?.id ?? '');
+  }
   private isReadOnly(uri: vscode.Uri) {
     return uri.scheme === 'bordje-cloud' && (this.cloudReadOnly?.(uri) ?? true);
   }
@@ -182,14 +210,36 @@ export class BoardEditor
           session &&
           event.reason !== undefined &&
           event.contentChanges.length
-        )
+        ) {
+          const revision = event.document.version;
+          const undo = event.reason === vscode.TextDocumentChangeReason.Undo;
           void session.document
-            .run(() => session.document.save())
+            .run(async () => {
+              const live = this.cloudBoard?.(event.document.uri)?.live;
+              if (!live) return session.document.save();
+              session.document.requireRevision(revision);
+              let next;
+              try {
+                if (live.role !== 'viewer')
+                  next = live.history.reverse(live.board, undo);
+              } catch {
+                // Restore the previously visible board if a peer owns the field now.
+              }
+              await session.document.reconcileNative(
+                revision,
+                next ?? live.board,
+              );
+              if (!next)
+                throw new Error(
+                  'No safe reversal is available for this live board.',
+                );
+            })
             .catch((error: unknown) => {
               void vscode.window.showErrorMessage(
                 `Bordje: ${errorText(error)}`,
               );
             });
+        }
         if (
           [legendFilename, shapesFilename].includes(
             path.basename(event.document.uri.fsPath),
@@ -284,6 +334,13 @@ export class BoardEditor
               aliases,
             );
           },
+          text.uri.scheme === 'bordje-cloud'
+            ? (before, after, strict) =>
+                this.cloudBoard?.(text.uri)?.prepare(before, after, strict)
+            : undefined,
+          text.uri.scheme === 'bordje-cloud'
+            ? () => this.cloudBoard?.(text.uri)?.cloudRevision
+            : undefined,
         ),
         views: new Set(),
         seen: new Set(),
@@ -361,6 +418,7 @@ export class BoardEditor
         missing: missing.filter((id): id is string => id !== undefined),
         legend,
         readOnly: this.isReadOnly(text.uri),
+        live: !!this.cloudBoard?.(text.uri)?.live,
         shapeLibrary: await this.shapeLibraries.state(files),
         imageAssets: await imageAssetsState(files, board),
         uiPreferences: readUiPreferences(text.uri),
@@ -433,6 +491,19 @@ export class BoardEditor
         });
       return;
     }
+    if (message.type === 'draftInput') {
+      this.cloudBoard?.(session.document.text.uri)?.live?.draftInput(
+        message.field,
+        message.value,
+      );
+      return;
+    }
+    if (message.type === 'activity' || message.type === 'draft') {
+      const live = this.cloudBoard?.(session.document.text.uri)?.live;
+      if (message.type === 'draft') live?.draft(message.fields);
+      else live?.activity(message.activity);
+      return;
+    }
     if (message.type === 'selection') {
       session.aiEdits?.setSelection(message.ids);
       return;
@@ -465,7 +536,7 @@ export class BoardEditor
     if (message.type === 'undo' || message.type === 'redo') {
       if (panel.active && !this.isReadOnly(session.document.text.uri))
         await session.document.run(async () => {
-          await vscode.commands.executeCommand(message.type);
+          await this.reverse(session, message.type === 'undo');
         });
       return;
     }
@@ -524,7 +595,7 @@ export class BoardEditor
               session.aiEdits.current.resultingRevision === message.revision,
             'This AI edit is no longer the latest change. Use normal Undo to step back through board edits.',
           );
-          await vscode.commands.executeCommand('undo');
+          await this.reverse(session, true);
         });
       } catch (cause) {
         error = errorText(cause);

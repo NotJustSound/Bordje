@@ -5,20 +5,37 @@ import {
 } from '../../board/cloud';
 export { ApiError, type BoardRole, type Snapshot } from '../../board/cloud';
 
+import { LiveSession, type Peer } from '../../board/live';
+import { parseBoard, serializeBoard, type Board } from '../../board/model';
+import type { Snapshot } from '../../board/cloud';
+
 export class Client extends BoardClient {
   constructor(owner: string, expired: () => void, usageChanged: () => void) {
-    super(owner, expired, usageChanged, (path, options) =>
-      fetch(path, {
-        ...options,
-        cache: 'no-store',
-        redirect: 'error',
-        signal: AbortSignal.timeout(15000),
-      }),
+    super(
+      owner,
+      expired,
+      usageChanged,
+      (path, options) =>
+        fetch(path, {
+          ...options,
+          cache: 'no-store',
+          redirect: 'error',
+          signal: AbortSignal.timeout(15000),
+        }),
+      (path, receive, closed) => {
+        const socket = new WebSocket(
+          location.origin.replace(/^http/, 'ws') + path,
+        );
+        socket.onmessage = (event) => receive(event.data);
+        socket.onclose = (event) => closed(event.code);
+        return socket;
+      },
     );
   }
 }
 
 interface Pending {
+  review?: boolean;
   text: string;
   revision: string;
 }
@@ -27,11 +44,37 @@ export interface Recovery extends Pending {
   id: string;
 }
 const memory = new Map<string, Pending>();
+const volatileInputs = new Map<string, string>();
 export function hasVolatileEdits() {
-  return memory.size > 0;
+  return memory.size > 0 || volatileInputs.size > 0;
 }
 function prefix(client: Client) {
   return 'bordje:pending:' + encodeURIComponent(client.owner) + ':';
+}
+export function sharedInputs(client: Client) {
+  const prefixKey = prefix(client);
+  const items: { key: string; text: string }[] = [];
+  try {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith(prefixKey)) {
+        const text = localStorage.getItem(key);
+        if (text && Array.isArray(JSON.parse(text)?.input))
+          items.push({ key, text });
+      }
+  } catch {
+    /* Storage is unavailable. */
+  }
+  for (const [key, text] of volatileInputs)
+    if (key.startsWith(prefixKey)) items.push({ key, text });
+  return items;
+}
+export function discardInput(key: string, text: string) {
+  if (volatileInputs.get(key) === text) volatileInputs.delete(key);
+  try {
+    if (localStorage.getItem(key) === text) localStorage.removeItem(key);
+  } catch {
+    /* No access to local storage. */
+  }
 }
 export function recoveries(client: Client) {
   const start = prefix(client);
@@ -69,7 +112,11 @@ function remove(key: string, expected?: Pending) {
     if (
       expected &&
       (current ?? JSON.stringify(memory.get(key))) !==
-        JSON.stringify({ text: expected.text, revision: expected.revision })
+        JSON.stringify({
+          text: expected.text,
+          revision: expected.revision,
+          review: expected.review,
+        })
     )
       return;
     localStorage.removeItem(key);
@@ -77,11 +124,13 @@ function remove(key: string, expected?: Pending) {
     /* A stale record can be reviewed on the next visit. */
   }
   memory.delete(key);
+  volatileInputs.delete(key);
 }
 
 // A distinct key per editing session keeps simultaneous tabs from replacing
 // one another's unsent documents. Only clear the exact recovery we opened.
 export class Sync {
+  live?: LiveSession;
   private key: string;
   private timer?: number;
   private feedbackTimer?: number;
@@ -95,14 +144,80 @@ export class Sync {
     readonly client: Client,
     readonly id: string,
     private revision: string,
-    readonly role: BoardRole,
+    public role: BoardRole,
     private refresh: (sender: Sync) => void,
     private recovery?: Recovery,
   ) {
     this.key = prefix(client) + id + ':' + crypto.randomUUID();
     if (recovery) {
+      if (recovery.review) {
+        this.blocked = true;
+        this.message = 'Review pending changes before reapplying.';
+      }
       this.save(recovery.text);
       if (this.durable) remove(recovery.key, recovery);
+    }
+  }
+  join(
+    snapshot: Snapshot,
+    update: (board: Board) => void,
+    presence: (peers: Peer[], notice?: string) => void,
+    revoked: () => void,
+  ) {
+    if (!snapshot.live || !this.client.dial) return;
+    const session = (this.live = new LiveSession(
+      this.client.dial,
+      this.client.owner,
+      snapshot,
+      {
+        presence,
+        revoked: () => {
+          if (session.hasInput) this.persistInput(session);
+          revoked();
+        },
+        state: () => {
+          if (this.stopped) return;
+          this.role = session.role;
+          this.revision = session.revision;
+          this.blocked = session.blocked;
+          this.message =
+            session.error ||
+            (session.pending
+              ? session.connected
+                ? 'Saving…'
+                : 'Offline'
+              : 'Saved');
+          if (session.hasInput) {
+            this.text = serializeBoard(session.board);
+            if (this.role === 'owner') this.persist();
+            else this.persistInput(session);
+          } else {
+            if (this.text) this.clearRecovery();
+            this.text = undefined;
+            clearTimeout(this.feedbackTimer);
+            this.feedbackTimer = undefined;
+          }
+          update(session.board);
+          this.refresh(this);
+        },
+      },
+    ));
+    session.start();
+  }
+  private persistInput(session: LiveSession) {
+    try {
+      localStorage.setItem(
+        this.key,
+        JSON.stringify({ input: session.recovery() }),
+      );
+      volatileInputs.delete(this.key);
+      this.durable = true;
+    } catch {
+      this.durable = false;
+      volatileInputs.set(
+        this.key,
+        JSON.stringify({ input: session.recovery() }),
+      );
     }
   }
   get currentRevision() {
@@ -118,7 +233,11 @@ export class Sync {
     return this.durable;
   }
   private persist() {
-    const value = { text: this.text!, revision: this.revision };
+    const value = {
+      text: this.text!,
+      revision: this.revision,
+      review: this.live || this.blocked ? true : undefined,
+    };
     try {
       localStorage.setItem(this.key, JSON.stringify(value));
       memory.delete(this.key);
@@ -130,6 +249,15 @@ export class Sync {
   }
   get feedback() {
     if (this.readOnly) return 'View only';
+    if (this.live)
+      return (
+        this.live.error ||
+        (this.live.pending
+          ? 'Pending'
+          : this.live.connected
+            ? 'Saved'
+            : 'Reconnecting…')
+      );
     if (this.message !== 'Pending' && this.message !== 'Saving…')
       return this.message;
     return this.feedbackTimer !== undefined && this.durable
@@ -137,7 +265,7 @@ export class Sync {
       : 'Pending';
   }
   get canRetry() {
-    return !this.sending && !this.blocked;
+    return !this.sending && !this.blocked && !this.live?.busy;
   }
   save(text: string) {
     if (this.readOnly) return;
@@ -148,6 +276,10 @@ export class Sync {
         this.refresh(this);
       }, 5000);
     }
+    if (this.live) {
+      this.live.edit(parseBoard(text));
+      return;
+    }
     this.text = text;
     this.persist();
     if (!this.blocked) {
@@ -157,8 +289,13 @@ export class Sync {
     }
     this.refresh(this);
   }
+  keepInput() {
+    this.live?.isolate();
+    if (this.live?.hasInput) this.persistInput(this.live);
+  }
   stop(discard = false) {
     this.stopped = true;
+    this.live?.stop();
     clearTimeout(this.feedbackTimer);
     clearTimeout(this.timer);
     if (discard) this.clearRecovery();
@@ -169,6 +306,10 @@ export class Sync {
     this.recovery = undefined;
   }
   async flush() {
+    if (this.live) {
+      this.live.flush();
+      return;
+    }
     if (
       this.stopped ||
       !this.text ||

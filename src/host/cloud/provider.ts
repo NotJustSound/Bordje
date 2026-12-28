@@ -53,7 +53,7 @@ export class CloudFiles implements vscode.FileSystemProvider {
   async readFile(uri: vscode.Uri) {
     const board = await this.resolve(uri);
     // VS Code can reopen a URI directly without going through the tree command.
-    if (board.readOnly) {
+    if (board.role !== 'owner') {
       await board.sync();
       if (
         board.revoked ||

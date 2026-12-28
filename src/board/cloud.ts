@@ -1,17 +1,18 @@
 import { parseBoard, type Board } from './model';
 
-export type BoardRole = 'owner' | 'viewer';
+export type BoardRole = 'owner' | 'editor' | 'viewer';
 
 export interface Snapshot {
   boardId: string;
   revision: string;
   role?: BoardRole;
+  live?: boolean;
   board: Board;
 }
 
 export interface BoardMember {
   userId: string;
-  role: 'viewer';
+  role: 'viewer' | 'editor';
   displayName?: string;
   provider?: string;
   login?: string;
@@ -33,7 +34,7 @@ export interface BoardAccess {
 }
 
 export function isBoardRole(value: unknown): value is BoardRole {
-  return value === 'owner' || value === 'viewer';
+  return value === 'owner' || value === 'editor' || value === 'viewer';
 }
 
 function parseAccess(data: unknown): BoardAccess {
@@ -52,7 +53,7 @@ function parseAccess(data: unknown): BoardAccess {
       typeof entry !== 'object' ||
       typeof entry.userId !== 'string' ||
       !entry.userId ||
-      entry.role !== 'viewer'
+      (entry.role !== 'viewer' && entry.role !== 'editor')
     )
       throw new Error('Invalid board member.');
     members.push({
@@ -103,6 +104,7 @@ export class ApiError extends Error {
           409: 'Board limit reached.',
           412: 'Another version was saved.',
           413: 'Board exceeds 1 MiB.',
+          423: 'A collaborator is editing the board. Try again shortly.',
           400: 'Invalid board or name.',
         } as Record<number, string>
       )[status] ?? 'Cloud request failed.',
@@ -123,6 +125,7 @@ export class Client {
         body?: string;
       },
     ) => Promise<{ status: number; ok: boolean; json(): Promise<unknown> }>,
+    readonly dial?: import('./live').Dial,
   ) {}
   active = true;
   private async call(
@@ -170,6 +173,7 @@ export class Client {
       (id && data.boardId !== id) ||
       typeof data.revision !== 'string' ||
       !/^[\w-]+$/.test(data.revision) ||
+      (data.live !== undefined && typeof data.live !== 'boolean') ||
       (data.role !== undefined && !isBoardRole(data.role))
     )
       throw new Error('Invalid snapshot.');
@@ -196,7 +200,11 @@ export class Client {
       ),
     );
   }
-  async approveRequest(boardId: string, userId: string) {
+  async approveRequest(
+    boardId: string,
+    userId: string,
+    role: BoardMember['role'] = 'viewer',
+  ) {
     return parseAccess(
       await this.call(
         'PUT',
@@ -204,7 +212,7 @@ export class Client {
           encodeURIComponent(boardId) +
           '/members/' +
           encodeURIComponent(userId),
-        JSON.stringify({ role: 'viewer' }),
+        JSON.stringify({ role }),
       ),
     );
   }

@@ -1,3 +1,4 @@
+import { Presence } from './presence';
 import { loadedImageLinks, pastedImageLink } from '../images/image-links';
 import { imageAssetLimits, initialImageFrame } from '../../board/images/assets';
 import { BoardName } from '../toolbars/board-name';
@@ -185,6 +186,7 @@ function WarningBar({
 }
 
 export function Canvas() {
+  const [live, setLive] = useState(false);
   const { resolve: resolveColour } = useThemeColours();
   const themeResolver = useRef(resolveColour);
   themeResolver.current = resolveColour;
@@ -617,6 +619,7 @@ export function Canvas() {
         received.current = true;
         revision.current = message.revision;
         setReadOnly(!!message.readOnly);
+        setLive(!!message.live);
         setFatal(undefined);
         setLegend(message.legend);
         setGridWidth(message.gridWidth ?? gridSize);
@@ -633,6 +636,7 @@ export function Canvas() {
         snapshot.current = next;
         setBoard(next.board);
         setEditing((id) =>
+          !message.readOnly &&
           id &&
           [...next.nodes, ...next.edges].some(
             (element) => element.id === id && !element.hidden,
@@ -2546,6 +2550,30 @@ export function Canvas() {
                 })
               }
             >
+              {live && (
+                <Presence
+                  readOnly={readOnly}
+                  selection={selectionKey}
+                  editing={
+                    editing
+                      ? (board?.layout.connectors[editing]
+                          ? 'label:'
+                          : 'text:') + editing
+                      : undefined
+                  }
+                  preview={
+                    gesture.current === undefined
+                      ? []
+                      : rectangles
+                          .filter(
+                            (rect) =>
+                              resizeIds.has(rect.id) ||
+                              dragPositions.current.has(rect.id),
+                          )
+                          .slice(0, 100)
+                  }
+                />
+              )}
               {/* Keep dot centers at multiples of the board grid width. */}
               <Background
                 gap={gridWidth}

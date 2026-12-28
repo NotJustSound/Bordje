@@ -35,7 +35,7 @@ function service() {
       revision: string;
       board: Board;
       blockRequests: boolean;
-      members: Map<string, 'viewer'>;
+      members: Map<string, 'viewer' | 'editor'>;
       requests: Map<string, { status: 'pending' | 'blocked'; created: number }>;
     }
   >();
@@ -137,12 +137,15 @@ function service() {
             return route.fulfill({ json: accessJson(current) });
           }
           if (method === 'PUT') {
-            if (req.postDataJSON().role !== 'viewer')
+            if (!['viewer', 'editor'].includes(req.postDataJSON().role))
               return route.fulfill({ status: 400 });
-            if (current.requests.get(targetUser)?.status !== 'pending')
+            if (
+              !current.members.has(targetUser) &&
+              current.requests.get(targetUser)?.status !== 'pending'
+            )
               return route.fulfill({ status: 404 });
             current.requests.delete(targetUser);
-            current.members.set(targetUser, 'viewer');
+            current.members.set(targetUser, req.postDataJSON().role);
             return route.fulfill({ json: accessJson(current) });
           }
         }
@@ -999,6 +1002,15 @@ test('share a private board with signed-in viewers, block requests and revoke an
   await control(page, 'Approve @bob').click();
   await expect(shareDialog.locator('#share-members-list')).toContainText(
     '@bob',
+  );
+
+  await control(page, 'Make editor @bob').click();
+  await expect(shareDialog.locator('#share-members-list')).toContainText(
+    'Can edit',
+  );
+  await control(page, 'Make viewer @bob').click();
+  await expect(shareDialog.locator('#share-members-list')).toContainText(
+    'Can view',
   );
 
   // Bob focuses tab: board opens in View only mode with private image, 0 quota usage, no Share/Delete/edit.

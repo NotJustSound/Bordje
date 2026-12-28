@@ -8,6 +8,8 @@ import {
   setCloudAutosave,
   replaceDocument,
   displayCloud,
+  liveUpdate,
+  livePresence,
   ready,
   status,
 } from './host';
@@ -16,6 +18,8 @@ import {
   Client,
   Sync,
   recoveries,
+  sharedInputs,
+  discardInput,
   type Recovery,
   type Snapshot,
 } from './sync';
@@ -229,7 +233,7 @@ export function connectLibrary(
     direct = id ?? null;
   }
   function guest(keepLink = false) {
-    if (status().pending && sync?.readOnly) {
+    if (status().pending && sync) {
       const current = sync;
       root.hidden = true;
       window.addEventListener(
@@ -255,7 +259,7 @@ export function connectLibrary(
     refresh();
   }
   function connect(api: Client, data: Snapshot, recovery?: Recovery) {
-    return new Sync(
+    const target = new Sync(
       api,
       data.boardId,
       data.revision,
@@ -270,6 +274,21 @@ export function connectLibrary(
       },
       recovery,
     );
+    target.join(
+      data,
+      (board) => {
+        if (sync === target) liveUpdate(target, board);
+      },
+      (peers, notice) => {
+        if (sync === target) livePresence(peers, notice);
+      },
+      () => {
+        if (sync !== target) return;
+        guest(true);
+        showGate(target.id);
+      },
+    );
+    return target;
   }
   function show(
     api: Client,
@@ -357,7 +376,13 @@ export function connectLibrary(
   let validating: Sync | undefined;
   async function revalidate(api: Client) {
     const active = sync;
-    if (!active?.readOnly || active === validating || busy || status().pending)
+    if (
+      !active ||
+      active.role === 'owner' ||
+      active === validating ||
+      busy ||
+      status().pending
+    )
       return;
     validating = active;
     try {
@@ -366,7 +391,9 @@ export function connectLibrary(
         sync === active &&
         !busy &&
         !status().pending &&
-        latest.revision !== active.currentRevision
+        !active.live &&
+        (latest.revision !== active.currentRevision ||
+          latest.role !== active.role)
       )
         show(api, latest);
     } catch (error) {
@@ -376,6 +403,7 @@ export function connectLibrary(
         error instanceof ApiError &&
         error.status === 404
       ) {
+        active.keepInput();
         guest(true);
         showGate(active.id);
       }
@@ -425,6 +453,29 @@ export function connectLibrary(
     boards.clear();
     info.textContent = 'Loading…';
     const request = ++listing;
+    for (const { key, text } of sharedInputs(api)) {
+      row(
+        'Pending shared edits',
+        'Your input only · review before reapplying',
+        {
+          Download: () => {
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(
+              new Blob([text], { type: 'application/json' }),
+            );
+            link.download = 'bordje-pending.json';
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+          },
+          Discard: () => {
+            if (confirm('Permanently discard these pending changes?')) {
+              discardInput(key, text);
+              void library(api);
+            }
+          },
+        },
+      );
+    }
     for (const recovery of recoveries(api)) {
       if (recovery.id === sync?.id) continue;
       let name: string;
@@ -451,8 +502,13 @@ export function connectLibrary(
       return;
     }
     if (!dialog.open || request !== listing || !api.active) return;
-    if (sync?.readOnly && !items.some((item) => item.boardId === sync?.id)) {
+    if (
+      sync &&
+      sync.role !== 'owner' &&
+      !items.some((item) => item.boardId === sync?.id)
+    ) {
       const id = sync.id;
+      sync.keepInput();
       guest(true);
       showGate(id);
       return;

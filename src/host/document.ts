@@ -18,7 +18,18 @@ export class BoardDocument {
     readonly text: vscode.TextDocument,
     private readonly saveOnEdit: () => boolean = () => false,
     private readonly prepare?: (board: Board) => Promise<Board>,
+    private readonly cloud?: (
+      before: Board,
+      after: Board,
+      strict: boolean,
+    ) => Promise<void> | undefined,
+    private readonly cloudRevision?: () => string | undefined,
   ) {}
+
+  private plannedRevision?: string;
+  rememberCloudRevision() {
+    this.plannedRevision = this.cloudRevision?.();
+  }
 
   /** Native saving retains undo history and VS Code's external-write protection. */
   async save(text = this.text): Promise<void> {
@@ -123,6 +134,7 @@ export class BoardDocument {
     revision: number,
     board: Board,
     verify?: () => Promise<void>,
+    strict = false,
   ): Promise<void> {
     this.requireRevision(revision);
     if (this.prepare) board = await this.prepare(board);
@@ -132,6 +144,28 @@ export class BoardDocument {
     const replacement = serializeBoard(board);
     parseBoard(replacement);
     if (replacement === this.text.getText()) return;
+    if (this.cloud) {
+      if (strict && this.cloudRevision)
+        invariant(
+          this.plannedRevision && this.plannedRevision === this.cloudRevision(),
+          'Cloud revision changed. Reread the board and Legend before applying AI edits.',
+        );
+      await this.cloud(parseBoard(this.text.getText()), board, strict);
+      this.requireRevision(revision);
+    }
+    await this.writeNative(replacement);
+  }
+
+  // A native Undo may restore an entire older JSON snapshot. Only the
+  // validated author reversal (or the unchanged live board) may be saved.
+  async reconcileNative(revision: number, board: Board) {
+    this.requireRevision(revision);
+    const text = serializeBoard(board);
+    if (text === this.text.getText()) await this.save();
+    else await this.writeNative(text);
+  }
+
+  private async writeNative(replacement: string) {
     const edit = new vscode.WorkspaceEdit();
     edit.replace(
       this.text.uri,

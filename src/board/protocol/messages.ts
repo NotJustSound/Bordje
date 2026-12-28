@@ -136,6 +136,9 @@ export type Intent =
   | { type: 'openFile'; id: string }
   | { type: 'openWebLink'; id: string };
 export type ClientMessage =
+  | { type: 'activity'; activity: import('../live').Activity }
+  | { type: 'draft'; fields: string[] }
+  | { type: 'draftInput'; field: string; value: string }
   | { type: 'dismissAiEdit'; editId: string }
   | {
       type: 'imageDecoded';
@@ -153,6 +156,7 @@ export type ClientMessage =
     }
   | { type: 'intent'; operationId: string; revision: number; intent: Intent };
 export type HostMessage =
+  | { type: 'presence'; peers: import('../live').Peer[]; notice?: string }
   | { type: 'decodeImage'; token: string; revision: number; src: string }
   | {
       type: 'viewBoard';
@@ -169,6 +173,7 @@ export type HostMessage =
       missing: string[];
       legend: LegendState;
       readOnly?: boolean;
+      live?: boolean;
       shapeLibrary?: ShapeLibrary;
       imageAssets?: ImageAssetsState;
       uiPreferences?: { showLegend: boolean; bundleConnections: boolean };
@@ -234,6 +239,55 @@ export function parseClientMessage(value: unknown): ClientMessage {
       'Invalid theme palette.',
     );
     return value as unknown as ClientMessage;
+  }
+  if (value.type === 'draftInput') {
+    invariant(
+      typeof value.field === 'string' &&
+        /^((name|comment):|(text|label|comment):[0-9a-f-]{36})$/.test(
+          value.field,
+        ) &&
+        typeof value.value === 'string' &&
+        value.value.length <= 1024 * 1024,
+      'Invalid local input.',
+    );
+    return { type: 'draftInput', field: value.field, value: value.value };
+  }
+  if (value.type === 'draft') {
+    invariant(
+      Array.isArray(value.fields) &&
+        value.fields.length <= 100 &&
+        value.fields.every(
+          (field) =>
+            typeof field === 'string' &&
+            /^((name|comment):|(geometry|text|comment|label):[0-9a-f-]{36})$/.test(
+              field,
+            ),
+        ),
+      'Invalid draft.',
+    );
+    return { type: 'draft', fields: value.fields };
+  }
+  if (value.type === 'activity') {
+    const a = value.activity;
+    invariant(
+      record(a) &&
+        Array.isArray(a.selection) &&
+        a.selection.length <= 100 &&
+        a.selection.every(isId) &&
+        Array.isArray(a.preview) &&
+        a.preview.length <= 100 &&
+        a.preview.every(
+          (p) =>
+            record(p) &&
+            isId(p.id) &&
+            isPosition(p) &&
+            Number.isFinite(p.width) &&
+            Number.isFinite(p.height),
+        ) &&
+        (a.cursor === undefined || isPosition(a.cursor)),
+      'Invalid activity.',
+    );
+    return value as ClientMessage;
   }
   if (value.type === 'selection') {
     invariant(

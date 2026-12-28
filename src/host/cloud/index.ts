@@ -45,6 +45,15 @@ export async function registerCloud(
     if (!store || !uri.path.startsWith('/' + store.owner + '/')) return true;
     return store.boards.get(files.entry(uri).id)?.readOnly ?? true;
   };
+  editor.cloudBoard = (uri) => {
+    if (
+      uri.scheme !== scheme ||
+      !store ||
+      !uri.path.startsWith('/' + store.owner + '/')
+    )
+      return;
+    return store.boards.get(files.entry(uri).id);
+  };
   function update() {
     const uri = active();
     status.hide();
@@ -109,9 +118,16 @@ export async function registerCloud(
             update();
             return;
           }
-          if (reload) files.refresh(board);
+          if (reload) {
+            files.refresh(board);
+            editor.refreshCloud(files.uri(board.id));
+          }
           listing.set(board.id, { name: board.name, role: board.role });
           update();
+        },
+        (id, peers, notice) => {
+          if (store === candidate)
+            editor.presence(files.uri(id), peers, notice);
         },
       );
       if (await candidate.restore())
@@ -174,7 +190,7 @@ export async function registerCloud(
       });
     }
     for (const board of current.boards.values()) {
-      if (board.readOnly) {
+      if (board.role !== 'owner') {
         if (store === current && !rows.has(board.id)) board.revoke();
       } else if (board.pending || !rows.has(board.id)) {
         rows.set(board.id, { name: board.name, role: board.role });
@@ -190,7 +206,7 @@ export async function registerCloud(
     const cached = current.boards.get(id);
     const board = await current.open(id);
     if (store !== current) return;
-    if (cached?.readOnly) {
+    if (cached && cached.role !== 'owner') {
       await sync(board);
       if (store !== current || board.revoked) return;
       invariant(
@@ -352,7 +368,12 @@ export async function registerCloud(
         [...listing].map(([id, entry]) => ({
           id,
           label: entry.name,
-          description: entry.role === 'viewer' ? 'View only' : undefined,
+          description:
+            entry.role === 'viewer'
+              ? 'View only'
+              : entry.role === 'editor'
+                ? 'Can edit'
+                : undefined,
         })),
       );
       if (choice && store === current) await open(choice.id);
@@ -381,7 +402,11 @@ export async function registerCloud(
             const cachedStatus = store.boards.get(id)?.status;
             item.description =
               cachedStatus ??
-              (entry.role === 'viewer' ? 'View only' : undefined);
+              (entry.role === 'viewer'
+                ? 'View only'
+                : entry.role === 'editor'
+                  ? 'Can edit'
+                  : undefined);
             item.iconPath = new vscode.ThemeIcon('cloud');
             item.command = {
               command: 'bordje.openCloudItem',
@@ -425,6 +450,12 @@ export async function registerCloud(
         return;
       const board = store.boards.get(files.entry(doc.uri).id);
       if (board && !board.readOnly) void sync(board);
+    }),
+    vscode.workspace.onDidCloseTextDocument((doc) => {
+      const board = editor.cloudBoard?.(doc.uri);
+      if (!board || board.pending) return;
+      board.stop();
+      if (board.role !== 'owner') store?.boards.delete(board.id);
     }),
     tree.onDidChangeVisibility(() => {
       if (tree.visible && store) void list().catch(showError);

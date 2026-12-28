@@ -1,0 +1,42 @@
+.live-roster {
+  position: absolute;
+  z-index: 12;
+  pointer-events: none;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-width: 75%;
+}
+.live-roster span {
+  padding: 5px 9px;
+  border-left: 4px solid;
+  border-radius: 4px;
+  color: var(--vscode-editor-foreground, #ddd);
+  background: var(--vscode-editorWidget-background, #252526);
+  box-shadow: 0 1px 5px #0003;
+}
+.live-overlay,
+.live-cursor,
+.live-bounds {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1001;
+}
+.live-bounds {
+  border-width: 2px;
+  outline: 1px solid #fff9;
+  border-radius: 4px;
+}
+.live-cursor {
+  display: flex;
+  align-items: flex-start;
+}
+.live-cursor span {
+  margin: 14px 0 0 -7px;
+  border-radius: 4px;
+  color: white;
+  padding: 2px 6px;
+  white-space: nowrap;
+}

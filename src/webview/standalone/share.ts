@@ -121,7 +121,11 @@ export function connectShare(getClient: () => Client | undefined) {
     }
     const { userId } = entry;
     if ('role' in entry) {
-      emptyNote(controls, 'Can view');
+      const editing = entry.role === 'editor';
+      emptyNote(controls, editing ? 'Can edit' : 'Can view');
+      action(editing ? 'Make viewer' : 'Make editor', (api, id) =>
+        api.approveRequest(id, userId, editing ? 'viewer' : 'editor'),
+      );
       action('Revoke', (api, id) => api.removeMember(id, userId));
     } else if (entry.status === 'blocked') {
       action('Unblock', (api, id) => api.removeRequest(id, userId));

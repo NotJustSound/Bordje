@@ -48,19 +48,40 @@ can choose **Request permission** to ask the owner for view access.
 Choose **Share** in the top bar or **Share…** on a board card to copy
 the link and review requests. Leave Share open to see new requests when you
 return to the tab and every 30 seconds while the tab is visible.
-**Approve** gives that account view-only access.
+**Approve** gives that account view-only access. Choose **Make editor**
+beside an approved member to enable editing. **Make viewer** returns them
+to view-only access.
 **Deny** lets the person request again. **Block** stops further requests from
 that account until you unblock it. **Block new access requests** pauses new
 requests for the board and keeps current requests and viewers in place.
 
 Viewers can read the board and its embedded images, download a local copy or
-duplicate it into their own library. Only the owner can edit, manage access or
-delete the original. Only the owner's quota counts the original board.
+duplicate it into their own library. Editors can also change the shared board.
+Only the owner can manage access or delete the original. Only the owner's quota counts the original board.
 
-**Revoke** removes a viewer's access. The browser checks open shared boards
+**Revoke** removes a member's access and closes their live view. The browser checks open shared boards
 on focus and every 30 seconds while visible. Once it detects a revocation,
 it clears the board and shows the permission screen. Copies people have
 already saved remain on their devices.
+
+### Working together
+
+Open the same board in the browser or VS Code. The canvas shows who is
+connected, their cursors, selections and outlines of objects being moved.
+Text stays on your device until you finish editing. A short renewable lease
+shows who is editing text or moving an object. Wait for them to finish
+before editing the same field. Other fields can change independently.
+
+Undo and Redo on the canvas apply only to your changes in this session.
+An AI batch counts as one change. If another edit overlaps yours, review
+the pending work and the online board before reapplying. After a stale AI
+edit, reload if necessary and have the tool read the board and Legend again.
+
+If access ends during editing, look under **Boards → Pending shared edits**
+in the original browser profile to download your input as JSON. It contains
+your changed fields for manual review. Other people’s saved changes stay
+on the board. In VS Code, shared input recovery files end in
+`.pending.json` in the account's extension storage folder.
 
 Previews load as you scroll. Boards with more than 500 objects and connections
 combined, or boards that exceed the image capture limits, still open from
@@ -86,9 +107,9 @@ Canvas edits save to extension storage even with local save-on-edit disabled.
 The active board checks for remote changes every 30 seconds and on window focus.
 Refresh the Explorer view to see newly created boards. Reopen your own cached boards
 offline in the same workspace and profile. Empty windows use global extension
-storage. Shared boards are marked **View only**. They require online access
+storage. Shared boards are marked **View only** or **Can edit**. They require online access
 to open, stay out of the offline cache and close when VS Code detects revocation.
-Pending edits retry on reconnect or **Bordje: Sync Cloud Board**.
+On reconnect, the editor checks pending work against the latest online revision. If confirmation is uncertain, review the work before retrying.
 A conflict preserves your edits. Click the sync status to save a separate copy
 or explicitly discard your edits and reload the remote version. Sign in again
 with the same account to resume expired sessions.
@@ -161,7 +182,7 @@ full, download before closing the tab. Offline HTML always uses downloads.
   logic shared by the standalone and VS Code hosts. Each host manages its own
   login session and local storage.
 - The private service verifies identity, board access and quotas on every
-  operation. It owns persistence, access policy and future live sessions.
+  operation. It owns persistence, access policy and live sessions.
 - Signing in alone never uploads a draft. Signed-in edits default to cloud storage. A workspace link never
   grants permission to read or upload its target.
 
@@ -213,20 +234,20 @@ use no-store. Missing and inaccessible IDs both return 404.
 
 ## v1 snapshot and sharing protocol
 
-| Request                                         | Successful response                                                                        |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `GET /v1/boards`                                | 200 with an array of boardId, name, revision, modified (Unix ms) and role records          |
-| `DELETE /v1/boards/{boardId}`                   | 204 with no body (owner only)                                                              |
-| `POST /v1/boards`                               | 201 with a new owner snapshot, even for a repeated document ID                             |
-| `GET /v1/boards/{boardId}`                      | 200 with the current snapshot and caller `role` (`owner` or `viewer`)                      |
-| `PUT /v1/boards/{boardId}`                      | 200 with the newly committed snapshot (owner only)                                         |
-| `POST /v1/boards/{boardId}/requests`            | 202 with `{"accepted":true}` uniformly (recorded, missing, pending, capped or blocked)     |
-| `GET /v1/boards/{boardId}/access`               | 200 with `blockRequests`, `members` and `requests` (owner only)                            |
-| `PATCH /v1/boards/{boardId}/access`             | 200 with updated access state after setting `{"blockRequests":boolean}` (owner only)       |
-| `PUT /v1/boards/{boardId}/members/{userId}`     | 200 with updated access state (`{"role":"viewer"}` approves a pending request, owner only) |
-| `DELETE /v1/boards/{boardId}/members/{userId}`  | 200 with updated access state after revoking membership (owner only)                       |
-| `PUT /v1/boards/{boardId}/requests/{userId}`    | 200 with updated access state after `{"status":"blocked"}` (owner only)                    |
-| `DELETE /v1/boards/{boardId}/requests/{userId}` | 200 with updated access state after denying or unblocking a request (owner only)           |
+| Request                                         | Successful response                                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GET /v1/boards`                                | 200 with an array of boardId, name, revision, modified (Unix ms) and role records           |
+| `DELETE /v1/boards/{boardId}`                   | 204 with no body (owner only)                                                               |
+| `POST /v1/boards`                               | 201 with a new owner snapshot, even for a repeated document ID                              |
+| `GET /v1/boards/{boardId}`                      | 200 with the current snapshot and caller `role` (`owner`, `editor` or `viewer`)             |
+| `PUT /v1/boards/{boardId}`                      | 200 with the newly committed snapshot (owner or editor)                                     |
+| `POST /v1/boards/{boardId}/requests`            | 202 with `{"accepted":true}` uniformly (recorded, missing, pending, capped or blocked)      |
+| `GET /v1/boards/{boardId}/access`               | 200 with `blockRequests`, `members` and `requests` (owner only)                             |
+| `PATCH /v1/boards/{boardId}/access`             | 200 with updated access state after setting `{"blockRequests":boolean}` (owner only)        |
+| `PUT /v1/boards/{boardId}/members/{userId}`     | 200 with updated access state (owner assigns `viewer` or `editor` to a requester or member) |
+| `DELETE /v1/boards/{boardId}/members/{userId}`  | 200 with updated access state after revoking membership (owner only)                        |
+| `PUT /v1/boards/{boardId}/requests/{userId}`    | 200 with updated access state after `{"status":"blocked"}` (owner only)                     |
+| `DELETE /v1/boards/{boardId}/requests/{userId}` | 200 with updated access state after denying or unblocking a request (owner only)            |
 
 POST and PUT `/v1/boards` take a [board document](../schemas/bordje.schema.json) as JSON.
 The [snapshot](../schemas/cloud-snapshot.schema.json) wraps the document with
@@ -248,6 +269,30 @@ overwriting another session's changes. Duplicate by POSTing a fetched board and 
 via PUT. Invalid documents return 400, oversized bodies 413, unsupported
 media types 415 and account quota exhaustion 409. The editor uses
 `/?board={boardId}` for private links.
+
+## Live protocol v1
+
+A snapshot with `live: true` enables a same-origin WebSocket at
+`/v1/boards/{boardId}/live?account={encodedAccountId}`. The expected account
+guards against stale tabs. Authentication uses the session cookie and editor
+Origin. Never place session tokens in the URL. Other snapshots use conditional
+HTTP saves. Presence and activity are separate from downloadable board data.
+
+- `welcome` contains the connection ID, role, board, revision, room epoch and
+  sequence number. `presence` lists authorized peers, locks, cursor, selection
+  and geometry previews. Clients throttle `activity` and send no draft text.
+- `lease` requests a list of text or geometry fields. `leased` returns the
+  corresponding tokens. Renew while drafting and release with an empty list.
+- `edit` sends the epoch, unique edit ID, base revision, changes and tokens.
+  [Field changes](../src/board/live-fields.ts) carry a key and the expected and
+  proposed values. Omission means absence. Geometry shares one lease per
+  target. AI submissions require an exact base revision.
+- A successful `commit` carries the resulting board, revision, sequence, author,
+  connection and edit ID. Only the matching sender clears that pending edit.
+  `rejected` explains a failure. Clients request `resync` on sequence gaps,
+  discard stale presence on disconnect and review ambiguous saves. A new
+  epoch invalidates prior leases and sequence numbers. A new `welcome` can
+  change permissions. `revoked` ends access.
 
 ## Local development
 
