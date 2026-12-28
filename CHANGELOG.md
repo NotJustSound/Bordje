@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.0.33
+
+### Features
+
+- Keep branded GitHub, Google, and Microsoft sign-in controls visible after signing in so you can see your active method, link or unlink other providers, merge verified accounts within the 100-board limit after explicit confirmation, and see a clear status message when linking is temporarily unavailable.
+- Built-in shapes now stretch straight sections instead of distorting angles, curves, caps, and side bars when resized, so stacked trapezoids keep matching edge angles and resized flowchart symbols stay crisp.
+
+### Bug fixes
+
+- Save edits to the free-form Type label field on objects, groups, and multi-object selections as soon as you leave the input, including when clicking directly onto another object or the canvas.
+
+## 1.0.32
+
+### Features
+
+- Work on a shared board together in the browser and VS Code. Owners can grant edit access, everyone can see who is present, and Undo preserves other people’s changes.
+
+## 1.0.31
+
+### Bug fixes
+
+- If an access request fails to send, you can retry it from the permission screen. Owners see new requests in Share when they return to the tab and every 30 seconds while the dialog is visible.
+
+## 1.0.30
+
+### Performance
+
+- Changing colours and other properties across large selections is faster in VS Code and the browser. You can still undo the entire edit in one step.
+
+## 1.0.29
+
+### Improvements
+
+- Close the red warning bar with the × on its right without having to edit the board.
+
 ## 1.0.28
 
 ### Features
