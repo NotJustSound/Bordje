@@ -1,8 +1,14 @@
 import { readContext } from './context-reader';
 import * as assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { boardContext, contextSnapshot } from '../board/ai/context';
-import { createBoard } from '../board/model';
+import {
+  boardContext,
+  contextSnapshot,
+  describeGroupType,
+  serializeContext,
+} from '../board/ai/context';
+import { applyOperation, createBoard, defaultVisual } from '../board/model';
+import { captureTemplate, editTemplate } from '../board/legend/templates';
 import { emptyCatalog } from '../board/legend/types';
 import { parseClientMessage } from '../board/protocol/messages';
 
@@ -501,5 +507,135 @@ suite('Group relationship context compression', () => {
     const text = boardContext(board, emptyCatalog(), ids, 'selection');
     assert.equal(exported(text).relationships.length, 3);
     assert.ok(!text.includes('applies separately to every member'));
+  });
+  test('exposes readable group types with template composition in context and describeGroupType', () => {
+    const catalog = emptyCatalog();
+    catalog.types.push({
+      id: 'Attribute',
+      name: 'Attribute',
+      description: 'Class property',
+      style: { shape: 'rectangle', fill: 'variable', width: 200, height: 48 },
+    });
+    const header = randomUUID(),
+      attr = randomUUID(),
+      method = randomUUID(),
+      root = randomUUID();
+    let board = createBoard(randomUUID(), 'UML');
+    for (const [id, text, y, typeId] of [
+      [header, 'Name', 0, undefined],
+      [attr, 'id: string', 48, 'Attribute'],
+      [method, 'run()', 96, undefined],
+    ] as const) {
+      board = applyOperation(board, {
+        type: 'addObject',
+        node: {
+          id,
+          text,
+          ...(typeId ? { typeId } : {}),
+          ...(id === method ? { comment: 'Entry point' } : {}),
+        },
+        visual: {
+          ...defaultVisual({ x: 0, y }, 'rectangle'),
+          width: 200,
+          height: 48,
+        },
+      });
+    }
+    board = applyOperation(board, {
+      type: 'addConnector',
+      edge: {
+        id: randomUUID(),
+        source: header,
+        target: method,
+        label: 'exposes',
+        direction: 'forward',
+      },
+      visual: { routing: 'elbow', sourceSide: 'right', targetSide: 'right' },
+    });
+    board = applyOperation(board, {
+      type: 'createGroup',
+      ids: [header, attr, method],
+      groupId: root,
+    });
+    board = editTemplate(
+      board,
+      catalog,
+      {
+        type: 'saveTemplate',
+        id: root,
+        name: 'UML Class',
+        description: 'Reusable class box',
+      },
+      randomUUID,
+    );
+    board = editTemplate(
+      board,
+      catalog,
+      {
+        type: 'createTemplate',
+        settings: {
+          name: 'Empty Frame',
+          key: 'Empty Frame',
+          icon: '📦',
+          displayName: true,
+          description: 'No starter contents',
+          fill: '#224466',
+          width: 300,
+          height: 200,
+          groupOutline: true,
+          groupFill: false,
+        },
+      },
+      randomUUID,
+    );
+    const uml = board.templates![0];
+    const empty = board.templates![1];
+    // Full-board actionable context lists both used and unused group types by readable key.
+    const serialized = serializeContext(
+      contextSnapshot(board, catalog, [], 'connections', {
+        actionable: true,
+        allTypes: true,
+      }),
+    );
+    assert.ok(
+      serialized.includes('type "UML Class" "UML Class" {kind: "group"'),
+    );
+    assert.ok(serialized.includes('hasTemplate: true'));
+    assert.ok(serialized.includes('@"UML Class"'));
+    assert.ok(!serialized.includes(uml.id));
+    assert.ok(
+      serialized.includes('type "Empty Frame" "Empty Frame" {kind: "group"'),
+    );
+    const emptyLine = serialized
+      .split('\n')
+      .find((line) => line.startsWith('type "Empty Frame"'))!;
+    assert.ok(!emptyLine.includes('hasTemplate'));
+
+    const umlDescription = describeGroupType(uml, board, catalog);
+    assert.equal(umlDescription.id, uml.id);
+    assert.equal(umlDescription.key, 'UML Class');
+    assert.equal(umlDescription.name, 'UML Class');
+    assert.equal(umlDescription.description, 'Reusable class box');
+    assert.equal(umlDescription.style.shape, 'group');
+    assert.ok(umlDescription.composition);
+    assert.ok(umlDescription.composition.includes('n2["Name"]'));
+    assert.ok(umlDescription.composition.includes('@"Attribute"'));
+    assert.ok(umlDescription.composition.includes('comment: "Entry point"'));
+    assert.ok(umlDescription.composition.includes('-->|"exposes"|'));
+    assert.ok(umlDescription.composition.includes('VerticalHugging:'));
+
+    const emptyDescription = describeGroupType(empty, board, catalog);
+    assert.equal(emptyDescription.icon, '📦');
+    assert.equal(emptyDescription.style.fill, '#224466');
+    assert.equal(emptyDescription.composition, undefined);
+
+    const captured = captureTemplate(
+      board,
+      catalog,
+      root,
+      'Snapshot',
+      randomUUID(),
+    );
+    assert.ok(describeGroupType(captured, board, catalog).composition);
   });
 });

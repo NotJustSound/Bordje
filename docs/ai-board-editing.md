@@ -35,7 +35,8 @@ needed. Legend work uses `bordje-create-types`.
   another window after an error. Read the new board before adding contents.
 - `read_legend`: returns the complete current unsaved catalog JSON, including
   unused types and unknown properties, plus board and Legend revisions. Separate
-  `groupTypes` metadata reports reserved group-template names and keys.
+  `groupTypes` metadata reports each group type's reserved name/key, description,
+  default size, styling and starting template `composition` (when non-empty).
 - `replace_legend`: replaces the complete catalog JSON atomically with both read
   revisions and native Undo. Include unchanged entries and unknown fields. Omitted
   types detach instances, retaining effective appearance and geometry; nested board
@@ -82,6 +83,9 @@ and board edits are separate atomic native edits, not one combined Undo step.
 Additions accept `position: {x,y}`, `width`, and `height`. Existing objects accept
 those fields in `updateObject.changes`. Coordinates are absolute canvas units;
 x increases right/east and y down/south. Explicit dimensions fix the edited axes.
+`addGroup` and `setType` accept a group type key/name from `read_board` or
+`read_legend` (and `setType` accepts `null` to detach, preserving appearance and
+icon). Typed groups keep following shared Legend style changes.
 Group moves carry descendants; a frame resize leaves member sizes unchanged.
 New Group frames fit their members unless explicit bounds are supplied.
 
@@ -90,7 +94,7 @@ of an exact position. Modes are spaced, hug, row, column and inside; sides are
 auto, left, right, top and bottom. Omitted gap matches local spacing; numeric gap
 requests the initial separation in board units. Row/column preserve alignment and
 may skip occupied slots. Hug inserts into a touching sequence with sibling reflow
-and zero gap. Inside targets an editable Group and uses its frame padding; numeric
+and zero gap. Inside targets a canvas Group (including typed groups) and uses its frame padding; numeric
 gap applies to outside placement. Omitted addition placement infers
 an anchor from relationships, selection or existing content. With no explicit mode,
 side or gap, ordinary additions follow an unambiguous sibling hugging axis or

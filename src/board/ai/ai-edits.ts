@@ -20,6 +20,13 @@ import {
   type Board,
   type CanvasObject,
 } from '../model';
+import {
+  assignGroupInstance,
+  detachGroupInstance,
+  findGroupType,
+  groupTypeSettings,
+  resolveGroupNodeVisual,
+} from '../legend/templates';
 import { resolveVisual, typedLayout, type TypeCatalog } from '../legend/types';
 import { fitObjectText } from '../layout/auto-size';
 import { respaceHuggingObjects } from '../layout/hugging-resize';
@@ -67,6 +74,7 @@ export const aiEditSchema = z.discriminatedUnion('type', [
     id: ref,
     text: z.string(),
     comment: z.string().optional(),
+    typeId: ref.optional(),
     members: z.array(ref),
     ...geometry,
   }),
@@ -457,10 +465,53 @@ export function buildAiEdit(
     if (edit.type === 'addGroup') {
       node.kind = 'group';
       node.entries = [];
+      if (edit.typeId) {
+        const groupType = findGroupType(board, edit.typeId);
+        if (groupType) {
+          const settings = groupTypeSettings(groupType);
+          node.templateId = groupType.id;
+          visual = {
+            ...visual,
+            width: settings.width,
+            height: settings.height,
+          };
+          board.schemaVersion = 3;
+        } else {
+          const type = typeFor(edit.typeId);
+          if (type.style.shape !== 'group')
+            throw new AiToolError(
+              'invalid_group_type',
+              'Group types must be assigned to Group frames.',
+              'Use a group type key/name from read_board or read_legend on addGroup, or omit typeId for an untyped Group.',
+              { id: edit.id, typeId: edit.typeId },
+            );
+          node.typeId = type.id;
+          visual = {
+            ...visual,
+            ...typedLayout({
+              ...visual,
+              width: type.style.width,
+              height: type.style.height,
+              widthOverride: false,
+              heightOverride: false,
+              x: 0,
+              y: 0,
+            }),
+          };
+          board.schemaVersion = 3;
+        }
+      }
     } else {
       if (edit.objectType !== undefined) node.objectType = edit.objectType;
       if (edit.file !== undefined) node.file = edit.file;
       if (edit.typeId) {
+        if (findGroupType(board, edit.typeId))
+          throw new AiToolError(
+            'invalid_group_type',
+            'Use addGroup to create Group frames.',
+            'Use addGroup with typeId for a group type, or choose an ordinary type for addObject.',
+            { id: edit.id, typeId: edit.typeId },
+          );
         const type = typeFor(edit.typeId);
         invariant(
           type.style.shape !== 'group',
@@ -484,6 +535,7 @@ export function buildAiEdit(
     }
     board.nodes.push(node);
     board.layout.objects[id] = node.typeId ? typedLayout(visual) : visual;
+    if (node.templateId) resolveGroupNodeVisual(board, node, board.layout);
     for (const axis of ['width', 'height'] as const)
       if (edit[axis] !== undefined) {
         board.layout.objects[id][axis] = edit[axis];
@@ -606,8 +658,8 @@ export function buildAiEdit(
         if (explicit?.mode === 'inside') {
           const owner = object(anchor);
           invariant(
-            owner.kind === 'group' && !owner.templateId,
-            'Inside placement requires an editable canvas Group.',
+            owner.kind === 'group',
+            'Inside placement requires a canvas Group.',
           );
           const members = owner.entries ?? [];
           const placed = members.filter((n) => !ignored.has(n.id));
@@ -905,31 +957,64 @@ export function buildAiEdit(
         break;
       case 'setType': {
         const node = object(edit.id);
-
-        const visual = resolveVisual(
-          node,
-          board.layout.objects[node.id],
-          catalog,
-        );
         if (edit.typeId === null) {
-          delete node.typeId;
-          board.layout.objects[node.id] = visual;
+          if (node.templateId) {
+            resolveGroupNodeVisual(board, node, board.layout);
+            detachGroupInstance(board, node, board.layout);
+          } else {
+            const visual = resolveVisual(
+              node,
+              board.layout.objects[node.id],
+              catalog,
+            );
+            delete node.typeId;
+            board.layout.objects[node.id] = visual;
+          }
         } else {
-          const type = catalog.types.find((type) => type.id === edit.typeId);
-          invariant(type, `Unknown Legend type: ${edit.typeId}`);
-          invariant(
-            node.kind === 'group'
-              ? type.style.shape === 'group'
-              : type.style.shape !== 'group',
-            'Group types must be assigned to Group frames.',
-          );
-          node.typeId = edit.typeId;
-          board.schemaVersion = 3;
-          board.layout.objects[node.id] = {
-            ...typedLayout(visual),
-            width: visual.width,
-            height: visual.height,
-          };
+          const groupType = findGroupType(board, edit.typeId);
+          if (groupType) {
+            if (node.kind !== 'group')
+              throw new AiToolError(
+                'invalid_group_type',
+                'Group types must be assigned to Group frames.',
+                'Use addGroup or target an existing Group frame for a group type.',
+                { id: edit.id, typeId: edit.typeId },
+              );
+            assignGroupInstance(board, node, groupType.id);
+            resolveGroupNodeVisual(board, node, board.layout);
+            board.schemaVersion = 3;
+          } else {
+            const visual = resolveVisual(
+              node,
+              board.layout.objects[node.id],
+              catalog,
+            );
+            const type = catalog.types.find((type) => type.id === edit.typeId);
+            if (!type)
+              throw new AiToolError(
+                'unknown_type',
+                `Unknown Legend type: ${edit.typeId}.`,
+                'Use a type key/name from read_board or read_legend.',
+                { typeId: edit.typeId },
+              );
+            invariant(
+              node.kind === 'group'
+                ? type.style.shape === 'group'
+                : type.style.shape !== 'group',
+              'Group types must be assigned to Group frames.',
+            );
+            if (node.templateId) {
+              delete node.templateId;
+              delete board.layout.objects[node.id].groupOverrides;
+            }
+            node.typeId = edit.typeId;
+            board.schemaVersion = 3;
+            board.layout.objects[node.id] = {
+              ...typedLayout(visual),
+              width: visual.width,
+              height: visual.height,
+            };
+          }
         }
         break;
       }

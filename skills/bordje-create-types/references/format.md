@@ -72,9 +72,11 @@ types. It does not create frames or change canvas membership.
 
 A catalog definition with shape `group` styles a canvas Group; it does not define
 reusable nested contents. Group-template definitions are separate and preserved
-by these tools; their names/keys are reported by `read_legend`. Authoring or
-replacing their compositions is outside this API. Use `addGroup` through the board
-editing skill for actual Group frames. Legacy containers are unsupported.
+by `replace_legend`; `read_legend` reports each group type's metadata, styling,
+default size and starting `composition` in `groupTypes`. Authoring or replacing
+their compositions is outside this API. Use `addGroup` (with optional `typeId`)
+or `setType` through the board editing skill for actual Group frames. Legacy
+containers are unsupported.
 
 ## Example
 

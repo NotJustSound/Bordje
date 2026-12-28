@@ -337,8 +337,8 @@ export function placeNear(
   if (intent.mode === 'inside') {
     const owner = allObjects(board).find((n) => n.id === anchor);
     invariant(
-      owner?.kind === 'group' && !owner.templateId,
-      'Inside placement requires an editable canvas Group.',
+      owner?.kind === 'group',
+      'Inside placement requires a canvas Group.',
     );
     const other = occupied.filter((n) => n.id !== anchor);
     // Extend downward when necessary; frame fitting remains a separate operation.

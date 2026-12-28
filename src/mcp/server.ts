@@ -44,7 +44,7 @@ export function createMcpServer(connection: BoardConnection): McpServer {
     {
       name: 'read_legend',
       description:
-        'Read the complete current unsaved Legend catalog, including unused types and unknown fields, with board and Legend revisions. Group-template names/keys are reported separately and their definitions are preserved by replace_legend.',
+        'Read the complete current unsaved Legend catalog, including unused types and unknown fields, with board and Legend revisions. Separate groupTypes metadata includes each group type’s styling, default size and starting template composition; replace_legend preserves group-template definitions.',
       schema: readLegendInputSchema,
     },
     {

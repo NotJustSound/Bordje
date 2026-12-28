@@ -42,7 +42,11 @@ when catalog changes serve the request.
 Compact context omits colours; read the Legend when palette decisions require them.
 
 Prefer relative placement over guessed coordinates; use exact positions for precise
-alignment. Create new frames with `addGroup`, preserving existing frames. Membership
+alignment. Create new frames with `addGroup`, preserving existing frames. For
+reusable group types (such as UML classes), check `read_legend`'s `groupTypes`
+for their styling and starting `composition`, pass the type key/name to
+`addGroup.typeId` or `setType`, and populate members via `members`, `hug` or
+`inside` so instances stay linked to shared Legend styling. Membership
 and relationships are explicit; hugging alone establishes neither. Leave connector
 attachments automatic unless explicit sides are required. Choose sensible endpoint
 positions; the router handles obstacle avoidance but cannot guarantee the best
