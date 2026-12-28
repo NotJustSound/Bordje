@@ -459,14 +459,29 @@ dialog pre {
   display: flex;
   gap: 8px;
 }
-#share-link {
-  flex: 1;
+#share-link,
+#share-created-url,
+#share-link-role {
   min-width: 0;
   padding: 6px 10px;
   border-radius: 5px;
   border: 1px solid var(--vscode-panel-border);
   background: var(--vscode-sideBar-background);
   color: inherit;
+}
+#share-link,
+#share-created-url {
+  flex: 1;
+}
+.share-create-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#share-created-link {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
 }
 .share-hint,
 #share-dialog small,

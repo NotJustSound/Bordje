@@ -1,5 +1,10 @@
-import type { BoardAccess, BoardMember, BoardRequest } from '../../board/cloud';
-import type { Client } from './sync';
+import type {
+  BoardAccess,
+  BoardMember,
+  BoardRequest,
+  BoardShareLink,
+} from '../../board/cloud';
+import { ApiError, type Client } from './sync';
 
 function formatIdentity(entry: {
   userId: string;
@@ -26,6 +31,19 @@ export function connectShare(getClient: () => Client | undefined) {
   const linkInput = dialog.querySelector<HTMLInputElement>('#share-link')!;
   const copyButton =
     dialog.querySelector<HTMLButtonElement>('#copy-share-link')!;
+  const roleSelect =
+    dialog.querySelector<HTMLSelectElement>('#share-link-role')!;
+  const createButton =
+    dialog.querySelector<HTMLButtonElement>('#create-share-link')!;
+  const createdPanel = dialog.querySelector<HTMLElement>(
+    '#share-created-link',
+  )!;
+  const createdNote = dialog.querySelector<HTMLElement>('#share-created-note')!;
+  const createdUrlInput =
+    dialog.querySelector<HTMLInputElement>('#share-created-url')!;
+  const copyCreatedButton =
+    dialog.querySelector<HTMLButtonElement>('#copy-created-link')!;
+  const linksList = dialog.querySelector<HTMLElement>('#share-links-list')!;
   const blockToggle = dialog.querySelector<HTMLInputElement>(
     '#share-block-requests',
   )!;
@@ -38,14 +56,25 @@ export function connectShare(getClient: () => Client | undefined) {
   const blockedList = dialog.querySelector<HTMLElement>('#share-blocked-list')!;
 
   let activeBoardId = '';
+  let createdLinkId = '';
   let loading = 0;
   let pending: 'read' | 'write' | undefined;
   let confirmed: BoardAccess | undefined;
 
+  function hideCreated() {
+    createdLinkId = '';
+    createdNote.textContent = '';
+    createdUrlInput.value = '';
+    createdPanel.hidden = true;
+    copyCreatedButton.textContent = 'Copy share link';
+  }
+
   function setBusy(next: boolean) {
     blockToggle.disabled = next;
+    roleSelect.disabled = next;
+    createButton.disabled = next;
     for (const control of dialog.querySelectorAll<HTMLButtonElement>(
-      '#share-requests-list button, #share-members-list button, #share-blocked-list button',
+      '#share-links-list button, #share-requests-list button, #share-members-list button, #share-blocked-list button',
     ))
       control.disabled = next;
   }
@@ -139,8 +168,36 @@ export function connectShare(getClient: () => Client | undefined) {
     return row;
   }
 
+  function linkRow(link: BoardShareLink) {
+    const row = document.createElement('div');
+    row.className = 'share-row';
+    const roleLabel =
+      link.role === 'editor' ? 'Can edit link' : 'Can view link';
+    const name = document.createElement('span');
+    name.textContent = `${roleLabel} · Created ${new Date(link.created).toLocaleDateString()}`;
+    const controls = document.createElement('div');
+    controls.className = 'share-controls';
+    const revoke = document.createElement('button');
+    revoke.type = 'button';
+    revoke.textContent = 'Revoke';
+    revoke.setAttribute('aria-label', 'Revoke ' + roleLabel);
+    revoke.onclick = () =>
+      void update(async (api, id) => {
+        const next = await api.deleteShareLink(id, link.id);
+        if (link.id === createdLinkId) hideCreated();
+        return next;
+      });
+    controls.append(revoke);
+    row.append(name, controls);
+    return row;
+  }
+
   function render(state: BoardAccess) {
     blockToggle.checked = state.blockRequests;
+    linksList.replaceChildren();
+    if (!state.links.length) emptyNote(linksList, 'No active share links.');
+    else for (const link of state.links) linksList.append(linkRow(link));
+
     requestsList.replaceChildren();
     const pending = state.requests.filter((item) => item.status === 'pending');
     if (!pending.length) emptyNote(requestsList, 'No pending requests.');
@@ -162,6 +219,46 @@ export function connectShare(getClient: () => Client | undefined) {
     blockedSection.hidden = !blocked.length;
     for (const item of blocked) blockedList.append(personRow(item));
   }
+
+  createButton.onclick = () => {
+    const role = roleSelect.value === 'editor' ? 'editor' : 'viewer';
+    void update(async (api, id) => {
+      try {
+        const created = await api.createShareLink(id, role);
+        const url = new URL(location.origin + location.pathname);
+        url.searchParams.set('board', id);
+        url.hash = 'share=' + encodeURIComponent(created.link.token);
+        createdLinkId = created.link.id;
+        createdNote.textContent =
+          role === 'editor'
+            ? 'Can edit link — copy now; it won’t be shown again.'
+            : 'Can view link — copy now; it won’t be shown again.';
+        createdUrlInput.value = url.href;
+        createdPanel.hidden = false;
+        copyCreatedButton.textContent = 'Copy share link';
+        return created.access;
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409)
+          throw new Error(
+            'Share link limit reached. Revoke an unused link first.',
+            { cause: error },
+          );
+        throw error;
+      }
+    });
+  };
+
+  copyCreatedButton.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(createdUrlInput.value);
+      copyCreatedButton.textContent = 'Copied';
+      setTimeout(() => {
+        copyCreatedButton.textContent = 'Copy share link';
+      }, 1500);
+    } catch {
+      createdUrlInput.select();
+    }
+  };
 
   blockToggle.onchange = () => {
     const checked = blockToggle.checked;
@@ -186,6 +283,8 @@ export function connectShare(getClient: () => Client | undefined) {
     ++loading;
     pending = undefined;
     confirmed = undefined;
+    hideCreated();
+    linksList.replaceChildren();
     requestsList.replaceChildren();
     membersList.replaceChildren();
     blockedList.replaceChildren();
@@ -205,6 +304,8 @@ export function connectShare(getClient: () => Client | undefined) {
       url.searchParams.set('board', boardId);
       linkInput.value = url.href;
       copyButton.textContent = 'Copy link';
+      hideCreated();
+      linksList.replaceChildren();
       requestsList.replaceChildren();
       membersList.replaceChildren();
       blockedList.replaceChildren();

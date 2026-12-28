@@ -28,6 +28,14 @@ import { gallery, type Summary } from './gallery';
 import { editBoard } from './edits';
 import { connectShare } from './share';
 
+function readShareToken(href: string) {
+  const url = new URL(href);
+  return (
+    new URLSearchParams(url.hash.slice(1)).get('share') ??
+    url.searchParams.get('share')
+  );
+}
+
 const button = (id: string) =>
   document.querySelector<HTMLButtonElement>('#' + id)!;
 export function connectLibrary(
@@ -58,21 +66,26 @@ export function connectLibrary(
   let notice = '';
   let lastOwner: string | undefined;
   let direct = new URL(location.href).searchParams.get('board');
+  let directShare = readShareToken(location.href);
   let gateBoardId: string | undefined;
   let requestedAccess = false;
   let requestingAccess = false;
+  let requestFailed = false;
   let gateMessage = '';
 
   if (direct && /^[\w-]+$/.test(direct)) root.hidden = true;
 
   void ready.then(refresh);
 
-  function showGate(boardId: string) {
+  function showGate(boardId: string, message = '') {
     if (gateBoardId !== boardId) {
       gateBoardId = boardId;
       requestedAccess = false;
       requestingAccess = false;
-      gateMessage = '';
+      requestFailed = false;
+      gateMessage = message;
+    } else if (message) {
+      gateMessage = message;
     }
     dialog.close();
     share.close();
@@ -89,6 +102,7 @@ export function connectLibrary(
     gateBoardId = undefined;
     requestedAccess = false;
     requestingAccess = false;
+    requestFailed = false;
     gateMessage = '';
     gate.hidden = true;
     document.querySelector<HTMLDialogElement>('#access-account')!.close();
@@ -131,7 +145,9 @@ export function connectLibrary(
       root.hidden = true;
       gateCopy.textContent = client
         ? 'You do not have access to this board. Request view permission from its owner, or switch accounts if it was shared with another sign-in.'
-        : 'Sign in to open this private board or request permission from its owner.';
+        : directShare !== null
+          ? 'Sign in to open this shared board.'
+          : 'Sign in to open this private board or request permission from its owner.';
       gateSignIn.hidden = !!client;
       requestButton.hidden = !client;
       requestButton.disabled = busy || requestingAccess || requestedAccess;
@@ -139,7 +155,7 @@ export function connectLibrary(
         ? 'Request sent'
         : requestingAccess
           ? 'Sending request…'
-          : gateMessage
+          : requestFailed
             ? 'Retry request'
             : 'Request permission';
       continueLocal.disabled = busy || requestingAccess;
@@ -177,6 +193,7 @@ export function connectLibrary(
     const target = gateBoardId;
     if (!api || !target || requestingAccess || requestedAccess || busy) return;
     requestingAccess = true;
+    requestFailed = false;
     gateMessage = '';
     refresh();
     void (async () => {
@@ -188,6 +205,7 @@ export function connectLibrary(
           'Request sent. If this board accepts requests, the owner can grant view access.';
       } catch (error) {
         if (!api.active || gateBoardId !== target) return;
+        requestFailed = true;
         gateMessage =
           error instanceof ApiError && error.status === 401
             ? error.message
@@ -202,6 +220,7 @@ export function connectLibrary(
   };
 
   continueLocal.onclick = () => {
+    directShare = null;
     hideGate();
     address();
     mountCanvas();
@@ -229,6 +248,12 @@ export function connectLibrary(
     const url = new URL(location.href);
     if (id) url.searchParams.set('board', id);
     else url.searchParams.delete('board');
+    url.searchParams.delete('share');
+    const hashParams = new URLSearchParams(url.hash.slice(1));
+    if (hashParams.has('share')) {
+      hashParams.delete('share');
+      url.hash = hashParams.size ? hashParams.toString() : '';
+    }
     history.replaceState(null, '', url);
     direct = id ?? null;
   }
@@ -358,6 +383,23 @@ export function connectLibrary(
   }
 
   async function openDirect(api: Client, id: string, discard = false) {
+    let shareInvalid = false;
+    if (directShare !== null) {
+      const shareToken = directShare;
+      directShare = null;
+      try {
+        await api.redeemShareLink(id, shareToken);
+      } catch (error) {
+        if (!api.active) return;
+        if (error instanceof ApiError && error.status === 404) {
+          shareInvalid = true;
+        } else {
+          directShare = shareToken;
+          hideGate();
+          throw error;
+        }
+      }
+    }
     try {
       await open(api, id, undefined, discard);
     } catch (error) {
@@ -365,7 +407,12 @@ export function connectLibrary(
       if (error instanceof ApiError && error.status === 404) {
         if (sync) guest(true);
         address(id);
-        showGate(id);
+        showGate(
+          id,
+          shareInvalid
+            ? 'This share link is invalid or has been revoked. You can still request permission from the board owner.'
+            : '',
+        );
         return;
       }
       hideGate();
@@ -674,6 +721,15 @@ export function connectLibrary(
       void run((api) => openDirect(api, sync!.id, true));
   };
   window.addEventListener('online', () => void sync?.flush());
+  window.addEventListener('hashchange', () => {
+    const token = readShareToken(location.href);
+    const id = new URL(location.href).searchParams.get('board');
+    if (token === null || !id || !/^[\w-]+$/.test(id)) return;
+    direct = id;
+    directShare = token;
+    if (client && !busy) void run((a) => openDirect(a, id));
+    else refresh();
+  });
   window.addEventListener('offline', () => {
     if (sync?.dirty() && !sync.blocked) {
       sync.message = 'Offline';
@@ -724,6 +780,7 @@ export function connectLibrary(
       } else if (gateBoardId && lastOwner !== id) {
         requestedAccess = false;
         requestingAccess = false;
+        requestFailed = false;
         gateMessage = '';
       }
       lastOwner = id;
@@ -746,11 +803,13 @@ export function connectLibrary(
     canLeave,
     canDelete: () => !busy && !status().pending && !status().writing,
     deleted: () => {
+      directShare = null;
       hideGate();
       address();
     },
     newBoard() {
       if (!canLeave()) return;
+      directShare = null;
       if (client) void run(newCloudBoard);
       else {
         dialog.close();
@@ -765,6 +824,7 @@ export function connectLibrary(
     },
     leaveForFile() {
       if (!canLeave()) return false;
+      directShare = null;
       hideGate();
       if (sync) guest();
       else if (direct) address();

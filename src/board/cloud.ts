@@ -27,10 +27,21 @@ export interface BoardRequest {
   login?: string;
 }
 
+export interface BoardShareLink {
+  id: string;
+  role: 'viewer' | 'editor';
+  created: number;
+}
+
+export interface CreatedShareLink extends BoardShareLink {
+  token: string;
+}
+
 export interface BoardAccess {
   blockRequests: boolean;
   members: BoardMember[];
   requests: BoardRequest[];
+  links: BoardShareLink[];
 }
 
 export function isBoardRole(value: unknown): value is BoardRole {
@@ -86,10 +97,33 @@ function parseAccess(data: unknown): BoardAccess {
       login: typeof entry.login === 'string' ? entry.login : undefined,
     });
   }
+  const links: BoardShareLink[] = [];
+  const rawLinks = (data as Partial<BoardAccess>).links;
+  if (rawLinks !== undefined) {
+    if (!Array.isArray(rawLinks)) throw new Error('Invalid share links.');
+    for (const entry of rawLinks) {
+      if (
+        !entry ||
+        typeof entry !== 'object' ||
+        typeof entry.id !== 'string' ||
+        !entry.id ||
+        (entry.role !== 'viewer' && entry.role !== 'editor') ||
+        typeof entry.created !== 'number' ||
+        !Number.isFinite(entry.created)
+      )
+        throw new Error('Invalid share link.');
+      links.push({
+        id: entry.id,
+        role: entry.role,
+        created: entry.created,
+      });
+    }
+  }
   return {
     blockRequests: (data as BoardAccess).blockRequests,
     members,
     requests,
+    links,
   };
 }
 
@@ -249,5 +283,54 @@ export class Client {
           encodeURIComponent(userId),
       ),
     );
+  }
+  async createShareLink(boardId: string, role: BoardMember['role']) {
+    const data = (await this.call(
+      'POST',
+      '/' + encodeURIComponent(boardId) + '/links',
+      JSON.stringify({ role }),
+    )) as { link?: CreatedShareLink; access?: unknown };
+    const link = data?.link;
+    if (
+      !link ||
+      typeof link.id !== 'string' ||
+      !link.id ||
+      (link.role !== 'viewer' && link.role !== 'editor') ||
+      typeof link.created !== 'number' ||
+      !Number.isFinite(link.created) ||
+      typeof link.token !== 'string' ||
+      !/^[\w-]{43}$/.test(link.token)
+    )
+      throw new Error('Invalid share link.');
+    return {
+      link: {
+        id: link.id,
+        role: link.role,
+        created: link.created,
+        token: link.token,
+      },
+      access: parseAccess(data.access),
+    };
+  }
+  async deleteShareLink(boardId: string, linkId: string) {
+    return parseAccess(
+      await this.call(
+        'DELETE',
+        '/' +
+          encodeURIComponent(boardId) +
+          '/links/' +
+          encodeURIComponent(linkId),
+      ),
+    );
+  }
+  async redeemShareLink(boardId: string, token: string) {
+    const data = (await this.call(
+      'POST',
+      '/' + encodeURIComponent(boardId) + '/share',
+      JSON.stringify({ token }),
+    )) as { boardId?: unknown; role?: unknown };
+    if (!data || data.boardId !== boardId || !isBoardRole(data.role))
+      throw new Error('Invalid share link response.');
+    return { boardId, role: data.role };
   }
 }

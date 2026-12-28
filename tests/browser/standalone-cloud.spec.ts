@@ -37,6 +37,15 @@ function service() {
       blockRequests: boolean;
       members: Map<string, 'viewer' | 'editor'>;
       requests: Map<string, { status: 'pending' | 'blocked'; created: number }>;
+      links: Map<
+        string,
+        {
+          id: string;
+          token: string;
+          role: 'viewer' | 'editor';
+          created: number;
+        }
+      >;
     }
   >();
   return async (page: Page) => {
@@ -94,7 +103,36 @@ function service() {
           ...describeUser(userId),
           ...info,
         })),
+        links: [...entry.links.values()].map(({ id, role, created }) => ({
+          id,
+          role,
+          created,
+        })),
       });
+
+      if (parts.length === 2 && parts[1] === 'share') {
+        if (method !== 'POST') return route.fulfill({ status: 405 });
+        const token = req.postDataJSON()?.token;
+        if (typeof token !== 'string') return route.fulfill({ status: 400 });
+        const link =
+          current &&
+          [...current.links.values()].find((entry) => entry.token === token);
+        if (
+          !current ||
+          !link ||
+          current.requests.get(owner)?.status === 'blocked'
+        )
+          return route.fulfill({ status: 404 });
+        if (current.owner === owner)
+          return route.fulfill({ json: { boardId, role: 'owner' } });
+        const existing = current.members.get(owner);
+        const role =
+          existing === 'editor' || link.role === 'editor' ? 'editor' : 'viewer';
+        current.members.set(owner, role);
+        if (current.requests.get(owner)?.status === 'pending')
+          current.requests.delete(owner);
+        return route.fulfill({ json: { boardId, role } });
+      }
 
       if (parts.length === 2 && parts[1] === 'requests') {
         if (method !== 'POST') return route.fulfill({ status: 405 });
@@ -130,7 +168,30 @@ function service() {
           }
           return route.fulfill({ status: 405 });
         }
+        if (parts.length === 2 && parts[1] === 'links') {
+          if (method !== 'POST') return route.fulfill({ status: 405 });
+          const role = req.postDataJSON()?.role;
+          if (!['viewer', 'editor'].includes(role))
+            return route.fulfill({ status: 400 });
+          if (current.links.size >= 20) return route.fulfill({ status: 409 });
+          const id = randomUUID();
+          const token = randomUUID().replaceAll('-', '').padEnd(43, 'x');
+          const created = Date.now();
+          current.links.set(id, { id, token, role, created });
+          return route.fulfill({
+            status: 201,
+            json: {
+              link: { id, role, created, token },
+              access: accessJson(current),
+            },
+          });
+        }
         const targetUser = decodeURIComponent(parts[2] ?? '');
+        if (parts[1] === 'links') {
+          if (method !== 'DELETE') return route.fulfill({ status: 405 });
+          current.links.delete(targetUser);
+          return route.fulfill({ json: accessJson(current) });
+        }
         if (parts[1] === 'members') {
           if (method === 'DELETE') {
             current.members.delete(targetUser);
@@ -223,6 +284,7 @@ function service() {
           blockRequests: false,
           members: new Map(),
           requests: new Map(),
+          links: new Map(),
         });
       }
       return route.fulfill({
@@ -1076,6 +1138,128 @@ test('share a private board with signed-in viewers, block requests and revoke an
   await expect(shareDialog.locator('#share-members-list')).toContainText(
     'Can view',
   );
+  await bob.close();
+  await carol.close();
+});
+
+test('share links grant immediate viewer or editor access, scrub tokens, respect blocks and revoke cleanly', async ({
+  page,
+  browser,
+}) => {
+  const connect = service();
+  await connect(page);
+  await page.goto(site);
+  await control(page, 'Boards').click();
+  await control(page, 'New board').click();
+  await saved(page);
+  await rename(page, 'Direct Link Board');
+  await saved(page);
+
+  const boardUrl = page.url();
+  await control(page, 'Share').click();
+  const shareDialog = page.locator('#share-dialog');
+  await shareDialog.getByLabel('Block new access requests').check();
+  await expect(shareDialog.locator('#share-links-list')).toContainText(
+    'No active share links.',
+  );
+
+  // Create a Can view link and a Can edit link.
+  await shareDialog.getByLabel('Share link permission').selectOption('viewer');
+  await control(page, 'Create share link').click();
+  await expect(shareDialog.locator('#share-created-link')).toBeVisible();
+  await expect(shareDialog.locator('#share-created-url')).toHaveValue(
+    /#share=/,
+  );
+  const viewShareUrl = await shareDialog
+    .locator('#share-created-url')
+    .inputValue();
+  expect(new URL(viewShareUrl).searchParams.get('share')).toBeNull();
+
+  await shareDialog.getByLabel('Share link permission').selectOption('editor');
+  await control(page, 'Create share link').click();
+  await expect(shareDialog.locator('#share-created-url')).not.toHaveValue(
+    viewShareUrl,
+  );
+  const editShareUrl = await shareDialog
+    .locator('#share-created-url')
+    .inputValue();
+  expect(editShareUrl).toContain('#share=');
+  await expect(shareDialog.locator('#share-links-list')).toContainText(
+    'Can view link',
+  );
+  await expect(shareDialog.locator('#share-links-list')).toContainText(
+    'Can edit link',
+  );
+
+  // Closing and reopening Share hides the one-time token input.
+  await shareDialog.locator('.settings-close').click();
+  await control(page, 'Share').click();
+  await expect(shareDialog.locator('#share-created-link')).toBeHidden();
+
+  // Guest opens the view link, sees sign-in gate without title leak, signs in as Bob, and opens directly as View only.
+  const bob = await browser.newPage();
+  const bobSession = await connect(bob);
+  bobSession.login = '';
+  await bob.goto(viewShareUrl);
+  await expect(bob.locator('#access-gate')).toContainText(
+    'Sign in to open this shared board.',
+  );
+  await expect(bob.locator('body')).not.toContainText('Direct Link Board');
+  bobSession.login = 'github:bob';
+  await bob.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(title(bob)).toHaveText('Direct Link Board');
+  await expect(bob.locator('#sync')).toHaveText('View only');
+  await expect(title(bob)).toBeDisabled();
+  expect(bob.url()).toBe(boardUrl);
+  expect(bob.url()).not.toContain('share=');
+
+  // Bob opens the edit link -> upgraded to editor. Opening view link again does not downgrade.
+  await bob.goto(editShareUrl);
+  await expect(title(bob)).toBeEnabled();
+  await expect(bob.locator('#sync')).toHaveText('Saved');
+  await rename(bob, 'Edited By Link');
+  await saved(bob);
+  await bob.goto(viewShareUrl);
+  await expect(title(bob)).toBeEnabled();
+  await expect(title(bob)).toHaveText('Edited By Link');
+
+  // Alice revokes the Can edit link; Carol sees invalid/revoked notice and Bob keeps access.
+  await shareDialog
+    .getByRole('button', { name: 'Revoke Can edit link' })
+    .click();
+  await expect(shareDialog.locator('#share-links-list')).not.toContainText(
+    'Can edit link',
+  );
+  const carol = await browser.newPage();
+  const carolSession = await connect(carol);
+  carolSession.login = 'google:carol';
+  await carol.goto(editShareUrl);
+  await expect(carol.locator('#access-gate')).toBeVisible();
+  await expect(carol.locator('#access-gate-status')).toContainText(
+    'invalid or has been revoked',
+  );
+  await expect(control(carol, 'Request permission')).toBeVisible();
+  expect(carol.url()).not.toContain('share=');
+  await expect(title(bob)).toHaveText('Edited By Link');
+
+  // Blocked user cannot redeem an active share link.
+  await shareDialog.getByLabel('Block new access requests').uncheck();
+  await control(carol, 'Request permission').click();
+  await expect(control(carol, 'Request sent')).toBeVisible();
+  await shareDialog.locator('.settings-close').click();
+  await control(page, 'Share').click();
+  await shareDialog
+    .getByRole('button', { name: 'Block Google · carol' })
+    .click();
+  await expect(shareDialog.locator('#share-blocked')).toContainText(
+    'Google · carol',
+  );
+  await carol.goto(viewShareUrl);
+  await expect(carol.locator('#access-gate')).toBeVisible();
+  await expect(carol.locator('#access-gate-status')).toContainText(
+    'invalid or has been revoked',
+  );
+
   await bob.close();
   await carol.close();
 });

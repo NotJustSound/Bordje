@@ -173,14 +173,15 @@
       </p>
       <p>
         Boards are private unless the owner approves a signed-in person’s access
-        request. Requesting access records your account identifier and request
-        time for the board owner, who sees your display name or provider
-        username and can grant view or edit access, deny or block requests, or
-        revoke access at any time. Viewers can keep independent copies of the
-        board and its embedded images. Editors can also change the shared board.
-        While connected, participants see one another’s usernames, cursors,
-        selections and temporary movement previews. Unfinished text stays on
-        your device.
+        request or shares a direct link granting view or edit access. Opening a
+        share link adds your account to the board without sending a request.
+        Requesting access records your account identifier and request time for
+        the board owner, who sees your display name or provider username and can
+        grant view or edit access, deny or block requests, or revoke access at
+        any time. Viewers can keep independent copies of the board and its
+        embedded images. Editors can also change the shared board. While
+        connected, participants see one another’s usernames, cursors, selections
+        and temporary movement previews. Unfinished text stays on your device.
       </p>
       <p>
         Viewing or exporting a web image on a board sends a request to the image
@@ -280,6 +281,38 @@
           People opening this link must sign in and request permission before
           viewing.
         </small>
+        <section id="share-links">
+          <h3>Share links</h3>
+          <div class="share-create-row">
+            <select id="share-link-role" aria-label="Share link permission">
+              <option value="viewer">Can view</option>
+              <option value="editor">Can edit</option>
+            </select>
+            <button type="button" id="create-share-link" class="button-primary">
+              Create share link
+            </button>
+          </div>
+          <div id="share-created-link" hidden>
+            <small id="share-created-note"></small>
+            <div class="share-link-row">
+              <input
+                id="share-created-url"
+                type="text"
+                readonly
+                aria-label="Created share link"
+              />
+              <button type="button" id="copy-created-link">
+                Copy share link
+              </button>
+            </div>
+          </div>
+          <div id="share-links-list"></div>
+          <small class="share-hint">
+            Signed-in visitors opening a share link get immediate access without
+            requesting. Revoking a link stops new joins without removing people
+            already listed below.
+          </small>
+        </section>
         <label class="share-toggle">
           <input type="checkbox" id="share-block-requests" />
           Block new access requests
