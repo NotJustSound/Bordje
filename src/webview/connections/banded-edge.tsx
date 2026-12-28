@@ -299,7 +299,25 @@ export function BandedEdge(
   );
   // Register even when culled. Disappearing peers must never change bands,
   // arrow ownership, or the projected label positions.
+  let rMinX = Infinity;
+  let rMinY = Infinity;
+  let rMaxX = -Infinity;
+  let rMaxY = -Infinity;
+  for (let i = 0; i < displayPoints.length; i++) {
+    const p = displayPoints[i];
+    if (p.x < rMinX) rMinX = p.x;
+    if (p.x > rMaxX) rMaxX = p.x;
+    if (p.y < rMinY) rMinY = p.y;
+    if (p.y > rMaxY) rMaxY = p.y;
+  }
   const visible = useVisible(props.id, (view) => {
+    if (
+      rMaxX < view.left ||
+      rMinX > view.right ||
+      rMaxY < view.top ||
+      rMinY > view.bottom
+    )
+      return false;
     // Most overview paths start inside the view. Avoid clipping every segment.
     const start = displayPoints[0];
     return (

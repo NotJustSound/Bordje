@@ -22,14 +22,17 @@ export function containsConnectionSource(node: ObjectNode, sourceId: string) {
 
 export function connectionTarget(
   point: { x: number; y: number },
-  nodes: ObjectNode[],
+  lookupNode: ObjectNode[] | ((id: string) => ObjectNode | undefined),
   sourceId: string,
 ) {
   const element = document
     .elementFromPoint(point.x, point.y)
     ?.closest<HTMLElement>('.react-flow__node[data-id]');
   if (!element) return undefined;
-  const node = nodes.find((node) => node.id === element.dataset.id);
+  const id = element.dataset.id!;
+  const node = Array.isArray(lookupNode)
+    ? lookupNode.find((n) => n.id === id)
+    : lookupNode(id);
   if (node && containsConnectionSource(node, sourceId)) return undefined;
   const bounds = element.getBoundingClientRect();
   const distances: Record<Side, number> = {
@@ -39,7 +42,7 @@ export function connectionTarget(
     left: point.x - bounds.left,
   };
   return {
-    id: element.dataset.id!,
+    id,
     side: sides.reduce((nearest, side) =>
       distances[side] < distances[nearest] ? side : nearest,
     ),
@@ -55,7 +58,7 @@ export function ConnectionDragPreview({ data }: { data: DropPreviewData }) {
       !containsConnectionSource(connection.toNode, connection.fromNode.id)) ||
     connectionTarget(
       flow.flowToScreenPosition(connection.to),
-      flow.getNodes(),
+      flow.getNode,
       connection.fromNode.id,
     )
   )
@@ -76,7 +79,7 @@ export function ConnectionLine({
   const flow = useReactFlow<ObjectNode, ConnectorEdge>();
   const hovered = connectionTarget(
     flow.flowToScreenPosition({ x: toX, y: toY }),
-    flow.getNodes(),
+    flow.getNode,
     fromNode.id,
   );
   if (toNode && containsConnectionSource(toNode, fromNode.id)) toNode = null;
