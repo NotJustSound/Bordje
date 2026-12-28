@@ -153,10 +153,20 @@ export class BoardEditor
   private readonly syntaxColours = new SyntaxColours();
   readonly bridge: LocalBridge;
   cloudReadOnly?: (uri: vscode.Uri) => boolean;
-
+  cloudFolder?: (uri: vscode.Uri) => vscode.WorkspaceFolder | undefined;
   cloudBoard?: (
     uri: vscode.Uri,
   ) => import('./cloud/store').CloudBoard | undefined;
+  private boardFolder(uri: vscode.Uri) {
+    if (uri.scheme === 'bordje-cloud')
+      return this.cloudFolder?.(uri) ?? boardFolder(uri);
+    return vscode.workspace.getWorkspaceFolder(uri);
+  }
+  private workspaceFiles(uri: vscode.Uri): WorkspaceFiles {
+    if (uri.scheme === 'bordje-cloud')
+      return new WorkspaceFiles(this.boardFolder(uri)?.uri.fsPath ?? '');
+    return workspaceFiles(uri);
+  }
   refreshCloud(uri: vscode.Uri) {
     const session = this.sessions.get(uri.toString());
     if (session) this.broadcast(session);
@@ -328,7 +338,9 @@ export class BoardEditor
             invariant(!this.isReadOnly(text.uri), 'This board is view only.');
             if (board.legend !== undefined)
               return linkPaletteColours(board, aliases);
-            const state = await this.legends.state(workspaceFiles(text.uri));
+            const state = await this.legends.state(
+              this.workspaceFiles(text.uri),
+            );
             return linkPaletteColours(
               state.error ? board : { ...board, legend: state.catalog },
               aliases,
@@ -353,7 +365,7 @@ export class BoardEditor
         session.document,
         () => this.planningLegend(session!),
         () => this.broadcast(session!),
-        () => workspaceFiles(text.uri),
+        () => this.workspaceFiles(text.uri),
       );
     }
     void this.ensureBridge().catch(() => undefined);
@@ -401,7 +413,7 @@ export class BoardEditor
     let message: HostMessage;
     try {
       const board = parseBoard(text.getText());
-      const files = workspaceFiles(text.uri);
+      const files = this.workspaceFiles(text.uri);
       if (text.uri.scheme === 'bordje-cloud') panel.title = '☁ ' + board.name;
       const missing = await Promise.all(
         allObjects(board)
@@ -478,7 +490,7 @@ export class BoardEditor
           const revision = document.text.version;
           const board = parseBoard(document.text.getText());
           const legend = await this.legends.state(
-            workspaceFiles(document.text.uri),
+            this.workspaceFiles(document.text.uri),
             document,
           );
           const candidate =
@@ -564,7 +576,7 @@ export class BoardEditor
       await this.imageImports.begin(
         panel,
         session.document,
-        workspaceFiles(session.document.text.uri),
+        this.workspaceFiles(session.document.text.uri),
         message.revision,
         message.intent.position,
         (value) => this.send(panel, value),
@@ -664,7 +676,7 @@ export class BoardEditor
       await saveBoardImage(document, revision, intent);
       return;
     }
-    const files = workspaceFiles(document.text.uri);
+    const files = this.workspaceFiles(document.text.uri);
     if (intent.type === 'renameBoard') {
       if (document.text.uri.scheme === 'bordje-cloud') {
         const name = intent.name.trim();
@@ -1068,7 +1080,7 @@ export class BoardEditor
         };
       }
     }
-    return this.legends.state(workspaceFiles(session.document.text.uri));
+    return this.legends.state(this.workspaceFiles(session.document.text.uri));
   }
 
   async ensureBridge(): Promise<void> {
@@ -1139,7 +1151,7 @@ export class BoardEditor
     }
     const sessions: Session[] = [];
     for (const session of this.sessions.values()) {
-      const folder = boardFolder(session.document.text.uri);
+      const folder = this.boardFolder(session.document.text.uri);
       if (
         folder?.uri.scheme === 'file' &&
         (await realpath(folder.uri.fsPath)) === root
@@ -1189,7 +1201,7 @@ export class BoardEditor
         );
         if (!custom.length) return;
         const library = await this.shapeLibraries.state(
-          workspaceFiles(session.document.text.uri),
+          this.workspaceFiles(session.document.text.uri),
         );
         for (const type of custom)
           if (!library.shapes.some((shape) => shape.id === type.style.shape))

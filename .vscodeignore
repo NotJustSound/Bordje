@@ -23,6 +23,7 @@
 
 !dist/bordje-mcp.js
 !docs/images/*.png
+!docs/images/cloud-link-*.svg
 !docs/development.md
 !docs/user-guide.md
 !docs/ai-setup.md

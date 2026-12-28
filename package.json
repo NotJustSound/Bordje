@@ -268,6 +268,36 @@
         "title": "Refresh Cloud Boards",
         "category": "Bordje",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "bordje.convertToCloudBoard",
+        "title": "Convert to Cloud Board",
+        "category": "Bordje"
+      },
+      {
+        "command": "bordje.createCloudLink",
+        "title": "Create Cloud Link in Workspace",
+        "category": "Bordje"
+      },
+      {
+        "command": "bordje.convertToLocalBoard",
+        "title": "Convert to Local Board",
+        "category": "Bordje"
+      }
+    ],
+    "languages": [
+      {
+        "id": "bordje-cloud-link",
+        "aliases": [
+          "Bordje Cloud Link"
+        ],
+        "extensions": [
+          ".bordje.url"
+        ],
+        "icon": {
+          "light": "./docs/images/cloud-link-light.svg",
+          "dark": "./docs/images/cloud-link-dark.svg"
+        }
       }
     ],
     "customEditors": [
@@ -277,6 +307,16 @@
         "selector": [
           {
             "filenamePattern": "*.bordje.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "bordje.cloudLinkEditor",
+        "displayName": "Bordje Cloud Link",
+        "selector": [
+          {
+            "filenamePattern": "*.bordje.url"
           }
         ],
         "priority": "default"
@@ -311,6 +351,32 @@
           "command": "bordje.refreshCloud",
           "when": "view == bordje.cloud",
           "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "bordje.createCloudLink",
+          "when": "view == bordje.cloud && viewItem == cloudBoard",
+          "group": "inline"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "bordje.convertToCloudBoard",
+          "when": "resourceScheme == file && resourceFilename =~ /\\.bordje\\.json$/",
+          "group": "navigation@90"
+        },
+        {
+          "command": "bordje.convertToLocalBoard",
+          "when": "resourceScheme == file && resourceFilename =~ /\\.bordje\\.url$/",
+          "group": "navigation@90"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "command": "bordje.convertToCloudBoard",
+          "when": "resourceScheme == file && resourceFilename =~ /\\.bordje\\.json$/",
+          "group": "navigation@90"
         }
       ]
     }
@@ -377,6 +443,8 @@
     "zod": "4.6.7"
   },
   "activationEvents": [
-    "onFileSystem:bordje-cloud"
+    "onFileSystem:bordje-cloud",
+    "onUri",
+    "workspaceContains:**/*.bordje.url"
   ]
 }

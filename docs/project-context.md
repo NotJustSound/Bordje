@@ -216,7 +216,14 @@ The Explorer view opens account-scoped `bordje-cloud:` documents through a virtu
 filesystem and the existing text editor. Saved edits reach the workspace's private
 extension cache before synchronization. The hosted and extension
 clients share snapshot validation and request semantics in `src/board/cloud.ts`.
-Cloud file links and AI access require one local workspace folder. See `docs/cloud.md` for the session contract
+Cloud file links and AI access use the linked `*.bordje.url` file's workspace
+folder when available, or a single local workspace folder. `*.bordje.url` files
+store only a canonical board URL (`https://bordje.dev/?board=<id>`) with no
+tokens or mutable metadata; Bordje registers a dedicated language icon,
+`FileDecorationProvider` badge, custom editor and
+`vscode://NotJustSound.bordje/board/<boardId>` URI handler for opening them as
+live `bordje-cloud:` documents, plus convert-to-cloud, create-link and
+convert-to-local commands. See `docs/cloud.md` for the session contract
 and board API. The hosted top bar opens the Account settings tab and a Boards
 dialog with local actions and a private gallery. Visible cards render one at a
 time in a separate read-only React Flow tree using the image inspector.

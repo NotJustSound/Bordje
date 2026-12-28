@@ -618,6 +618,12 @@ export function connectLibrary(
         url.searchParams.set('board', id);
         window.open(url, '_blank', 'noopener,noreferrer');
       };
+      actions['Open in VS Code'] = () => {
+        const link = document.createElement('a');
+        link.href =
+          'vscode://NotJustSound.bordje/board/' + encodeURIComponent(id);
+        link.click();
+      };
       if (role === 'owner') {
         actions.Delete = () => {
           if (sync?.id === id && !canLeave()) return;

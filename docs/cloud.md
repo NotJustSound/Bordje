@@ -126,6 +126,42 @@ and link paths. It never follows links or transfers linked file contents.
 Local boards stay local even after sign-in. **Bordje: Save Copy to Cloud** and
 **Bordje: Save Local Copy** make independent copies. Pick a new filename for export.
 
+### Cloud link files (`*.bordje.url`)
+
+To keep a cloud board discoverable in a Git repository without keeping a stale
+copy of its JSON, run **Bordje: Convert to Cloud Board** on a local
+`*.bordje.json` file (from the Command Palette, Explorer context menu, or editor
+title menu). Bordje prompts to sign in if needed, warns about unsaved local edits
+or local `bordje.assets/images/` references (which stay local paths and are not
+uploaded), uploads the board, creates a sibling `<name>.bordje.url` file, removes
+the local `<name>.bordje.json`, and opens the live `bordje-cloud:` tab.
+
+Each `*.bordje.url` file stores one UTF-8 line with the canonical board URL and
+no tokens, fragments, credentials or mutable board metadata:
+
+```text
+https://bordje.dev/?board=<opaque-board-id>
+```
+
+Clicking a `*.bordje.url` file in Explorer shows a cloud-badged Bordje icon
+(and a `☁` decoration) and opens the live `bordje-cloud:` board using your
+VS Code session while associating relative file links and MCP AI tools with the
+link file's workspace folder (including in multi-root workspaces). Signed-out
+users see **Sign In to Bordje Cloud** and **Open in Browser**; users without
+access see **Open in Browser to Request Access** and **Retry**. Invalid links or
+links targeting untrusted origins are rejected without sending credentials.
+Inspect the raw URL anytime via **Open With… → Text Editor**.
+
+Use **Bordje: Create Cloud Link in Workspace** (or the inline action in the
+**Bordje Cloud** Explorer view) to add a `*.bordje.url` pointer for an existing
+cloud board. Use **Bordje: Convert to Local Board** on a `*.bordje.url` file or
+linked cloud board to save the current snapshot back to `<name>.bordje.json` and
+remove the `.bordje.url` file (the cloud board itself remains until deleted).
+
+VS Code also registers `vscode://NotJustSound.bordje/board/<boardId>`. In the
+hosted browser editor, **Boards → Open in VS Code** opens the live board directly
+in your authenticated VS Code session.
+
 The status bar shows sync progress. Wait for **Synced** before changing devices.
 Canvas edits save to extension storage even with local save-on-edit disabled.
 The active board checks for remote changes every 30 seconds and on window focus.
