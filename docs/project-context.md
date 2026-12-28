@@ -220,9 +220,8 @@ time in a separate read-only React Flow tree using the image inspector.
 Preview images stay in memory by revision and clear on account changes.
 The gallery uses same-origin snapshots with conditional writes. A private
 board link requires sign-in. Missing and inaccessible boards show the same
-permission screen. Access requests return a uniform 202. Owners manage requests,
-blocks and viewer or editor grants in Share. Only owned boards count toward
-quota. Both clients use `src/board/live.ts` for authorized live snapshots,
+permission screen. Access requests return a uniform 202. Owners manage requests, blocks, revocable read/write share links and viewer or
+editor grants in Share. Only owned boards count toward quota. Both clients use `src/board/live.ts` for authorized live snapshots,
 presence, field leases, ordered pending edits and author-scoped history.
 `live-fields.ts` defines the v1 field contract. Canvas drafts stay local.
 The clients clear revoked views and isolate unconfirmed editor input from

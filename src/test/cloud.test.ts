@@ -258,4 +258,95 @@ suite('Cloud documents', () => {
     await assert.rejects(reopened.open(id), /unavailable/);
     viewerFiles.events.dispose();
   });
+  test('share link client methods validate responses and remain compatible with legacy access payloads', async () => {
+    const id = randomUUID();
+    const linkId = randomUUID();
+    const token = 'a'.repeat(43);
+    const created = Date.now();
+    const requests: { method: string; path: string; body?: string }[] = [];
+    const api = new Client(
+      'alice',
+      () => {},
+      () => {},
+      async (url, options) => {
+        requests.push({
+          method: options.method,
+          path: url,
+          body: options.body,
+        });
+        if (options.method === 'GET' && url.endsWith('/access'))
+          return {
+            status: 200,
+            ok: true,
+            json: async () => ({
+              blockRequests: false,
+              members: [],
+              requests: [],
+            }),
+          };
+        if (options.method === 'POST' && url.endsWith('/links'))
+          return {
+            status: 201,
+            ok: true,
+            json: async () => ({
+              link: { id: linkId, role: 'editor', created, token },
+              access: {
+                blockRequests: false,
+                members: [],
+                requests: [],
+                links: [{ id: linkId, role: 'editor', created }],
+              },
+            }),
+          };
+        if (options.method === 'DELETE' && url.endsWith('/links/' + linkId))
+          return {
+            status: 200,
+            ok: true,
+            json: async () => ({
+              blockRequests: false,
+              members: [],
+              requests: [],
+              links: [],
+            }),
+          };
+        if (options.method === 'POST' && url.endsWith('/share'))
+          return {
+            status: 200,
+            ok: true,
+            json: async () => ({ boardId: id, role: 'editor' }),
+          };
+        return { status: 404, ok: false, json: async () => null };
+      },
+    );
+    const legacy = await api.access(id);
+    assert.deepEqual(legacy.links, []);
+
+    const made = await api.createShareLink(id, 'editor');
+    assert.equal(made.link.id, linkId);
+    assert.equal(made.link.token, token);
+    assert.equal(made.link.role, 'editor');
+    assert.equal(made.access.links.length, 1);
+
+    const redeemed = await api.redeemShareLink(id, token);
+    assert.deepEqual(redeemed, { boardId: id, role: 'editor' });
+
+    const afterRevoke = await api.deleteShareLink(id, linkId);
+    assert.deepEqual(afterRevoke.links, []);
+
+    assert.deepEqual(requests[1], {
+      method: 'POST',
+      path: '/v1/boards/' + id + '/links',
+      body: JSON.stringify({ role: 'editor' }),
+    });
+    assert.deepEqual(requests[2], {
+      method: 'POST',
+      path: '/v1/boards/' + id + '/share',
+      body: JSON.stringify({ token }),
+    });
+    assert.deepEqual(requests[3], {
+      method: 'DELETE',
+      path: '/v1/boards/' + id + '/links/' + linkId,
+      body: undefined,
+    });
+  });
 });

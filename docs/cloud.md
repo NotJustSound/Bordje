@@ -59,7 +59,18 @@ revealing the title, contents or whether the board exists. Signed-in visitors
 can choose **Request permission** to ask the owner for view access.
 
 Choose **Share** in the top bar or **Share…** on a board card to copy
-the link and review requests. Leave Share open to see new requests when you
+the link, create direct share links and review requests. Under **Share links**,
+choose **Can view** or **Can edit** and click **Create share link** to generate
+a link (`/?board={boardId}#share={token}`). The token is shown once and stored
+only as a digest on the service. Signed-in visitors opening a valid share link
+get immediate access with that permission without sending a request (even while
+**Block new access requests** is enabled), and the link fragment is removed from
+the browser address bar. Redeeming a view link never downgrades an existing
+editor or owner, and blocked accounts cannot redeem links. Revoking a share link
+stops new joins without removing people already listed under **People with access**.
+Boards support up to 20 active share links.
+
+Leave Share open to see new requests when you
 return to the tab and every 30 seconds while the tab is visible.
 **Approve** gives that account view-only access. Choose **Make editor**
 beside an approved member to enable editing. **Make viewer** returns them
@@ -260,20 +271,23 @@ use no-store. Missing and inaccessible IDs both return 404.
 
 ## v1 snapshot and sharing protocol
 
-| Request                                         | Successful response                                                                         |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `GET /v1/boards`                                | 200 with an array of boardId, name, revision, modified (Unix ms) and role records           |
-| `DELETE /v1/boards/{boardId}`                   | 204 with no body (owner only)                                                               |
-| `POST /v1/boards`                               | 201 with a new owner snapshot, even for a repeated document ID                              |
-| `GET /v1/boards/{boardId}`                      | 200 with the current snapshot and caller `role` (`owner`, `editor` or `viewer`)             |
-| `PUT /v1/boards/{boardId}`                      | 200 with the newly committed snapshot (owner or editor)                                     |
-| `POST /v1/boards/{boardId}/requests`            | 202 with `{"accepted":true}` uniformly (recorded, missing, pending, capped or blocked)      |
-| `GET /v1/boards/{boardId}/access`               | 200 with `blockRequests`, `members` and `requests` (owner only)                             |
-| `PATCH /v1/boards/{boardId}/access`             | 200 with updated access state after setting `{"blockRequests":boolean}` (owner only)        |
-| `PUT /v1/boards/{boardId}/members/{userId}`     | 200 with updated access state (owner assigns `viewer` or `editor` to a requester or member) |
-| `DELETE /v1/boards/{boardId}/members/{userId}`  | 200 with updated access state after revoking membership (owner only)                        |
-| `PUT /v1/boards/{boardId}/requests/{userId}`    | 200 with updated access state after `{"status":"blocked"}` (owner only)                     |
-| `DELETE /v1/boards/{boardId}/requests/{userId}` | 200 with updated access state after denying or unblocking a request (owner only)            |
+| Request                                         | Successful response                                                                                       |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `GET /v1/boards`                                | 200 with an array of boardId, name, revision, modified (Unix ms) and role records                         |
+| `DELETE /v1/boards/{boardId}`                   | 204 with no body (owner only)                                                                             |
+| `POST /v1/boards`                               | 201 with a new owner snapshot, even for a repeated document ID                                            |
+| `GET /v1/boards/{boardId}`                      | 200 with the current snapshot and caller `role` (`owner`, `editor` or `viewer`)                           |
+| `PUT /v1/boards/{boardId}`                      | 200 with the newly committed snapshot (owner or editor)                                                   |
+| `POST /v1/boards/{boardId}/requests`            | 202 with `{"accepted":true}` uniformly (recorded, missing, pending, capped or blocked)                    |
+| `GET /v1/boards/{boardId}/access`               | 200 with `blockRequests`, `members`, `requests` and `links` (owner only)                                  |
+| `PATCH /v1/boards/{boardId}/access`             | 200 with updated access state after setting `{"blockRequests":boolean}` (owner only)                      |
+| `POST /v1/boards/{boardId}/links`               | 201 with `{link:{id,role,created,token},access}` after setting `{"role":"viewer"\|"editor"}` (owner only) |
+| `DELETE /v1/boards/{boardId}/links/{linkId}`    | 200 with updated access state after revoking a share link (owner only)                                    |
+| `POST /v1/boards/{boardId}/share`               | 200 with `{boardId,role}` after redeeming `{"token":"..."}` (signed-in visitor)                           |
+| `PUT /v1/boards/{boardId}/members/{userId}`     | 200 with updated access state (owner assigns `viewer` or `editor` to a requester or member)               |
+| `DELETE /v1/boards/{boardId}/members/{userId}`  | 200 with updated access state after revoking membership (owner only)                                      |
+| `PUT /v1/boards/{boardId}/requests/{userId}`    | 200 with updated access state after `{"status":"blocked"}` (owner only)                                   |
+| `DELETE /v1/boards/{boardId}/requests/{userId}` | 200 with updated access state after denying or unblocking a request (owner only)                          |
 
 POST and PUT `/v1/boards` take a [board document](../schemas/bordje.schema.json) as JSON.
 The [snapshot](../schemas/cloud-snapshot.schema.json) wraps the document with
@@ -283,10 +297,15 @@ an opaque storage ID, revision and optional `role`. These values stay out of dow
 `POST /v1/boards/{boardId}/requests` always returns the same `202` response so
 it never leaks whether a board exists, whether a prior request is pending,
 whether the 50-pending-request cap per board was reached, or whether requests
-are blocked for that user or board. Unapproved and unrelated users still
+are blocked for that user or board. `POST /v1/boards/{boardId}/links` stores only
+a SHA-256 digest of the generated token, returns the raw token once, and caps
+active links at 20 per board (`409` when full). `GET /v1/boards/{boardId}/access`
+never exposes raw link tokens. `POST /v1/boards/{boardId}/share` returns `404` for
+invalid, revoked or blocked-user redemptions, clears any pending request on
+success, and never downgrades an existing `editor` or `owner`. Unapproved and unrelated users still
 receive 404 on board and access endpoints. Approved `viewer` members receive
 403 on board `PUT` and `DELETE`
-and `/access`, `/members/*` or `/requests/*`. `GET /v1/usage` counts only
+and `/access`, `/links`, `/members/*` or `/requests/*`. `GET /v1/usage` counts only
 boards owned by the requesting account.
 
 Return the snapshot revision as a quoted strong ETag. Require it in `If-Match` for board updates and deletion.
