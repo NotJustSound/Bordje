@@ -128,25 +128,43 @@ export function ObjectToolbar({
         object.typeId ??
         '');
   const [label, setLabel] = useState(actualLabel);
+  const draftLabel = useRef(actualLabel);
+  const committedLabel = useRef(actualLabel);
   const skipLabelBlur = useRef(false);
-  useEffect(() => setLabel(actualLabel), [actualLabel]);
+  useEffect(() => {
+    setLabel(actualLabel);
+    draftLabel.current = actualLabel;
+    committedLabel.current = actualLabel;
+    skipLabelBlur.current = false;
+  }, [actualLabel]);
   const commitLabel = () => {
+    if (
+      disabled ||
+      legend.error ||
+      (!multiple && !canType) ||
+      skipLabelBlur.current
+    )
+      return;
+    const next = draftLabel.current.trim();
+    if (next === actualLabel || next === committedLabel.current) return;
+    committedLabel.current = next;
     if (items.length > 1) {
-      if (label.trim() !== actualLabel)
-        edit(
-          items.map((item) => item.node.id),
-          { type: 'updateObject', changes: { objectType: label.trim() } },
-        );
+      edit(
+        items.map((item) => item.node.id),
+        { type: 'updateObject', changes: { objectType: next } },
+      );
       return;
     }
-    if (label.trim() !== actualLabel)
-      send({
-        type: 'setObjectTypeLabel',
-        id: object.id,
-        label: label.trim(),
-        legendRevision: legend.revision,
-      });
+    send({
+      type: 'setObjectTypeLabel',
+      id: object.id,
+      label: next,
+      legendRevision: legend.revision,
+    });
   };
+  const commitLabelRef = useRef(commitLabel);
+  commitLabelRef.current = commitLabel;
+  useEffect(() => () => commitLabelRef.current(), []);
   const { resolve } = useThemeColours();
   const group = object.kind === 'group';
   const canType = !object.image && !visual.drawing && (!object.kind || group);
@@ -403,10 +421,27 @@ export function ObjectToolbar({
               maxLength={80}
               disabled={disabled || !!legend.error}
               value={label}
-              onChange={(event) => setLabel(event.target.value)}
-              onBlur={commitLabel}
+              onChange={(event) => {
+                skipLabelBlur.current = false;
+                draftLabel.current = event.target.value;
+                setLabel(event.target.value);
+              }}
+              onBlur={() => {
+                if (skipLabelBlur.current) {
+                  skipLabelBlur.current = false;
+                  return;
+                }
+                commitLabel();
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') event.currentTarget.blur();
+                if (event.key === 'Escape') {
+                  skipLabelBlur.current = true;
+                  draftLabel.current = actualLabel;
+                  committedLabel.current = actualLabel;
+                  setLabel(actualLabel);
+                  event.currentTarget.blur();
+                }
               }}
             />
           )}
@@ -466,7 +501,11 @@ export function ObjectToolbar({
                 value={label}
                 maxLength={80}
                 disabled={disabled || !!legend.error || !canType}
-                onChange={(event) => setLabel(event.target.value)}
+                onChange={(event) => {
+                  skipLabelBlur.current = false;
+                  draftLabel.current = event.target.value;
+                  setLabel(event.target.value);
+                }}
                 onBlur={(event) => {
                   if (skipLabelBlur.current) {
                     skipLabelBlur.current = false;
@@ -487,6 +526,8 @@ export function ObjectToolbar({
                   }
                   if (event.key === 'Escape') {
                     skipLabelBlur.current = true;
+                    draftLabel.current = actualLabel;
+                    committedLabel.current = actualLabel;
                     setLabel(actualLabel);
                     event.currentTarget.blur();
                   }
@@ -500,7 +541,10 @@ export function ObjectToolbar({
                 }
                 disabled={disabled || !!legend.error || !canType}
                 onChange={(e) => {
+                  skipLabelBlur.current = true;
                   if (!e.target.value) {
+                    draftLabel.current = '';
+                    committedLabel.current = '';
                     setLabel('');
                     send({
                       type: 'setObjectTypeLabel',
@@ -509,6 +553,15 @@ export function ObjectToolbar({
                       legendRevision: legend.revision,
                     });
                     return;
+                  }
+                  const selectedName = group
+                    ? templates?.find((t) => t.id === e.target.value)?.name
+                    : legend.catalog.types.find((t) => t.id === e.target.value)
+                        ?.name;
+                  if (selectedName !== undefined) {
+                    draftLabel.current = selectedName;
+                    committedLabel.current = selectedName;
+                    setLabel(selectedName);
                   }
                   if (group) {
                     if (e.target.value)
@@ -564,16 +617,15 @@ export function ObjectToolbar({
                   (!canType || !!(object.typeId || object.templateId)))
               }
               onClick={() => {
-                if (label.trim()) {
-                  if (
-                    (!definition && !template) ||
-                    label.trim() !== actualLabel
-                  )
-                    setAwaitingName(label.trim());
+                const next = draftLabel.current.trim();
+                if (next) {
+                  committedLabel.current = next;
+                  if ((!definition && !template) || next !== actualLabel)
+                    setAwaitingName(next);
                   send({
                     type: 'saveObjectLabel',
                     id: object.id,
-                    label: label.trim(),
+                    label: next,
                     legendRevision: legend.revision,
                   });
                 } else {
