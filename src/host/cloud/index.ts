@@ -1,13 +1,49 @@
 import * as vscode from 'vscode';
 import { randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { lstat, readFile, unlink, writeFile } from 'node:fs/promises';
+import * as path from 'node:path';
 import { createBoard, parseBoard, invariant } from '../../board/model';
+import {
+  boardLinkBasename,
+  formatCloudLink,
+  isCloudLinkFilename,
+  parseCloudLink,
+  parseCloudUri,
+} from '../../board/cloud-link';
 import { emptyCatalog } from '../../board/legend/types';
-import { viewType, type BoardEditor } from '../editor';
-import { isBoardRole, type BoardRole } from '../../board/cloud';
+import { viewType, workspaceFiles, type BoardEditor } from '../editor';
+import { ApiError, isBoardRole, type BoardRole } from '../../board/cloud';
 import { CloudStore, contents, type CloudBoard } from './store';
 import { CloudFiles, scheme, documentFor } from './provider';
 import { connect, exchange, logout, origin, type Session } from './api';
+import {
+  CloudLinkDecorationProvider,
+  CloudLinkEditor,
+  cloudLinkViewType,
+  hasLocalImageAssets,
+  siblingBoardUri,
+  writeCloudLinkExclusive,
+} from './links';
+
+class CloudBoardTreeItem extends vscode.TreeItem {
+  constructor(
+    readonly boardId: string,
+    readonly boardName: string,
+  ) {
+    super(boardName);
+    this.contextValue = 'cloudBoard';
+  }
+}
+
+async function fileExists(fsPath: string): Promise<boolean> {
+  try {
+    await lstat(fsPath);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
 
 const secret = 'bordje.cloud.session';
 function tabUri(tab?: vscode.Tab) {
@@ -32,6 +68,7 @@ export async function registerCloud(
 ) {
   const subscriptions = context.subscriptions;
   const changed = new vscode.EventEmitter<void>();
+  const authChanged = new vscode.EventEmitter<void>();
   const status = vscode.window.createStatusBarItem(
     vscode.StatusBarAlignment.Left,
     10,
@@ -40,10 +77,24 @@ export async function registerCloud(
   let store: CloudStore | undefined;
   let user: Session | undefined;
   let listing = new Map<string, { name: string; role: BoardRole }>();
+  const boardLinks = new Map<string, vscode.Uri>();
   const files = new CloudFiles(() => store);
+  function rememberLink(boardId: string, linkUri: vscode.Uri) {
+    if (linkUri.scheme === 'file' && isCloudLinkFilename(linkUri.path))
+      boardLinks.set(boardId, linkUri);
+  }
+  function forgetLink(boardId: string) {
+    boardLinks.delete(boardId);
+  }
   editor.cloudReadOnly = (uri) => {
     if (!store || !uri.path.startsWith('/' + store.owner + '/')) return true;
     return store.boards.get(files.entry(uri).id)?.readOnly ?? true;
+  };
+  editor.cloudFolder = (uri) => {
+    if (!store || !uri.path.startsWith('/' + store.owner + '/'))
+      return undefined;
+    const link = boardLinks.get(files.entry(uri).id);
+    return link ? vscode.workspace.getWorkspaceFolder(link) : undefined;
   };
   editor.cloudBoard = (uri) => {
     if (
@@ -140,7 +191,10 @@ export async function registerCloud(
       for (const board of store.boards.values())
         listing.set(board.id, { name: board.name, role: board.role });
       update();
+      authChanged.fire();
       poll();
+    } else {
+      authChanged.fire();
     }
   }
   function requireStore() {
@@ -274,6 +328,214 @@ export async function registerCloud(
     );
     await writeFile(target.fsPath, text, { flag: 'wx' });
   }
+  async function convertToCloudBoard(target?: vscode.Uri) {
+    const uri = target instanceof vscode.Uri ? target : active();
+    invariant(
+      uri?.scheme === 'file' && uri.path.toLowerCase().endsWith('.bordje.json'),
+      'Open or select a local .bordje.json board file first.',
+    );
+    workspaceFiles(uri);
+    const linkUri = siblingBoardUri(uri, '.bordje.url');
+    invariant(
+      !(await fileExists(linkUri.fsPath)),
+      `A cloud link already exists at ${path.basename(linkUri.fsPath)}.`,
+    );
+    if (!store) {
+      const choice = await vscode.window.showInformationMessage(
+        'Sign in to Bordje Cloud to convert this local board.',
+        { modal: true },
+        'Sign In',
+      );
+      if (choice !== 'Sign In') return;
+      await signIn();
+      if (!store) return;
+    }
+    const current = requireStore();
+    const openDoc = documentFor(uri);
+    const text = openDoc
+      ? openDoc.getText()
+      : await readFile(uri.fsPath, 'utf8');
+    const board = parseBoard(text);
+    const warnings = [
+      ...(openDoc?.isDirty
+        ? ['Unsaved local edits will be included in the upload.']
+        : []),
+      ...(hasLocalImageAssets(board)
+        ? [
+            'Local bordje.assets/images/ references stay as local paths and are not uploaded.',
+          ]
+        : []),
+    ];
+    const message = [
+      `Convert “${board.name}” to a Bordje Cloud board?`,
+      `This uploads the board, creates ${path.basename(linkUri.fsPath)}, and removes ${path.basename(uri.fsPath)}.`,
+      ...warnings,
+    ].join('\n\n');
+    if (
+      (await vscode.window.showWarningMessage(
+        message,
+        { modal: true },
+        'Convert',
+      )) !== 'Convert'
+    )
+      return;
+    const snapshot = await current.api.snapshot(
+      'POST',
+      '',
+      JSON.stringify(board),
+    );
+    await current.add(snapshot);
+    await writeCloudLinkExclusive(linkUri, snapshot.boardId, origin);
+    const tabs = vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .filter((tab) => tabUri(tab)?.toString() === uri.toString());
+    if (openDoc?.isDirty) {
+      await vscode.commands.executeCommand('vscode.openWith', uri, viewType);
+      await vscode.commands.executeCommand('workbench.action.files.revert');
+    }
+    if (tabs.length) await vscode.window.tabGroups.close(tabs);
+    await unlink(uri.fsPath);
+    rememberLink(snapshot.boardId, linkUri);
+    if (current !== store) return;
+    listing.set(snapshot.boardId, {
+      name: board.name,
+      role: snapshot.role ?? 'owner',
+    });
+    update();
+    await open(snapshot.boardId);
+  }
+  async function createCloudLink(item?: CloudBoardTreeItem) {
+    const current = requireStore();
+    const folders = (vscode.workspace.workspaceFolders ?? []).filter(
+      (folder) => folder.uri.scheme === 'file',
+    );
+    invariant(
+      folders.length > 0,
+      'Open a local workspace folder before creating a cloud link.',
+    );
+    let boardId: string | undefined;
+    let name: string | undefined;
+    if (item && typeof item.boardId === 'string') {
+      boardId = item.boardId;
+      name = item.boardName;
+    } else {
+      const uri = active();
+      if (
+        uri?.scheme === scheme &&
+        uri.path.startsWith('/' + current.owner + '/')
+      ) {
+        boardId = files.entry(uri).id;
+        name = current.boards.get(boardId)?.name ?? listing.get(boardId)?.name;
+      } else {
+        try {
+          await list();
+        } catch (error) {
+          if (!listing.size) throw error;
+        }
+        const choice = await vscode.window.showQuickPick(
+          [...listing].map(([id, entry]) => ({
+            id,
+            label: entry.name,
+            description:
+              entry.role === 'viewer'
+                ? 'View only'
+                : entry.role === 'editor'
+                  ? 'Can edit'
+                  : undefined,
+          })),
+          { title: 'Create Cloud Link in Workspace' },
+        );
+        if (!choice) return;
+        boardId = choice.id;
+        name = choice.label;
+      }
+    }
+    invariant(boardId && store === current, 'Select a cloud board first.');
+    const target = await vscode.window.showSaveDialog({
+      title: 'Create Cloud Link in Workspace',
+      defaultUri: vscode.Uri.joinPath(
+        folders[0].uri,
+        boardLinkBasename(name ?? 'Untitled'),
+      ),
+      filters: { 'Bordje Cloud Link': ['bordje.url'] },
+    });
+    if (!target || current !== store) return;
+    await writeCloudLinkExclusive(target, boardId, origin);
+    rememberLink(boardId, target);
+    void vscode.window.showInformationMessage(
+      `Created cloud link ${path.basename(target.fsPath)}.`,
+    );
+  }
+  async function convertToLocalBoard(target?: vscode.Uri) {
+    const current = requireStore();
+    const candidate = target instanceof vscode.Uri ? target : active();
+    let linkUri: vscode.Uri | undefined;
+    let boardId: string | undefined;
+    if (candidate?.scheme === 'file' && isCloudLinkFilename(candidate.fsPath)) {
+      linkUri = candidate;
+      const openLink = documentFor(linkUri);
+      const parsed = parseCloudLink(
+        openLink ? openLink.getText() : await readFile(linkUri.fsPath, 'utf8'),
+        origin,
+      );
+      boardId = parsed.boardId;
+    } else if (
+      candidate?.scheme === scheme &&
+      candidate.path.startsWith('/' + current.owner + '/')
+    ) {
+      boardId = files.entry(candidate).id;
+      linkUri = boardLinks.get(boardId);
+      invariant(
+        linkUri,
+        'No workspace .bordje.url link is associated with this board. Use Save Local Copy instead.',
+      );
+    }
+    invariant(
+      linkUri && boardId,
+      'Select a .bordje.url file or open a linked cloud board first.',
+    );
+    const localUri = siblingBoardUri(linkUri, '.bordje.json');
+    invariant(
+      !(await fileExists(localUri.fsPath)),
+      `A local board already exists at ${path.basename(localUri.fsPath)}.`,
+    );
+    const localFiles = workspaceFiles(localUri);
+    const cloudUri = files.uri(boardId);
+    const openCloud = documentFor(cloudUri);
+    const board = openCloud
+      ? parseBoard(openCloud.getText())
+      : parseBoard((await current.open(boardId)).text);
+    const message = [
+      `Convert “${board.name}” to a local board?`,
+      `This saves the current snapshot to ${path.basename(localUri.fsPath)} and removes ${path.basename(linkUri.fsPath)}.`,
+      'The cloud board itself remains on Bordje Cloud until deleted.',
+    ].join('\n\n');
+    if (
+      (await vscode.window.showWarningMessage(
+        message,
+        { modal: true },
+        'Convert',
+      )) !== 'Convert'
+    )
+      return;
+    await localFiles.create(
+      localFiles.relative(localUri.fsPath),
+      contents(board),
+    );
+    await unlink(linkUri.fsPath);
+    forgetLink(boardId);
+    const staleTabs = vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .filter((tab) => {
+        const uri = tabUri(tab)?.toString();
+        return (
+          uri === linkUri!.toString() ||
+          (!openCloud?.isDirty && uri === cloudUri.toString())
+        );
+      });
+    if (staleTabs.length) await vscode.window.tabGroups.close(staleTabs);
+    await vscode.commands.executeCommand('vscode.openWith', localUri, viewType);
+  }
   async function syncNow() {
     const uri = active();
     if (uri?.scheme !== scheme) return list();
@@ -349,12 +611,15 @@ export async function registerCloud(
       );
     }
   }
-  const actions: Record<string, () => Promise<void>> = {
+  const actions: Record<string, (...args: never[]) => Promise<void>> = {
     signIn,
     signOut,
     newCloudBoard: () => create(false),
     saveCopyToCloud: () => create(true),
     saveLocalCopy: saveLocal,
+    convertToCloudBoard: (target?: vscode.Uri) => convertToCloudBoard(target),
+    createCloudLink: (item?: CloudBoardTreeItem) => createCloudLink(item),
+    convertToLocalBoard: (target?: vscode.Uri) => convertToLocalBoard(target),
     syncCloud: syncNow,
     refreshCloud: list,
     openCloudBoard: async () => {
@@ -381,8 +646,8 @@ export async function registerCloud(
   };
   for (const [name, action] of Object.entries(actions))
     subscriptions.push(
-      vscode.commands.registerCommand('bordje.' + name, () =>
-        action().catch(showError),
+      vscode.commands.registerCommand('bordje.' + name, (...args: never[]) =>
+        action(...args).catch(showError),
       ),
     );
   const tree = vscode.window.createTreeView('bordje.cloud', {
@@ -398,7 +663,7 @@ export async function registerCloud(
         if (!store) action('Sign In', 'signIn');
         else {
           for (const [id, entry] of listing) {
-            const item = new vscode.TreeItem(entry.name);
+            const item = new CloudBoardTreeItem(id, entry.name);
             const cachedStatus = store.boards.get(id)?.status;
             item.description =
               cachedStatus ??
@@ -423,12 +688,74 @@ export async function registerCloud(
       getTreeItem: (item: vscode.TreeItem) => item,
     },
   });
+  const linkEditor = new CloudLinkEditor({
+    origin,
+    isSignedIn: () => !!store,
+    openBoard: async (boardId, linkUri) => {
+      rememberLink(boardId, linkUri);
+      await open(boardId);
+    },
+    signIn,
+    onAuthChanged: authChanged.event,
+    rememberLink,
+  });
+  const handleUri = async (uri: vscode.Uri) => {
+    const boardId = parseCloudUri(uri.path, uri.query, uri.fragment);
+    if (!boardId) {
+      void vscode.window.showWarningMessage(
+        'Bordje: Invalid cloud board link.',
+      );
+      return;
+    }
+    const browserUrl = formatCloudLink(boardId, origin).trim();
+    if (!store) {
+      const choice = await vscode.window.showInformationMessage(
+        'Sign in to Bordje Cloud to open this board in VS Code.',
+        'Sign In',
+        'Open in Browser',
+      );
+      if (choice === 'Open in Browser')
+        await vscode.env.openExternal(vscode.Uri.parse(browserUrl));
+      else if (choice === 'Sign In') {
+        await signIn();
+        if (store) await open(boardId);
+      }
+      return;
+    }
+    try {
+      await open(boardId);
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        (error.status === 403 || error.status === 404)
+      ) {
+        const choice = await vscode.window.showWarningMessage(
+          'You do not have access to this board. Request access in the browser?',
+          'Open in Browser to Request Access',
+        );
+        if (choice === 'Open in Browser to Request Access')
+          await vscode.env.openExternal(vscode.Uri.parse(browserUrl));
+        return;
+      }
+      throw error;
+    }
+  };
   const interval = setInterval(poll, 30000);
   subscriptions.push(
     tree,
     status,
     changed,
+    authChanged,
     files.events,
+    vscode.window.registerCustomEditorProvider(cloudLinkViewType, linkEditor, {
+      supportsMultipleEditorsPerDocument: false,
+    }),
+    vscode.window.registerFileDecorationProvider(
+      new CloudLinkDecorationProvider(),
+    ),
+    vscode.window.registerUriHandler({
+      handleUri: (uri) => handleUri(uri).catch(showError),
+    }),
     vscode.commands.registerCommand(
       'bordje.openCloudItem',
       (owner: string, id: string) => {
