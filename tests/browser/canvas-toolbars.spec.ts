@@ -1622,3 +1622,112 @@ test('Listen records shortcuts and sequences, cancels and validates conflicts', 
   ).toBeEnabled();
   expect(host.getBoard()).toEqual(before);
 });
+
+test('type label saves when clicking another object, group, or pane and respects Escape', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  const groupId = randomUUID();
+  await host.apply({
+    type: 'addObject',
+    node: { id: groupId, kind: 'group', text: 'Subsystem group', entries: [] },
+    visual: {
+      ...defaultVisual({ x: 80, y: 420 }, 'group'),
+      width: 260,
+      height: 160,
+    },
+  });
+
+  // Untyped object -> type label -> click another object immediately
+  await card(page, 'Player data').click();
+  const objectInput = page
+    .getByRole('toolbar', { name: 'Object toolbar' })
+    .getByRole('textbox', { name: 'Type label', exact: true });
+  await objectInput.fill('Service');
+  await card(page, 'Movement system').click();
+  await expect
+    .poll(
+      () => host.getBoard().nodes.find((n) => n.id === host.data)?.objectType,
+    )
+    .toBe('Service');
+  await expect(
+    page.getByTestId(`rf__node-${host.data}`).locator('.object-type'),
+  ).toHaveText('Service');
+  expect(host.getLegend().catalog.types).toHaveLength(0);
+
+  // Untyped group -> type label -> click an object, then edit again -> click pane
+  await card(page, 'Subsystem group').click({ position: { x: 15, y: 15 } });
+  const groupInput = page
+    .getByRole('toolbar', { name: 'Group toolbar' })
+    .getByRole('textbox', { name: 'Type label', exact: true });
+  await groupInput.fill('Subsystem');
+  await card(page, 'Player data').click();
+  await expect
+    .poll(() => host.getBoard().nodes.find((n) => n.id === groupId)?.objectType)
+    .toBe('Subsystem');
+  await expect(
+    page.getByTestId(`rf__node-${groupId}`).locator('.object-type'),
+  ).toHaveText('Subsystem');
+  expect(host.getBoard().templates ?? []).toHaveLength(0);
+
+  await card(page, 'Subsystem group').click({ position: { x: 15, y: 15 } });
+  await groupInput.fill('Domain');
+  await page
+    .locator('.react-flow__pane')
+    .click({ position: { x: 700, y: 550 } });
+  await expect
+    .poll(() => host.getBoard().nodes.find((n) => n.id === groupId)?.objectType)
+    .toBe('Domain');
+
+  // Escape cancels and does not save when clicking another object
+  await card(page, 'Player data').click();
+  await objectInput.fill('Cancelled');
+  await objectInput.press('Escape');
+  await card(page, 'Movement system').click();
+  await page.waitForTimeout(100);
+  expect(
+    host.getBoard().nodes.find((n) => n.id === host.data)?.objectType,
+  ).toBe('Service');
+
+  // Save type does not emit a duplicate setObjectTypeLabel
+  const beforeMessages = host.messages.length;
+  await card(page, 'Movement system').click();
+  await objectInput.fill('Worker');
+  await page
+    .getByRole('toolbar', { name: 'Object toolbar' })
+    .getByRole('button', { name: 'Save type', exact: true })
+    .click();
+  await expect
+    .poll(() => host.getLegend().catalog.types.map((t) => t.name))
+    .toEqual(['Worker']);
+  const sent = host.messages
+    .slice(beforeMessages)
+    .map((m) => (m as { intent?: { type?: string } }).intent?.type);
+  expect(sent).not.toContain('setObjectTypeLabel');
+
+  // Bulk type label on multiple untyped objects saves on click-away
+  await page
+    .getByRole('dialog', { name: 'Type editor', exact: true })
+    .press('Escape');
+  const thirdId = randomUUID();
+  await host.apply({
+    type: 'addObject',
+    node: { id: thirdId, text: 'Third node' },
+    visual: defaultVisual({ x: 520, y: 260 }, 'rectangle'),
+  });
+  await card(page, 'Player data').click();
+  await card(page, 'Third node').click({ modifiers: ['Shift'] });
+  const bulkInput = page
+    .getByRole('toolbar', { name: 'Object toolbar' })
+    .getByRole('textbox', { name: 'Type label', exact: true });
+  await bulkInput.fill('Shared');
+  await card(page, 'Movement system').click();
+  await expect
+    .poll(
+      () => host.getBoard().nodes.find((n) => n.id === host.data)?.objectType,
+    )
+    .toBe('Shared');
+  await expect
+    .poll(() => host.getBoard().nodes.find((n) => n.id === thirdId)?.objectType)
+    .toBe('Shared');
+});
