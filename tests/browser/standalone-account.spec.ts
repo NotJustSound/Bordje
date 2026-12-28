@@ -264,6 +264,7 @@ test('Account verifies the current method before linking and protects the last m
 }) => {
   const site = 'https://bordje.dev/';
   const identities = [{ id: 'first', provider: 'github', login: 'alice' }];
+  let boardCount = 1;
   await context.route('https://github.com/**', (route) =>
     route.fulfill({ body: 'Verify GitHub', contentType: 'text/plain' }),
   );
@@ -276,7 +277,7 @@ test('Account verifies the current method before linking and protects the last m
         contentType: 'text/html',
       });
     if (path === '/v1/usage')
-      return route.fulfill({ json: { boards: 1, limit: 100 } });
+      return route.fulfill({ json: { boards: boardCount, limit: 100 } });
     if (path === '/v1/session')
       return route.fulfill({
         json: {
@@ -306,21 +307,94 @@ test('Account verifies the current method before linking and protects the last m
   await page.getByRole('button', { name: 'Account', exact: true }).click();
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
+  const methods = page.locator('#sign-in-methods');
+  await expect(methods).toContainText('GitHub · Signed in');
   await expect(button('Unlink GitHub')).toBeDisabled();
-  page.on('dialog', (dialog) => dialog.accept());
+  await expect(button('Link Google account')).toBeVisible();
+  await expect(button('Link Microsoft account')).toBeVisible();
+  page.once('dialog', (dialog) => {
+    expect(dialog.message()).toContain('confirm merging it into this account');
+    return dialog.accept();
+  });
   const popup = context.waitForEvent('page');
-  await button('Link Google').click();
+  await button('Link Google account').click();
   const tab = await popup;
   await expect(tab.locator('body')).toHaveText('Verify GitHub');
   expect(await tab.evaluate(() => window.opener)).toBeNull();
   identities.push({ id: 'second', provider: 'google', login: 'Alice Smith' });
+  boardCount = 50;
   await tab.close();
   await page.evaluate(() =>
     new BroadcastChannel('bordje-session').postMessage('changed'),
   );
   await expect(button('Unlink GitHub')).toBeEnabled();
-  await expect(page.locator('#sign-in-methods')).toContainText('Alice Smith');
+  await expect(button('Unlink Google')).toBeEnabled();
+  await expect(methods).toContainText('Google · Linked');
+  await expect(methods).toContainText('Alice Smith');
+  await expect(page.locator('#usage')).toContainText('50 of 100 cloud boards');
+  page.once('dialog', (dialog) => dialog.accept());
   await button('Unlink Google').click();
   await expect(button('Unlink GitHub')).toBeDisabled();
-  await expect(button('Link Google')).toBeVisible();
+  await expect(button('Link Google account')).toBeVisible();
+});
+
+test('Account keeps branded providers visible when signed in with Google or when linking is unavailable', async ({
+  page,
+}) => {
+  const site = 'https://bordje.dev/';
+  let mode: 'google' | 'missing-identities' | 'error' = 'google';
+  await page.route(site + '**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/')
+      return route.fulfill({
+        path: 'builds/bordje.html',
+        contentType: 'text/html',
+      });
+    if (path === '/v1/usage')
+      return route.fulfill({ json: { boards: 12, limit: 100 } });
+    if (path === '/v1/session') {
+      if (mode === 'error') return route.fulfill({ status: 503 });
+      if (mode === 'missing-identities')
+        return route.fulfill({
+          json: { id: 'google:123', provider: 'google', login: 'Alice' },
+        });
+      return route.fulfill({
+        json: {
+          id: 'owner',
+          identityId: 'g-1',
+          provider: 'google',
+          login: 'Alice',
+          identities: [{ id: 'g-1', provider: 'google', login: 'Alice' }],
+        },
+      });
+    }
+    return route.abort();
+  });
+  await page.goto(site);
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  const methods = page.locator('#sign-in-methods');
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  await expect(methods).toContainText('Google · Signed in');
+  await expect(button('Unlink Google')).toBeDisabled();
+  await expect(button('Link GitHub account')).toBeEnabled();
+  await expect(button('Link Microsoft account')).toBeEnabled();
+  await expect(methods.locator('svg')).toHaveCount(3);
+
+  mode = 'missing-identities';
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(methods).toContainText('temporarily unavailable');
+  await expect(methods).toContainText('Google · Signed in');
+  await expect(button('Unlink Google')).toBeDisabled();
+  await expect(button('Link GitHub account')).toBeDisabled();
+  await expect(button('Link Microsoft account')).toBeDisabled();
+  await expect(methods.locator('svg')).toHaveCount(3);
+
+  mode = 'error';
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(methods).toContainText('temporarily unavailable');
+  await expect(button('Unlink Google')).toBeDisabled();
+  await expect(button('Link GitHub account')).toBeDisabled();
+  await expect(button('Link Microsoft account')).toBeDisabled();
+  await expect(methods.locator('svg')).toHaveCount(3);
 });

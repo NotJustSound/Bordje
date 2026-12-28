@@ -8,12 +8,25 @@ the sign-in window. It closes automatically when the browser allows it.
 If it stays open, close it to return to the editor. Signing in alone leaves the browser draft on this device.
 The standalone editor, offline HTML and VS Code work without an account.
 
-To use the same boards with another provider, open **Account → Sign-in methods**
-and choose **Link** before signing in separately with that provider. Verify your
-current sign-in first, then choose the new account in the popup. Each linked
-method has full access to the same boards. You can link one identity per provider.
-If an identity already belongs to another account, the link fails and both
-libraries stay unchanged.
+To use the same boards with another provider, open **Account → Sign-in methods**.
+All three providers (GitHub, Google and Microsoft) remain visible after
+sign-in, showing your current identity alongside **Link** and **Unlink**
+actions. Choose **Link** to verify your current sign-in first, then choose the
+new account in the popup. Each linked method has full access to the same
+boards. You can link one identity per provider. If linking cannot be loaded,
+Account keeps the provider buttons visible in a disabled state and explains
+that linking is temporarily unavailable.
+
+If the chosen identity already owns another Bordje account, the popup asks
+you to explicitly confirm merging it into your current account — including when
+one library is empty. The confirmation shows each account, its board count, the
+combined total, the surviving profile and every sign-in method that will gain
+access. Incompatible provider combinations (such as both accounts holding an
+identity for the same provider) and combined libraries over the 100-board limit
+are blocked with an explanation without deleting or moving boards. Confirming
+rechecks ownership, conflicts and quota atomically, preserves board IDs and
+contents, transfers all sign-in methods, and signs out stale sessions for the
+absorbed account. Cancelling leaves both accounts unchanged.
 
 **Unlink** ends all sessions established through that method, including VS Code
 connections. If you unlink the current method, sign back in with a remaining
@@ -208,13 +221,26 @@ must use `Cache-Control: no-store`.
   `{"id":"github:123","login":"octocat"}`. Treat the ID as opaque and stable.
   The `provider` and `identityId` identify the current method.
   `identities` lists linked methods with opaque `id`, `provider` and `login`.
-  Clients hide linking controls when these fields are absent. Optional `displayName` and `avatar` (base64 PNG, JPEG or WebP data URL, up to 32 KiB decoded) personalize the header. The login is for display only. A 401 means guest, invalid, expired or revoked.
+  When these fields are absent or a session refresh fails while signed in,
+  clients keep all three provider controls visible in a disabled state with a
+  temporary unavailability notice. Optional `displayName` and `avatar` (base64 PNG, JPEG or WebP data URL, up to 32 KiB decoded) personalize the header. The login is for display only. A 401 means guest, invalid, expired or revoked.
   Recheck on startup, focus and history restoration. An unavailable service
   leaves guest editing usable.
 - `POST /v1/identities/{provider}` requires the editor Origin and current
   `X-Bordje-Identity`. Open the returned `url` in the sign-in popup. Both
-  authorizations must complete in the initiating session. Success broadcasts
-  the session change. A conflict returns 409 in the popup.
+  authorizations must complete in the initiating session. Linking a new identity
+  broadcasts the session change. If the selected identity already owns another
+  account, the callback renders a merge confirmation preview (or a `409`
+  explanation for provider conflicts or combined totals above the 100-board
+  limit) without moving any boards.
+- `POST /v1/identities/merge` requires the editor Origin, the initiating
+  session cookie, and URL-encoded form fields `token` and `action` (`confirm` or
+  `cancel`). Cancelling leaves both accounts unchanged. Confirming atomically
+  rechecks ownership, provider conflicts, exact board counts, the 100-board
+  limit and identity sets before transferring boards and identities, revoking
+  absorbed sessions, deleting the absorbed user record and broadcasting the
+  session change. Any concurrent change or conflict returns `409` and leaves
+  both accounts unchanged.
 - `DELETE /v1/identities/{id}` requires the editor Origin and
   `X-Bordje-Account`. A 204 confirms revocation. A 409 means the identity
   changed or it is the last method. Refresh the session after either result.
