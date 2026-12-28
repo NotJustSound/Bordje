@@ -8,6 +8,7 @@
 @import './controls/controls.css';
 @import './canvas/selection.css';
 @import './canvas/ai-changes.css';
+@import './canvas/presence.css';
 @import './images/images.css';
 @import './toolbars/toolbars.css';
 @import './legend/type-editor.css';

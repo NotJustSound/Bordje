@@ -1,3 +1,4 @@
+import WebSocket from 'ws';
 import { request } from 'node:https';
 import { Client, ApiError } from '../../board/cloud';
 import { invariant } from '../../board/model';
@@ -83,6 +84,25 @@ export function connect(user: Session, expire: () => void) {
         ...options,
         headers: { ...options.headers, ...credentials(user) },
       }),
+    (path, receive, closed) => {
+      const socket = new WebSocket(origin.replace('https:', 'wss:') + path, {
+        headers: credentials(user),
+        maxPayload: 3 * 1024 * 1024,
+        handshakeTimeout: 15000,
+        perMessageDeflate: false,
+        followRedirects: false,
+      });
+      socket.on('message', (data) => receive(data.toString()));
+      socket.on('unexpected-response', (request, response) => {
+        response.resume();
+        request.destroy();
+        if (response.statusCode === 401) expire();
+        closed([403, 404].includes(response.statusCode ?? 0) ? 4003 : 1006);
+      });
+      socket.on('error', () => socket.terminate());
+      socket.on('close', (code) => closed(code));
+      return socket;
+    },
   );
 }
 export async function logout(user: Session) {

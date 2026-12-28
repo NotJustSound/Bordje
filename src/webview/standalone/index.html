@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; img-src data: blob: https:; connect-src ACCOUNT_ORIGIN/v1/; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; img-src data: blob: https:; connect-src ACCOUNT_ORIGIN/v1/ SOCKET_ORIGIN/v1/boards/; base-uri 'none'; form-action 'none'"
     />
     <title>Bordje</title>
     <style>
@@ -175,9 +175,12 @@
         Boards are private unless the owner approves a signed-in person’s access
         request. Requesting access records your account identifier and request
         time for the board owner, who sees your display name or provider
-        username and can approve view-only access, deny or block requests, or
+        username and can grant view or edit access, deny or block requests, or
         revoke access at any time. Viewers can keep independent copies of the
-        board and its embedded images.
+        board and its embedded images. Editors can also change the shared board.
+        While connected, participants see one another’s usernames, cursors,
+        selections and temporary movement previews. Unfinished text stays on
+        your device.
       </p>
       <p>
         Viewing or exporting a web image on a board sends a request to the image

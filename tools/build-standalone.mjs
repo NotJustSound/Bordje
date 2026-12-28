@@ -26,6 +26,7 @@ export async function buildStandalone(webview) {
   const template = await readFile(source + '/index.html', 'utf8');
   const html = template
     .replaceAll('ACCOUNT_ORIGIN', origin)
+    .replaceAll('SOCKET_ORIGIN', origin.replace(/^http/, 'ws'))
     .replace('SCRIPT_HASH', hash)
     .replace('/* STYLE */', () => css)
     .replace('<!-- LICENCES -->', () =>

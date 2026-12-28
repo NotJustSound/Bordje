@@ -124,7 +124,12 @@ export function gallery(dialog: HTMLDialogElement, list: HTMLElement) {
     title.textContent = item.name;
     title.title = item.name;
     const time = document.createElement('small');
-    const rolePrefix = item.role === 'viewer' ? 'View only · ' : '';
+    const rolePrefix =
+      item.role === 'viewer'
+        ? 'View only · '
+        : item.role === 'editor'
+          ? 'Can edit · '
+          : '';
     time.textContent = rolePrefix + elapsed(item.modified);
     time.title = new Date(item.modified).toLocaleString();
     control.append(preview, title, time);

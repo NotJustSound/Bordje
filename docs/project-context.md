@@ -207,7 +207,7 @@ via an IndexedDB flag stored with the draft. Offline HTML skips authentication.
 VS Code optionally pairs through a browser code and stores its own session in SecretStorage.
 The Explorer view opens account-scoped `bordje-cloud:` documents through a virtual
 filesystem and the existing text editor. Saved edits reach the workspace's private
-extension cache before debounced conditional writes. The hosted and extension
+extension cache before synchronization. The hosted and extension
 clients share snapshot validation and request semantics in `src/board/cloud.ts`.
 Cloud file links and AI access require one local workspace folder. See `docs/cloud.md` for the session contract
 and board API. The hosted top bar opens the Account settings tab and a Boards
@@ -217,11 +217,14 @@ Preview images stay in memory by revision and clear on account changes.
 The gallery uses same-origin snapshots with conditional writes. A private
 board link requires sign-in. Missing and inaccessible boards show the same
 permission screen. Access requests return a uniform 202. Owners manage requests,
-blocks and read-only viewer grants in Share. Only owned boards count toward
-quota. The browser and VS Code recheck open shared boards and clear revoked
-views. VS Code keeps viewer snapshots in memory only. Shared editing and
-collaborator recovery are deferred to #87.
-Cloud edits bypass the guest draft and keep pending documents in localStorage
+blocks and viewer or editor grants in Share. Only owned boards count toward
+quota. Both clients use `src/board/live.ts` for authorized live snapshots,
+presence, field leases, ordered pending edits and author-scoped history.
+`live-fields.ts` defines the v1 field contract. Canvas drafts stay local.
+The clients clear revoked views and isolate unconfirmed editor input from
+shared snapshots. AI submission checks the cloud revision captured at read
+time before applying a single confirmed native edit.
+Cloud edits bypass the guest draft. The browser keeps pending work in localStorage
 keyed by account, board and editing session. The standalone host swaps back to
 the guest document when leaving a cloud board. A conflict requires an explicit
 copy or reload.

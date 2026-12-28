@@ -34,6 +34,7 @@ export function blankBoard() {
 }
 
 interface CloudDocument {
+  live?: import('../../board/live').LiveSession;
   save(text: string): void;
   dirty(): boolean;
   readonly readOnly: boolean;
@@ -203,6 +204,25 @@ function send(data: HostMessage) {
   window.dispatchEvent(new MessageEvent('message', { data }));
 }
 
+export function liveUpdate(source: CloudDocument, next: Board) {
+  if (cloud !== source) return;
+  if (pending) {
+    window.addEventListener(
+      'bordje-status',
+      () => liveUpdate(source, source.live?.board ?? next),
+      { once: true },
+    );
+    return;
+  }
+  if (serializeBoard(next) !== serializeBoard(board)) load(next);
+  publish();
+}
+export function livePresence(
+  peers: import('../../board/live').Peer[],
+  notice?: string,
+) {
+  send({ type: 'presence', peers, notice });
+}
 function publish() {
   send({
     type: 'state',
@@ -210,6 +230,7 @@ function publish() {
     board,
     missing: [],
     readOnly: cloud?.readOnly ?? false,
+    live: !!cloud?.live,
     legend: {
       catalog: board.legend ?? emptyCatalog(),
       revision: String(legendRevision),
@@ -369,12 +390,13 @@ async function handle(message: Extract<ClientMessage, { type: 'intent' }>) {
     parseClientMessage(message);
     invariant(message.revision === revision, 'The board changed. Try again.');
     const edit = await apply(message.intent);
+    if (edit) invariant(!cloud?.readOnly, 'This board is view only.');
     if (edit) {
       const previous = board;
       const text = serializeBoard(edit.board);
       if (text !== serializeBoard(previous)) {
         load(parseBoard(text));
-        past.push(previous);
+        if (!cloud?.live) past.push(previous);
         if (past.length > 50) past.shift();
         future.length = 0;
         void saveEdit(previous, text);
@@ -404,6 +426,15 @@ export function acquireVsCodeApi(): typeof import('../vscode-api').vscode {
     setState: () => {},
     postMessage(message) {
       switch (message.type) {
+        case 'activity':
+          cloud?.live?.activity(message.activity);
+          break;
+        case 'draftInput':
+          cloud?.live?.draftInput(message.field, message.value);
+          break;
+        case 'draft':
+          cloud?.live?.draft(message.fields);
+          break;
         case 'ready':
           void ready.then(publish);
           break;
@@ -414,6 +445,21 @@ export function acquireVsCodeApi(): typeof import('../vscode-api').vscode {
         case 'redo': {
           if (pending || cloud?.readOnly) return;
           const undo = message.type === 'undo';
+          if (cloud?.live) {
+            try {
+              const next = cloud.live.history.reverse(board, undo);
+              if (next) {
+                load(next);
+                cloud.save(serializeBoard(board));
+                publish();
+              }
+            } catch {
+              window.alert(
+                'A collaborator changed this edit. Undo or Redo would overwrite their work.',
+              );
+            }
+            return;
+          }
           const next = (undo ? past : future).pop();
           if (!next) return;
           const previous = board;

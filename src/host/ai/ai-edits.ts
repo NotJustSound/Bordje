@@ -118,6 +118,7 @@ export class BoardAiEdits {
         ? undefined
         : readBoardSectionInputSchema.parse(input);
     const revision = this.document.text.version;
+    this.document.rememberCloudRevision();
     const board = parseBoard(this.document.text.getText());
     const legend = await this.legend();
     this.document.requireRevision(revision);
@@ -184,6 +185,7 @@ export class BoardAiEdits {
   }
   async readLegend() {
     const revision = this.document.text.version;
+    this.document.rememberCloudRevision();
     const legend = await this.legend();
     this.requireRevision(revision);
     this.requireLegend(legend);
@@ -267,7 +269,7 @@ export class BoardAiEdits {
           ...aiEditDiff(before, board),
         ],
       };
-      await this.document.replace(args.revision, board, verify);
+      await this.document.replace(args.revision, board, verify, true);
       edit.resultingRevision = this.document.text.version;
       this.current = edit;
       this.history.push(edit);
@@ -511,16 +513,21 @@ export class BoardAiEdits {
         this.changed();
       };
       try {
-        await this.document.replace(args.revision, edit.candidate, async () => {
-          guard?.();
-          await validateLinks();
-          const latest = await this.legend();
-          invariant(
-            !latest.error && latest.revision === args.legendRevision,
-            'The Legend changed before applying the edit. Read the board again.',
-          );
-          guard?.();
-        });
+        await this.document.replace(
+          args.revision,
+          edit.candidate,
+          async () => {
+            guard?.();
+            await validateLinks();
+            const latest = await this.legend();
+            invariant(
+              !latest.error && latest.revision === args.legendRevision,
+              'The Legend changed before applying the edit. Read the board again.',
+            );
+            guard?.();
+          },
+          true,
+        );
       } catch (error) {
         // A native save conflict can happen after the edit landed in the buffer.
         if (
