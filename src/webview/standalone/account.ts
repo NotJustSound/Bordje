@@ -89,6 +89,8 @@ export function connectAccount(bar: HTMLElement) {
   }
   let owner = '';
   let identity = '';
+  let currentProvider = '';
+  let currentLogin = '';
   const usage = bar.querySelector<HTMLElement>('#usage')!;
   const count = usage.querySelector('strong')!;
   const meter = usage.querySelector('progress')!;
@@ -138,37 +140,110 @@ export function connectAccount(bar: HTMLElement) {
 
   const methods = bar.querySelector<HTMLElement>('#sign-in-methods')!;
   const names = { github: 'GitHub', google: 'Google', microsoft: 'Microsoft' };
-  function renderMethods(data?: unknown, current?: unknown) {
+  const providerIcons: Partial<Record<keyof typeof names, SVGElement>> = {};
+  for (const key of Object.keys(names) as (keyof typeof names)[]) {
+    const icon = bar.querySelector<SVGElement>(`a[href="/v1/auth/${key}"] svg`);
+    if (icon) providerIcons[key] = icon;
+  }
+  function cloneIcon(provider: string) {
+    const icon = providerIcons[provider as keyof typeof names];
+    return icon ? (icon.cloneNode(true) as SVGElement) : undefined;
+  }
+  function providerFromId(id: string) {
+    if (id.startsWith('github:')) return 'github';
+    if (id.startsWith('google:')) return 'google';
+    if (id.startsWith('microsoft:')) return 'microsoft';
+    return '';
+  }
+  function renderMethods(
+    data?: unknown,
+    current?: unknown,
+    fallback?: { unavailable?: boolean; provider?: string; login?: string },
+  ) {
     methods.hidden = true;
     methods.replaceChildren();
-    if (
-      !Array.isArray(data) ||
-      typeof current !== 'string' ||
-      !data.some((item) => item?.id === current)
-    )
-      return;
+    if (!signedIn) return;
     methods.hidden = false;
     const heading = document.createElement('h3');
     heading.textContent = 'Sign-in methods';
     methods.append(heading);
+    const available =
+      !fallback?.unavailable &&
+      Array.isArray(data) &&
+      typeof current === 'string' &&
+      data.some((item) => item?.id === current);
+    if (!available) {
+      const notice = document.createElement('p');
+      notice.className = 'methods-unavailable';
+      notice.setAttribute('role', 'status');
+      notice.textContent =
+        'Sign-in method linking is temporarily unavailable. Try reopening Account shortly.';
+      methods.append(notice);
+    }
+    const knownProvider = fallback?.provider || currentProvider;
+    const knownLogin = fallback?.login ?? currentLogin;
     for (const [provider, name] of Object.entries(names)) {
-      const item = data.find((entry) => entry?.provider === provider);
-      const row = document.createElement('div');
-      const text = document.createElement('span');
-      text.textContent = item ? name + ' · ' + item.login : name;
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = item ? 'Unlink' : 'Link';
-      button.setAttribute('aria-label', button.textContent + ' ' + name);
-      button.disabled = !!item && data.length === 1;
-      if (button.disabled) button.title = 'Link another sign-in method first.';
-      button.onclick = () => {
-        if (item)
-          void unlink(item.id, name + ' · ' + item.login, item.id === current);
-        else void link(provider, name, current);
-      };
-      row.append(text, button);
-      methods.append(row);
+      const icon = cloneIcon(provider);
+      const item = available
+        ? data.find((entry) => entry?.provider === provider)
+        : undefined;
+      if (item || (!available && provider === knownProvider)) {
+        const row = document.createElement('div');
+        row.className = 'provider-row';
+        const info = document.createElement('div');
+        info.className = 'provider-info';
+        if (icon) info.append(icon);
+        const meta = document.createElement('div');
+        meta.className = 'provider-meta';
+        const title = document.createElement('span');
+        title.className = 'provider-title';
+        const active = item ? item.id === current : true;
+        title.textContent = active ? name + ' · Signed in' : name + ' · Linked';
+        meta.append(title);
+        const loginText = item ? item.login : knownLogin;
+        if (typeof loginText === 'string' && loginText.trim()) {
+          const detail = document.createElement('small');
+          detail.textContent = loginText.trim();
+          meta.append(detail);
+        }
+        info.append(meta);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'Unlink';
+        button.setAttribute('aria-label', 'Unlink ' + name);
+        if (!available) {
+          button.disabled = true;
+          button.title = 'Sign-in method linking is temporarily unavailable.';
+        } else if (data.length === 1) {
+          button.disabled = true;
+          button.title = 'Link another sign-in method first.';
+        } else {
+          button.onclick = () => {
+            void unlink(
+              item.id,
+              name + (loginText ? ' · ' + loginText : ''),
+              item.id === current,
+            );
+          };
+        }
+        row.append(info, button);
+        methods.append(row);
+      } else {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'provider-button';
+        if (icon) button.append(icon);
+        const text = document.createElement('span');
+        text.textContent = 'Link ' + name + ' account';
+        button.append(text);
+        if (!available) {
+          button.disabled = true;
+          button.title = 'Sign-in method linking is temporarily unavailable.';
+        } else {
+          button.onclick = () => void link(provider, name, current);
+        }
+        methods.append(button);
+      }
     }
   }
 
@@ -186,7 +261,9 @@ export function connectAccount(bar: HTMLElement) {
           identity +
           ' first, then choose your ' +
           name +
-          ' account. Both will have full access to your cloud boards. Existing accounts cannot be merged.',
+          ' account. Both will have full access to your cloud boards. If that ' +
+          name +
+          ' account already owns a Bordje account, you will be asked to confirm merging it into this account.',
       )
     )
       return;
@@ -258,12 +335,14 @@ export function connectAccount(bar: HTMLElement) {
       library.identify(id);
       void refreshUsage();
     }
+    signedIn = active;
     if (!active) {
+      currentProvider = '';
+      currentLogin = '';
       display();
       renderMethods();
     }
     remove.hidden = !owner;
-    signedIn = active;
     label.textContent = message;
     providers.forEach((link) => {
       link.hidden = active;
@@ -315,10 +394,16 @@ export function connectAccount(bar: HTMLElement) {
           ? user.displayName.trim()
           : '';
       const identity = login ? prefix + login : 'Signed in';
+      currentProvider =
+        typeof provider === 'string' && provider in names
+          ? provider
+          : providerFromId(user.id);
+      currentLogin = login;
       show(identity, true, user.id);
       renderMethods(
         'identities' in user ? user.identities : undefined,
         'identityId' in user ? user.identityId : undefined,
+        { provider: currentProvider, login: currentLogin },
       );
       display(
         fullName || login || identity,
@@ -326,11 +411,18 @@ export function connectAccount(bar: HTMLElement) {
       );
     } catch {
       // Static deployments without a session endpoint remain guest-only.
-      if (current === revision)
+      if (current === revision) {
         show(
           'Could not verify session. Draft stays in this browser.',
           signedIn,
         );
+        if (signedIn)
+          renderMethods(undefined, undefined, {
+            unavailable: true,
+            provider: currentProvider,
+            login: currentLogin,
+          });
+      }
     }
   }
 
