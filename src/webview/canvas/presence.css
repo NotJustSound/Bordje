@@ -2,12 +2,13 @@
   position: absolute;
   z-index: 12;
   pointer-events: none;
-  left: 12px;
-  bottom: 12px;
+  right: 12px;
+  bottom: 28px;
   display: flex;
+  justify-content: flex-end;
   gap: 6px;
   flex-wrap: wrap;
-  max-width: 75%;
+  max-width: calc(100% - 76px);
 }
 .live-roster span {
   padding: 5px 9px;
