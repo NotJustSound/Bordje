@@ -16,7 +16,23 @@ export function hasFileErrorCode(error: unknown, code: string): boolean {
 
 /** Local filesystem boundary; validates paths before accessing files. */
 export class WorkspaceFiles {
+  private rootRealpath?: Promise<string>;
   constructor(readonly root: string) {}
+
+  invalidate(): void {
+    this.rootRealpath = undefined;
+  }
+
+  private realRoot(): Promise<string> {
+    if (!this.rootRealpath) {
+      const pending = fs.realpath(this.root);
+      this.rootRealpath = pending;
+      pending.catch(() => {
+        if (this.rootRealpath === pending) this.rootRealpath = undefined;
+      });
+    }
+    return this.rootRealpath;
+  }
 
   relative(absolute: string): string {
     invariant(
@@ -47,7 +63,7 @@ export class WorkspaceFiles {
       this.root,
       'Open a single local workspace folder to use workspace files.',
     );
-    const root = await fs.realpath(this.root);
+    const root = await this.realRoot();
     const target = path.resolve(this.root, relative);
     invariant(inside(this.root, target), 'Path is outside the workspace.');
     // Check the nearest existing ancestor, including the target if it exists.

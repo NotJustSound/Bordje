@@ -27,11 +27,10 @@ export function ShapeLibraryProvider({ children }: { children: ReactNode }) {
         event.data.revision >= revision.current
       ) {
         revision.current = event.data.revision;
-        const next = event.data.shapeLibrary ?? {
-          shapes: [],
-          toolbar: defaultToolbar(),
-        };
-        setLibrary((old) => (equalJson(old, next) ? old : next));
+        if (event.data.shapeLibrary !== undefined) {
+          const next = event.data.shapeLibrary;
+          setLibrary((old) => (equalJson(old, next) ? old : next));
+        }
       }
     };
     window.addEventListener('message', receive);

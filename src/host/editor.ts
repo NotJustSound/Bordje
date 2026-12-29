@@ -2,7 +2,12 @@ import { saveBoardImage } from './images/image-export';
 import { readHotkeys, saveHotkeys } from './hotkeys';
 import { compactToBoard } from './compact-board';
 import { setObjectTypeLabel, saveObjectLabel } from '../board/legend/types';
-import { ImageImports, imageAssetsState } from './images/image-assets';
+import { imageAssetsDirectory, isImageAssetPath } from '../board/images/assets';
+import {
+  ImageAssetCache,
+  ImageImports,
+  imageAssetsWithSignature,
+} from './images/image-assets';
 import { applyTemplateIntent } from './templates';
 import { assignGroupTypeSelection } from '../board/legend/templates';
 import {
@@ -20,8 +25,8 @@ import {
   aiEditSummary,
   aiEditReceipt,
 } from './ai/ai-edits';
+import { watch, type FSWatcher } from 'node:fs';
 import { realpath } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
 import { applyLayout } from './layout';
 import { randomUUID, randomBytes } from 'node:crypto';
 import * as path from 'node:path';
@@ -30,8 +35,8 @@ import {
   allObjects,
   createBoard,
   invariant,
-  parseBoard,
   serializeBoard,
+  type Board,
 } from '../board/model';
 import {
   parseClientMessage,
@@ -130,28 +135,112 @@ export async function newBoard(target?: vscode.Uri): Promise<void> {
   }
 }
 
+interface PreparedState {
+  revision: number;
+  generation: number;
+  syntaxColours: import('../board/rendering/colours').SyntaxPaletteValues;
+  syntaxSignature: string;
+  boardName?: string;
+  stateSignature: string;
+  imageAssetsSignature?: string;
+  shapeLibrarySignature?: string;
+  aiEditSignature: string;
+  aiEdit?: import('../board/ai/ai-edits').AiEditSummary;
+  stateBase?: Omit<
+    Extract<HostMessage, { type: 'state' }>,
+    'imageAssets' | 'shapeLibrary'
+  >;
+  imageAssets?: import('../board/images/assets').ImageAssetsState;
+  shapeLibrary?: import('../board/rendering/shapes').ShapeLibrary;
+  invalid?: Extract<HostMessage, { type: 'invalid' }>;
+}
+
+interface DeliveredState {
+  syntaxSignature: string;
+  stateSignature?: string;
+  imageAssetsSignature?: string;
+  shapeLibrarySignature?: string;
+  aiEditSignature?: string;
+}
+
+interface PublishOptions {
+  forceState?: boolean;
+  resetPanel?: boolean;
+  refreshExternal?: boolean;
+}
+
 interface Session {
   paletteAliases: Map<string, PaletteId>;
   paletteSignature?: string;
   document: BoardDocument;
   views: Set<vscode.WebviewPanel>;
   seen: Set<string>;
+  generation: number;
+  referencedFiles: Set<string>;
+  referencedImages: Set<string>;
+  prepared?: PreparedState;
+  inflight?: {
+    revision: number;
+    generation: number;
+    promise: Promise<PreparedState>;
+  };
   aiEdits?: BoardAiEdits;
   handle?: string;
 }
+
+const broadcastIntents = new Set<Intent['type']>([
+  'saveType',
+  'saveObjectType',
+  'createObjectType',
+  'removeLegendEntries',
+  'importSvg',
+  'saveShape',
+  'setToolbar',
+  'setGridWidth',
+  'setHotkeys',
+  'setUiPreferences',
+  'setLegendVisibility',
+]);
+
+const mutationIntents = new Set<Intent['type']>([
+  'operation',
+  'editSelection',
+  'cleanLayout',
+]);
+
+const maxDirectoryWatchers = 64;
 
 export class BoardEditor
   implements vscode.CustomTextEditorProvider, vscode.Disposable
 {
   private readonly imageImports: ImageImports;
+  private readonly imageAssetCache = new ImageAssetCache();
   private readonly images = new BoardImages();
   private readonly sessions = new Map<string, Session>();
   private readonly subscriptions: vscode.Disposable[] = [];
+  private readonly directoryWatchers = new Map<string, FSWatcher>();
+  private onDirectoryEvent: (
+    dir: string,
+    eventType: string,
+    filename: string | null,
+  ) => void = () => {};
   private readonly publications = new WeakMap<vscode.WebviewPanel, number>();
+  private readonly delivered = new WeakMap<
+    vscode.WebviewPanel,
+    DeliveredState
+  >();
+  private readonly workspaceFileCache = new Map<string, WorkspaceFiles>();
+  private readonly missingCache = new Map<string, boolean>();
   private readonly legends = new ProjectLegends();
   private readonly shapeLibraries: ShapeLibraries;
   private readonly syntaxColours = new SyntaxColours();
   readonly bridge: LocalBridge;
+  readonly metrics = {
+    prepares: 0,
+    messages: 0,
+    stateMessages: 0,
+    missingChecks: 0,
+  };
   cloudReadOnly?: (uri: vscode.Uri) => boolean;
   cloudFolder?: (uri: vscode.Uri) => vscode.WorkspaceFolder | undefined;
   cloudBoard?: (
@@ -163,13 +252,59 @@ export class BoardEditor
     return vscode.workspace.getWorkspaceFolder(uri);
   }
   private workspaceFiles(uri: vscode.Uri): WorkspaceFiles {
-    if (uri.scheme === 'bordje-cloud')
-      return new WorkspaceFiles(this.boardFolder(uri)?.uri.fsPath ?? '');
-    return workspaceFiles(uri);
+    const raw =
+      uri.scheme === 'bordje-cloud'
+        ? (this.boardFolder(uri)?.uri.fsPath ?? '')
+        : workspaceFiles(uri).root;
+    let cached = this.workspaceFileCache.get(raw);
+    if (!cached) {
+      cached = new WorkspaceFiles(raw);
+      this.workspaceFileCache.set(raw, cached);
+    }
+    return cached;
+  }
+  private clearMissingCache(root?: string): void {
+    if (root === undefined) {
+      this.missingCache.clear();
+      return;
+    }
+    const prefix = `${root}\0`;
+    for (const key of this.missingCache.keys()) {
+      if (key.startsWith(prefix)) this.missingCache.delete(key);
+    }
+  }
+  private bumpAllSessions(): void {
+    for (const session of this.sessions.values()) {
+      session.generation++;
+      session.prepared = undefined;
+    }
+  }
+  private bumpSession(session: Session): void {
+    session.generation++;
+    session.prepared = undefined;
+  }
+  private fileMatchesSession(session: Session, uri: vscode.Uri): boolean {
+    if (uri.scheme !== 'file') return false;
+    const files = this.workspaceFiles(session.document.text.uri);
+    if (!files.root) return false;
+    let relative: string;
+    try {
+      relative = files.relative(uri.fsPath);
+    } catch {
+      return false;
+    }
+    const prefix = `${relative}/`;
+    for (const ref of session.referencedFiles) {
+      if (ref === relative || ref.startsWith(prefix)) return true;
+    }
+    return false;
   }
   refreshCloud(uri: vscode.Uri) {
     const session = this.sessions.get(uri.toString());
-    if (session) this.broadcast(session);
+    if (session) {
+      this.bumpSession(session);
+      this.broadcast(session);
+    }
   }
   presence(
     uri: vscode.Uri,
@@ -188,7 +323,7 @@ export class BoardEditor
       await vscode.commands.executeCommand(undo ? 'undo' : 'redo');
       return;
     }
-    const next = live.history.reverse(parseBoard(doc.text.getText()), undo);
+    const next = live.history.reverse(doc.read(), undo);
     if (next) await doc.replace(doc.text.version, next);
     session.aiEdits?.dismiss(session.aiEdits.current?.id ?? '');
   }
@@ -212,8 +347,10 @@ export class BoardEditor
       vscode.workspace.onDidChangeTextDocument((event) => {
         const session = this.sessions.get(event.document.uri.toString());
         if (session) {
-          if (event.reason !== undefined && session.aiEdits)
+          if (event.reason !== undefined && session.aiEdits) {
             session.aiEdits.current = undefined;
+            this.bumpSession(session);
+          }
           this.broadcast(session);
         }
         if (
@@ -250,25 +387,119 @@ export class BoardEditor
               );
             });
         }
-        if (
-          [legendFilename, shapesFilename].includes(
-            path.basename(event.document.uri.fsPath),
-          )
-        )
+        const base = path.basename(event.document.uri.fsPath);
+        if (base === legendFilename) {
+          this.legends.invalidate();
+          this.bumpAllSessions();
           for (const current of this.sessions.values()) this.broadcast(current);
+        } else if (base === shapesFilename) {
+          this.shapeLibraries.invalidate();
+          this.bumpAllSessions();
+          for (const current of this.sessions.values()) this.broadcast(current);
+        }
       }),
     );
     const watcher = vscode.workspace.createFileSystemWatcher('**/*');
     let refresh: ReturnType<typeof setTimeout> | undefined;
-    const update = (): void => {
+    const pendingSessions = new Set<Session>();
+    const scheduleUpdate = (targets?: Iterable<Session>): void => {
+      if (targets) {
+        for (const session of targets) pendingSessions.add(session);
+      } else {
+        for (const session of this.sessions.values())
+          pendingSessions.add(session);
+      }
+      if (!pendingSessions.size) return;
       if (refresh) clearTimeout(refresh);
       refresh = setTimeout(() => {
-        for (const session of this.sessions.values()) this.broadcast(session);
+        const list = [...pendingSessions];
+        pendingSessions.clear();
+        for (const session of list) {
+          if (session.views.size) this.broadcast(session);
+        }
       }, 150);
+    };
+    const handleFileEvent = (uri: vscode.Uri, forceMissing: boolean): void => {
+      const base = path.basename(uri.fsPath);
+      const isLegend = base === legendFilename;
+      const isShapes = base === shapesFilename;
+      const isImage = uri.path.includes('/bordje.assets');
+      if (isLegend) this.legends.invalidate();
+      if (isShapes) this.shapeLibraries.invalidate();
+      if (isImage) {
+        let deletedSingle = false;
+        if (uri.scheme === 'file') {
+          const folder = vscode.workspace.getWorkspaceFolder(uri);
+          if (folder?.uri.scheme === 'file') {
+            const rel = path
+              .relative(folder.uri.fsPath, uri.fsPath)
+              .split(path.sep)
+              .join('/');
+            if (isImageAssetPath(rel)) {
+              this.imageAssetCache.delete(`${folder.uri.fsPath}\0${rel}`);
+              deletedSingle = true;
+            }
+          }
+        }
+        if (!deletedSingle) this.imageAssetCache.invalidate();
+      }
+      if (isLegend || isShapes || isImage) {
+        if (forceMissing) {
+          this.clearMissingCache();
+          for (const files of this.workspaceFileCache.values())
+            files.invalidate();
+        }
+        this.bumpAllSessions();
+        scheduleUpdate();
+        return;
+      }
+      if (!forceMissing) return;
+      const affected: Session[] = [];
+      for (const session of this.sessions.values()) {
+        if (this.fileMatchesSession(session, uri)) {
+          this.bumpSession(session);
+          affected.push(session);
+        }
+      }
+      if (affected.length) {
+        this.clearMissingCache();
+        for (const files of this.workspaceFileCache.values())
+          files.invalidate();
+        scheduleUpdate(affected);
+      }
+    };
+    this.onDirectoryEvent = (dir, eventType, filename) => {
+      if (filename) {
+        const target = vscode.Uri.file(path.join(dir, filename));
+        handleFileEvent(target, eventType === 'rename');
+        return;
+      }
+      const isImageDir = dir.includes('bordje.assets');
+      if (isImageDir) this.imageAssetCache.invalidate();
+      const affected: Session[] = [];
+      for (const session of this.sessions.values()) {
+        const root = this.workspaceFiles(session.document.text.uri).root;
+        if (!root) continue;
+        if (root === dir) {
+          this.legends.invalidate(root);
+          this.shapeLibraries.invalidate(root);
+        }
+        if (dir === root || dir.startsWith(root + path.sep)) {
+          this.clearMissingCache(root);
+          this.workspaceFileCache.get(root)?.invalidate();
+          this.bumpSession(session);
+          affected.push(session);
+        }
+      }
+      if (affected.length) scheduleUpdate(affected);
     };
     this.subscriptions.push(
       vscode.workspace.onDidChangeConfiguration((event) => {
-        if (event.affectsConfiguration('bordje')) update();
+        if (event.affectsConfiguration('bordje')) {
+          this.shapeLibraries.invalidate();
+          this.bumpAllSessions();
+          scheduleUpdate();
+        }
         if (
           [
             'workbench.colorTheme',
@@ -279,38 +510,82 @@ export class BoardEditor
           ].some((key) => event.affectsConfiguration(key))
         ) {
           this.syntaxColours.invalidate();
-          update();
+          this.bumpAllSessions();
+          scheduleUpdate();
         }
       }),
       vscode.window.onDidChangeActiveColorTheme(() => {
         this.syntaxColours.invalidate();
-        update();
+        this.bumpAllSessions();
+        scheduleUpdate();
       }),
       vscode.extensions.onDidChange(() => {
         this.syntaxColours.invalidate();
-        update();
+        this.bumpAllSessions();
+        scheduleUpdate();
       }),
       watcher,
-      watcher.onDidCreate(update),
-      watcher.onDidDelete(update),
-      watcher.onDidChange((uri) => {
-        if (
-          [legendFilename, shapesFilename].includes(
-            path.basename(uri.fsPath),
-          ) ||
-          uri.path.includes('/bordje.assets/images/')
-        )
-          update();
-      }),
+      watcher.onDidCreate((uri) => handleFileEvent(uri, true)),
+      watcher.onDidDelete((uri) => handleFileEvent(uri, true)),
+      watcher.onDidChange((uri) => handleFileEvent(uri, false)),
       new vscode.Disposable(() => {
         if (refresh) clearTimeout(refresh);
+        pendingSessions.clear();
       }),
     );
+  }
+
+  private syncDirectoryWatchers(): void {
+    const desired = new Set<string>();
+    for (const session of this.sessions.values()) {
+      const root = this.workspaceFiles(session.document.text.uri).root;
+      if (!root) continue;
+      desired.add(root);
+      if (session.referencedImages.size > 0) {
+        desired.add(path.join(root, imageAssetsDirectory));
+      }
+      for (const relative of session.referencedFiles) {
+        desired.add(path.dirname(path.resolve(root, relative)));
+      }
+    }
+    for (const [dir, watcher] of this.directoryWatchers) {
+      if (!desired.has(dir)) {
+        watcher.close();
+        this.directoryWatchers.delete(dir);
+      }
+    }
+    for (const dir of desired) {
+      if (this.directoryWatchers.size >= maxDirectoryWatchers) break;
+      if (this.directoryWatchers.has(dir)) continue;
+      try {
+        const watcher = watch(
+          dir,
+          { persistent: false },
+          (eventType, filename) => {
+            this.onDirectoryEvent(
+              dir,
+              eventType,
+              filename ? String(filename) : null,
+            );
+          },
+        );
+        watcher.on('error', () => {
+          watcher.close();
+          if (this.directoryWatchers.get(dir) === watcher)
+            this.directoryWatchers.delete(dir);
+        });
+        this.directoryWatchers.set(dir, watcher);
+      } catch {
+        // Directory may not exist yet or watch limits may be reached.
+      }
+    }
   }
 
   dispose(): void {
     this.images.dispose();
     this.imageImports.dispose();
+    for (const watcher of this.directoryWatchers.values()) watcher.close();
+    this.directoryWatchers.clear();
     for (const disposable of this.subscriptions) disposable.dispose();
     for (const session of this.sessions.values())
       for (const panel of session.views) panel.dispose();
@@ -356,6 +631,9 @@ export class BoardEditor
         ),
         views: new Set(),
         seen: new Set(),
+        generation: 0,
+        referencedFiles: new Set(),
+        referencedImages: new Set(),
       };
       this.sessions.set(key, session);
     }
@@ -364,7 +642,10 @@ export class BoardEditor
       session.aiEdits = new BoardAiEdits(
         session.document,
         () => this.planningLegend(session!),
-        () => this.broadcast(session!),
+        () => {
+          this.bumpSession(session!);
+          this.broadcast(session!);
+        },
         () => this.workspaceFiles(text.uri),
       );
     }
@@ -382,79 +663,248 @@ export class BoardEditor
       });
     });
     const visibility = panel.onDidChangeViewState(() => {
-      if (panel.visible) void this.publish(current, panel);
+      if (panel.visible)
+        void this.publish(current, panel, { refreshExternal: true });
     });
     panel.onDidDispose(() => {
       this.images.disposePanel(panel);
       this.imageImports.disposePanel(panel);
+      this.delivered.delete(panel);
       receive.dispose();
       visibility.dispose();
       current.views.delete(panel);
-      if (!current.views.size) this.sessions.delete(key);
+      if (!current.views.size) {
+        this.sessions.delete(key);
+        this.syncDirectoryWatchers();
+      }
     });
   }
 
   private send(panel: vscode.WebviewPanel, message: HostMessage): void {
+    this.metrics.messages++;
+    if (message.type === 'state') this.metrics.stateMessages++;
     void panel.webview.postMessage(message);
   }
-  private broadcast(session: Session): void {
-    for (const panel of session.views) void this.publish(session, panel);
+  private broadcast(session: Session, exclude?: vscode.WebviewPanel): void {
+    for (const panel of session.views)
+      if (panel !== exclude) void this.publish(session, panel);
+  }
+
+  private prepareState(
+    session: Session,
+    revision: number,
+    generation: number,
+  ): Promise<PreparedState> {
+    if (
+      session.prepared?.revision === revision &&
+      session.prepared.generation === generation
+    )
+      return Promise.resolve(session.prepared);
+    if (
+      session.inflight?.revision === revision &&
+      session.inflight.generation === generation
+    )
+      return session.inflight.promise;
+    const promise = (async (): Promise<PreparedState> => {
+      this.metrics.prepares++;
+      const text = session.document.text;
+      const colours = await this.syntaxColours.read();
+      const syntaxSignature = JSON.stringify(colours);
+      const aiEdit = session.aiEdits?.current
+        ? aiEditSummary(session.aiEdits.current)
+        : undefined;
+      const aiEditSignature = aiEdit
+        ? `${aiEdit.id}:${aiEdit.resultingRevision}`
+        : '';
+      let prepared: PreparedState;
+      try {
+        const board = session.document.read();
+        const files = this.workspaceFiles(text.uri);
+        const objects = allObjects(board);
+        const linkedNodes = objects.filter((node) => node.file !== undefined);
+        const uniqueFiles = new Set(linkedNodes.map((node) => node.file!));
+        session.referencedFiles = uniqueFiles;
+        session.referencedImages = new Set(
+          objects.flatMap((node) =>
+            isImageAssetPath(node.image) ? [node.image] : [],
+          ),
+        );
+        this.syncDirectoryWatchers();
+        const missingByFile = new Map<string, boolean>();
+        await Promise.all(
+          [...uniqueFiles].map(async (relative) => {
+            const key = `${files.root}\0${relative}`;
+            let isMissing = this.missingCache.get(key);
+            if (isMissing === undefined) {
+              this.metrics.missingChecks++;
+              isMissing = await files.missing(relative);
+              this.missingCache.set(key, isMissing);
+            }
+            missingByFile.set(relative, isMissing);
+          }),
+        );
+        const missing = linkedNodes
+          .filter((node) => missingByFile.get(node.file!))
+          .map((node) => node.id);
+        const legend = await this.planningLegend(session);
+        const readOnly = this.isReadOnly(text.uri);
+        const live = !!this.cloudBoard?.(text.uri)?.live;
+        const shapeLibrary = await this.shapeLibraries.state(files);
+        const shapeLibrarySignature = JSON.stringify(shapeLibrary);
+        const { state: imageAssets, signature: imageAssetsSignature } =
+          await imageAssetsWithSignature(
+            files,
+            board,
+            undefined,
+            this.imageAssetCache,
+          );
+        const uiPreferences = readUiPreferences(text.uri);
+        const gridWidth = readGridWidth(text.uri);
+        const hotkeys = readHotkeys(text.uri);
+        const stateSignature = JSON.stringify([
+          'state',
+          revision,
+          missing,
+          legend.revision,
+          legend.error ?? '',
+          readOnly,
+          live,
+          shapeLibrarySignature,
+          imageAssetsSignature,
+          uiPreferences.showLegend,
+          uiPreferences.bundleConnections,
+          gridWidth,
+          hotkeys,
+        ]);
+        prepared = {
+          revision,
+          generation,
+          syntaxColours: colours,
+          syntaxSignature,
+          boardName: board.name,
+          stateSignature,
+          imageAssetsSignature,
+          shapeLibrarySignature,
+          aiEditSignature,
+          aiEdit,
+          stateBase: {
+            type: 'state',
+            revision,
+            board,
+            missing,
+            legend,
+            readOnly,
+            live,
+            uiPreferences,
+            gridWidth,
+            hotkeys,
+          },
+          imageAssets,
+          shapeLibrary,
+        };
+      } catch (error) {
+        const message = errorText(error);
+        prepared = {
+          revision,
+          generation,
+          syntaxColours: colours,
+          syntaxSignature,
+          stateSignature: `invalid:${revision}:${message}`,
+          aiEditSignature,
+          aiEdit,
+          invalid: { type: 'invalid', revision, error: message },
+        };
+      }
+      if (
+        !text.isClosed &&
+        text.version === revision &&
+        session.generation === generation
+      )
+        session.prepared = prepared;
+      return prepared;
+    })();
+    session.inflight = { revision, generation, promise };
+    void promise.finally(() => {
+      if (session.inflight?.promise === promise) session.inflight = undefined;
+    });
+    return promise;
   }
 
   private async publish(
     session: Session,
     panel: vscode.WebviewPanel,
+    options?: PublishOptions,
   ): Promise<void> {
+    if (options?.resetPanel) this.delivered.delete(panel);
+    if (
+      options?.refreshExternal &&
+      session.inflight?.revision !== session.document.text.version
+    ) {
+      const files = this.workspaceFiles(session.document.text.uri);
+      this.clearMissingCache(files.root);
+      this.bumpSession(session);
+    }
     const publication = (this.publications.get(panel) ?? 0) + 1;
     this.publications.set(panel, publication);
     const text = session.document.text;
     const revision = text.version;
-    const colours = await this.syntaxColours.read();
-    let message: HostMessage;
-    try {
-      const board = parseBoard(text.getText());
-      const files = this.workspaceFiles(text.uri);
-      if (text.uri.scheme === 'bordje-cloud') panel.title = '☁ ' + board.name;
-      const missing = await Promise.all(
-        allObjects(board)
-          .filter((node) => node.file !== undefined)
-          .map(async (node) =>
-            (await files.missing(node.file!)) ? node.id : undefined,
-          ),
-      );
-      const legend = await this.planningLegend(session);
-      message = {
-        type: 'state',
-        revision,
-        board,
-        missing: missing.filter((id): id is string => id !== undefined),
-        legend,
-        readOnly: this.isReadOnly(text.uri),
-        live: !!this.cloudBoard?.(text.uri)?.live,
-        shapeLibrary: await this.shapeLibraries.state(files),
-        imageAssets: await imageAssetsState(files, board),
-        uiPreferences: readUiPreferences(text.uri),
-        gridWidth: readGridWidth(text.uri),
-        hotkeys: readHotkeys(text.uri),
-      };
-    } catch (error) {
-      message = { type: 'invalid', revision, error: errorText(error) };
-    }
+    const generation = session.generation;
+    const prepared = await this.prepareState(session, revision, generation);
     if (
-      !text.isClosed &&
-      text.version === revision &&
-      session.views.has(panel) &&
-      this.publications.get(panel) === publication
-    ) {
-      this.send(panel, { type: 'syntaxColours', colours });
-      this.send(panel, message);
+      text.isClosed ||
+      text.version !== revision ||
+      !session.views.has(panel) ||
+      this.publications.get(panel) !== publication
+    )
+      return;
+    if (text.uri.scheme === 'bordje-cloud' && prepared.boardName !== undefined)
+      panel.title = '☁ ' + prepared.boardName;
+    const previous = this.delivered.get(panel);
+    const nextDelivered: DeliveredState = {
+      syntaxSignature: prepared.syntaxSignature,
+      stateSignature: previous?.stateSignature,
+      imageAssetsSignature: previous?.imageAssetsSignature,
+      shapeLibrarySignature: previous?.shapeLibrarySignature,
+      aiEditSignature: previous?.aiEditSignature,
+    };
+    if (!previous || previous.syntaxSignature !== prepared.syntaxSignature) {
       this.send(panel, {
-        type: 'aiEdit',
-        edit: session.aiEdits?.current
-          ? aiEditSummary(session.aiEdits.current)
-          : undefined,
+        type: 'syntaxColours',
+        colours: prepared.syntaxColours,
       });
     }
+    if (
+      options?.forceState ||
+      !previous ||
+      previous.stateSignature !== prepared.stateSignature
+    ) {
+      if (prepared.invalid) {
+        this.send(panel, prepared.invalid);
+        nextDelivered.imageAssetsSignature = undefined;
+        nextDelivered.shapeLibrarySignature = undefined;
+      } else if (prepared.stateBase) {
+        const includeImages =
+          !previous ||
+          previous.imageAssetsSignature !== prepared.imageAssetsSignature;
+        const includeShapes =
+          !previous ||
+          previous.shapeLibrarySignature !== prepared.shapeLibrarySignature;
+        const message: Extract<HostMessage, { type: 'state' }> = {
+          ...prepared.stateBase,
+          ...(includeImages ? { imageAssets: prepared.imageAssets } : {}),
+          ...(includeShapes ? { shapeLibrary: prepared.shapeLibrary } : {}),
+        };
+        this.send(panel, message);
+        nextDelivered.imageAssetsSignature = prepared.imageAssetsSignature;
+        nextDelivered.shapeLibrarySignature = prepared.shapeLibrarySignature;
+      }
+      nextDelivered.stateSignature = prepared.stateSignature;
+    }
+    if (!previous || previous.aiEditSignature !== prepared.aiEditSignature) {
+      this.send(panel, { type: 'aiEdit', edit: prepared.aiEdit });
+      nextDelivered.aiEditSignature = prepared.aiEditSignature;
+    }
+    this.delivered.set(panel, nextDelivered);
   }
 
   private async receive(
@@ -488,7 +938,7 @@ export class BoardEditor
         await session.document.run(async () => {
           const document = session.document;
           const revision = document.text.version;
-          const board = parseBoard(document.text.getText());
+          const board = document.read();
           const legend = await this.legends.state(
             this.workspaceFiles(document.text.uri),
             document,
@@ -534,7 +984,10 @@ export class BoardEditor
       return;
     }
     if (message.type === 'ready') {
-      await this.publish(session, panel);
+      await this.publish(session, panel, {
+        resetPanel: true,
+        refreshExternal: true,
+      });
       return;
     }
     if (message.type === 'openJson') {
@@ -555,7 +1008,7 @@ export class BoardEditor
     if (message.type !== 'intent') return;
     const viewOnly = this.isReadOnly(session.document.text.uri);
     if (viewOnly && !allowedInViewOnly.has(message.intent.type)) {
-      await this.publish(session, panel);
+      await this.publish(session, panel, { forceState: true });
       this.send(panel, {
         type: 'result',
         operationId: message.operationId,
@@ -565,7 +1018,7 @@ export class BoardEditor
     }
     // Replayed operation IDs never repeat filesystem side effects.
     if (session.seen.has(message.operationId)) {
-      await this.publish(session, panel);
+      await this.publish(session, panel, { forceState: true });
       this.send(panel, { type: 'result', operationId: message.operationId });
       return;
     }
@@ -612,7 +1065,7 @@ export class BoardEditor
       } catch (cause) {
         error = errorText(cause);
       }
-      await this.publish(session, panel);
+      await this.publish(session, panel, { forceState: !!error });
       this.send(panel, {
         type: 'result',
         operationId: message.operationId,
@@ -622,7 +1075,7 @@ export class BoardEditor
     }
     const intent = message.intent;
     await session.document.run(async () => {
-      let result: HostMessage;
+      let result: Extract<HostMessage, { type: 'result' }>;
       try {
         session.document.requireRevision(message.revision);
         const outcome = await this.intent(
@@ -648,21 +1101,28 @@ export class BoardEditor
       }
       // A native rename can dispose the original panel and reopen it at the new URI.
       if (!session.views.has(panel)) return;
-      await this.publish(session, panel);
-      if (
-        message.intent.type === 'saveType' ||
-        message.intent.type === 'saveObjectType' ||
-        message.intent.type === 'createObjectType' ||
-        message.intent.type === 'removeLegendEntries' ||
-        message.intent.type === 'importSvg' ||
-        message.intent.type === 'saveShape' ||
-        message.intent.type === 'setToolbar' ||
-        message.intent.type === 'setGridWidth' ||
-        message.intent.type === 'setHotkeys' ||
-        message.intent.type === 'setUiPreferences' ||
-        message.intent.type === 'setLegendVisibility'
-      )
-        for (const current of this.sessions.values()) this.broadcast(current);
+      if (intent.type === 'openFile' && result.error) {
+        this.clearMissingCache(
+          this.workspaceFiles(session.document.text.uri).root,
+        );
+        this.bumpSession(session);
+      }
+      const shouldBroadcast = broadcastIntents.has(intent.type);
+      if (shouldBroadcast) {
+        if (intent.type === 'setToolbar') this.shapeLibraries.invalidate();
+        this.bumpAllSessions();
+      }
+      const forceState =
+        !!result.error ||
+        (session.document.text.version === message.revision &&
+          mutationIntents.has(intent.type));
+      await this.publish(session, panel, { forceState });
+      if (shouldBroadcast) {
+        this.broadcast(session, panel);
+        for (const current of this.sessions.values()) {
+          if (current !== session) this.broadcast(current);
+        }
+      }
       this.send(panel, result);
     });
   }
@@ -685,13 +1145,14 @@ export class BoardEditor
           'Choose a board name up to 256 characters.',
         );
         await document.replace(revision, {
-          ...parseBoard(document.text.getText()),
+          ...document.read(),
           name,
         });
       } else await document.rename(revision, files, intent.name);
       return;
     }
-    const board = parseBoard(document.text.getText());
+    let cachedBoard: Board | undefined;
+    const readBoard = () => (cachedBoard ??= document.read());
     if (intent.type === 'cleanLayout') {
       await applyLayout(document, revision, intent);
       return;
@@ -806,14 +1267,17 @@ export class BoardEditor
         state.revision === intent.legendRevision,
         'The Legend changed. Try again.',
       );
-      const available = legendEntries(board, state.catalog);
+      const available = legendEntries(readBoard(), state.catalog);
       const ordered = orderEntries(intent.rows);
       invariant(
         ordered.length === available.size &&
           ordered.every((entry) => available.has(entry)),
         'The Legend entries changed. Try again.',
       );
-      await document.replace(revision, { ...board, legendOrder: intent.rows });
+      await document.replace(revision, {
+        ...readBoard(),
+        legendOrder: intent.rows,
+      });
       return;
     }
     if (
@@ -830,13 +1294,18 @@ export class BoardEditor
       const next =
         intent.type === 'convertLegendType'
           ? convertLegendType(
-              board,
+              readBoard(),
               state.catalog,
               intent.entry,
               intent.shape,
               randomUUID,
             )
-          : createLegendType(board, state.catalog, intent.sourceId, randomUUID);
+          : createLegendType(
+              readBoard(),
+              state.catalog,
+              intent.sourceId,
+              randomUUID,
+            );
       await document.replace(revision, next);
       return;
     }
@@ -856,7 +1325,7 @@ export class BoardEditor
     }
     if (intent.type === 'compactToBoard') {
       const { catalog } = await this.legends.read(files, document);
-      const selected = allObjects(board).filter((node) =>
+      const selected = allObjects(readBoard()).filter((node) =>
         intent.ids.includes(node.id),
       );
       invariant(selected.length, 'Select objects to compact.');
@@ -907,7 +1376,7 @@ export class BoardEditor
         state.revision === intent.legendRevision,
         'The Legend changed. Try again.',
       );
-      const current = parseBoard(document.text.getText());
+      const current = document.read();
       await document.replace(
         revision,
         intent.type === 'setObjectTypeLabel'
@@ -955,6 +1424,7 @@ export class BoardEditor
       return;
     }
     if (intent.type === 'editSelection') {
+      const board = readBoard();
       if (intent.edit.type === 'assignGroupType') {
         await document.replace(
           revision,
@@ -1009,7 +1479,7 @@ export class BoardEditor
     if (intent.type === 'dropFiles')
       return dropFiles(document, revision, files, intent);
     if (intent.type === 'linkFile') {
-      const objects = allObjects(board);
+      const objects = allObjects(readBoard());
       const targets = intent.ids.map((id) => {
         const target = objects.find((item) => item.id === id);
         invariant(target, 'Object no longer exists.');
@@ -1036,7 +1506,7 @@ export class BoardEditor
       );
       return;
     }
-    const node = allObjects(board).find((item) => item.id === intent.id);
+    const node = allObjects(readBoard()).find((item) => item.id === intent.id);
     invariant(node, 'Object no longer exists.');
     if (intent.type === 'openWebLink') {
       invariant(node.url, 'Object has no web link.');
@@ -1064,23 +1534,10 @@ export class BoardEditor
   }
 
   private async planningLegend(session: Session): Promise<LegendState> {
-    const board = parseBoard(session.document.text.getText());
-    if (board.legend !== undefined) {
-      try {
-        const text = JSON.stringify(board.legend);
-        return {
-          catalog: parseCatalog(text),
-          revision: createHash('sha256').update(text).digest('hex'),
-        };
-      } catch (error) {
-        return {
-          catalog: emptyCatalog(),
-          revision: 'invalid',
-          error: `Board legend: ${errorText(error)}`,
-        };
-      }
-    }
-    return this.legends.state(this.workspaceFiles(session.document.text.uri));
+    return this.legends.state(
+      this.workspaceFiles(session.document.text.uri),
+      session.document,
+    );
   }
 
   async ensureBridge(): Promise<void> {
@@ -1164,7 +1621,7 @@ export class BoardEditor
           boardHandle: session.handle,
           name: (() => {
             try {
-              return parseBoard(session.document.text.getText()).name;
+              return session.document.read().name;
             } catch {
               return '(invalid board)';
             }

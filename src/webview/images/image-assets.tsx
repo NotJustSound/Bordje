@@ -28,7 +28,8 @@ export function ImageAssetsProvider({ children }: { children: ReactNode }) {
       ) {
         revision.current = event.data.revision;
         const next = event.data.imageAssets;
-        setAssets(next && Object.keys(next).length ? next : emptyAssets);
+        if (next !== undefined)
+          setAssets(Object.keys(next).length ? next : emptyAssets);
       }
     };
     window.addEventListener('message', receive);

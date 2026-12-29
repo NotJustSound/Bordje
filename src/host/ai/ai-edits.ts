@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { allObjects, invariant, parseBoard, record } from '../../board/model';
+import { allObjects, invariant, record } from '../../board/model';
 import {
   buildAiEdit,
   planningContext,
@@ -123,7 +123,7 @@ export class BoardAiEdits {
         : readBoardSectionInputSchema.parse(input);
     const revision = this.document.text.version;
     this.document.rememberCloudRevision();
-    const board = parseBoard(this.document.text.getText());
+    const board = this.document.read();
     const legend = await this.legend();
     this.document.requireRevision(revision);
     invariant(!legend.error, legend.error ?? 'Legend is invalid.');
@@ -193,7 +193,7 @@ export class BoardAiEdits {
     const legend = await this.legend();
     this.requireRevision(revision);
     this.requireLegend(legend);
-    const board = parseBoard(this.document.text.getText());
+    const board = this.document.read();
     return {
       revision,
       legendRevision: legend.revision,
@@ -232,7 +232,7 @@ export class BoardAiEdits {
       const legend = await this.legend();
       this.requireRevision(args.revision);
       this.requireLegend(legend, args.legendRevision);
-      const before = parseBoard(this.document.text.getText());
+      const before = this.document.read();
       const { board, counts } = replaceLegend(
         before,
         legend.catalog,
@@ -277,7 +277,7 @@ export class BoardAiEdits {
       this.history.push(edit);
       if (this.history.length > 10) this.history.shift();
       this.changed();
-      const applied = parseBoard(this.document.text.getText()).legend!;
+      const applied = this.document.read().legend!;
       return {
         id: edit.id,
         status: 'applied' as const,
@@ -301,7 +301,7 @@ export class BoardAiEdits {
       revision: args.revision,
       legendRevision: legend.revision,
       anchors: inspectPlacement(
-        parseBoard(this.document.text.getText()),
+        this.document.read(),
         args.ids.map((id) =>
           this.resolveReference(id, args.revision, args.legendRevision),
         ),
@@ -350,11 +350,7 @@ export class BoardAiEdits {
     return {
       revision: args.revision,
       legendRevision: legend.revision,
-      plan: planBoardImage(
-        parseBoard(this.document.text.getText()),
-        legend.catalog,
-        args.bounds,
-      ),
+      plan: planBoardImage(this.document.read(), legend.catalog, args.bounds),
     };
   }
   async apply(
@@ -472,7 +468,7 @@ export class BoardAiEdits {
       let edit: AiEdit;
       try {
         edit = buildAiEdit(
-          parseBoard(this.document.text.getText()),
+          this.document.read(),
           legend.catalog,
           args,
           randomUUID,
@@ -534,8 +530,7 @@ export class BoardAiEdits {
         // A native save conflict can happen after the edit landed in the buffer.
         if (
           this.document.text.version !== args.revision &&
-          aiEditDiff(edit.candidate, parseBoard(this.document.text.getText()))
-            .length === 0
+          aiEditDiff(edit.candidate, this.document.read()).length === 0
         )
           recordApplied();
         throw error;
@@ -545,7 +540,7 @@ export class BoardAiEdits {
     });
   }
   setSelection(ids: string[]): void {
-    const board = parseBoard(this.document.text.getText());
+    const board = this.document.read();
     const known = new Set(
       [...allObjects(board), ...board.edges].map((n) => n.id),
     );

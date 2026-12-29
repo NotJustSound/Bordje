@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { allObjects, parseBoard } from '../board/model';
+import { allObjects } from '../board/model';
 import { editTemplate, placeTemplate } from '../board/legend/templates';
 import type { Intent } from '../board/protocol/messages';
 import { resolveVisual, type TypeCatalog } from '../board/legend/types';
@@ -27,7 +27,7 @@ export async function applyTemplateIntent(
   ensureShape: (shape: Shape) => Promise<void>,
 ): Promise<string | undefined> {
   document.requireRevision(revision);
-  const board = parseBoard(document.text.getText());
+  const board = document.read();
   if (intent.type === 'placeTemplate') {
     const next = placeTemplate(
       board,

@@ -37,11 +37,13 @@ The owner manages visibility, branch protection and the Marketplace publisher.
   Feature styles are bundled locally in the order listed by `style.css`.
 - `src/webview/standalone` hosts the same canvas in one offline HTML file.
   A browser-only build injects a local implementation of the webview message
-  API. It validates boards and embedded Legends, tracks revisions and bounded
-  Undo/Redo in memory, and downloads a copy on request. Over HTTP(S) it restores
-  one IndexedDB draft before publishing the initial board and saves committed
-  changes, including Undo/Redo. Local files skip storage. This host has no
-  workspace access or MCP bridge.
+  API. It validates boards and embedded Legends in memory without JSON
+  round-trips, caches serialized text lazily, skips redundant read-only
+  publishes, tracks revisions and bounded Undo/Redo in memory (50 entries and
+  a 32 MiB estimated-byte cap, retaining at least one undo step), and downloads
+  a copy on request. Over HTTP(S) it restores one IndexedDB draft before
+  publishing the initial board and saves committed changes, including Undo/Redo.
+  Local files skip storage. This host has no workspace access or MCP bridge.
 - `src/mcp`: stdio server connected to authenticated local extension hosts.
 - `src/cli`: explicit layout CLI; it writes results to stdout.
 - `src/test`: domain and real extension-host tests. `tests/browser`: Playwright
@@ -67,8 +69,16 @@ templates, repeated targets, structural changes or dependent resizing retain
 ordered application.
 
 The VS Code host validates webview messages and owns mutations through native document
-edits with Undo/Redo. Explicit image import creates bounded, validated immutable
-managed assets; ordinary edits never write or delete them.
+edits with Undo/Redo. `BoardDocument` caches the current text, validated board
+and embedded Legend by `TextDocument.version` and promotes pending validated
+writes without reparsing. `WorkspaceFiles` caches the workspace root realpath;
+`ImageAssetCache`, `ShapeLibraries` and `ProjectLegends` reuse stat- or
+version-verified data with watcher, write and configuration invalidation.
+`BoardEditor` shares in-flight state preparation across split views, deduplicates
+linked-file checks and per-panel message delivery, and omits unchanged
+`imageAssets` and `shapeLibrary` payloads on subsequent `state` messages.
+Explicit image import creates bounded, validated immutable managed assets;
+ordinary edits never write or delete them.
 Pasting screenshots and image files uses the same importer as the file picker.
 Pasting web images stores HTTPS links. The webview loads them automatically when
 they enter the viewport or are captured for image export, embedding

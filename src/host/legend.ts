@@ -3,7 +3,7 @@ import type { BoardDocument } from './document';
 import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as vscode from 'vscode';
-import { allObjects, invariant, parseBoard } from '../board/model';
+import { allObjects, invariant } from '../board/model';
 import {
   emptyCatalog,
   legendFilename,
@@ -21,36 +21,63 @@ import { hasFileErrorCode, WorkspaceFiles } from './files';
 
 /** Board-local definitions, with read-only compatibility for legacy workspace catalogs. */
 export class ProjectLegends {
+  private readonly legacyCache = new Map<
+    string,
+    { key: string; state: LegendState }
+  >();
+  readonly stats = { legacyReads: 0 };
+
+  invalidate(root?: string): void {
+    if (root === undefined) this.legacyCache.clear();
+    else this.legacyCache.delete(root);
+  }
+
   async read(
     files: WorkspaceFiles,
     document?: BoardDocument,
   ): Promise<LegendState> {
-    const board = document && parseBoard(document.text.getText());
-    if (board?.legend !== undefined) {
-      const text = JSON.stringify(board.legend);
-      return {
-        catalog: parseCatalog(text),
-        revision: createHash('sha256').update(text).digest('hex'),
-      };
-    }
+    const embedded = document?.readLegend();
+    if (embedded) return embedded;
     const filename = legendFilename;
     const target = await files.resolve(filename);
+    let stat: Awaited<ReturnType<typeof fs.stat>>;
     try {
-      await fs.stat(target);
+      stat = await fs.stat(target);
     } catch (error) {
-      if (hasFileErrorCode(error, 'ENOENT'))
-        return { catalog: emptyCatalog(), revision: 'missing' };
+      if (hasFileErrorCode(error, 'ENOENT')) {
+        const missing: LegendState = {
+          catalog: emptyCatalog(),
+          revision: 'missing',
+        };
+        this.legacyCache.set(files.root, { key: 'missing', state: missing });
+        return missing;
+      }
+      this.legacyCache.delete(files.root);
       throw error;
     }
     await files.requireFile(filename);
-    const legacy = await vscode.workspace.openTextDocument(
-      vscode.Uri.file(target),
+    const openDoc = vscode.workspace.textDocuments.find(
+      (doc) => doc.uri.scheme === 'file' && doc.uri.fsPath === target,
     );
+    const key = openDoc
+      ? `doc:${openDoc.version}:${openDoc.isDirty}`
+      : `fs:${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
+    const cached = this.legacyCache.get(files.root);
+    if (cached?.key === key) return cached.state;
+    this.stats.legacyReads++;
+    const legacy =
+      openDoc ??
+      (await vscode.workspace.openTextDocument(vscode.Uri.file(target)));
     const text = legacy.getText();
-    return {
+    const state: LegendState = {
       catalog: parseCatalog(text),
       revision: createHash('sha256').update(text).digest('hex'),
     };
+    this.legacyCache.set(files.root, {
+      key: `doc:${legacy.version}:${legacy.isDirty}`,
+      state,
+    });
+    return state;
   }
 
   async state(
@@ -81,11 +108,7 @@ export class ProjectLegends {
       state.revision === revision,
       'The board legend changed while you were editing. Reopen the type and try again.',
     );
-    const board = editTypes(
-      parseBoard(document.text.getText()),
-      state.catalog,
-      change,
-    );
+    const board = editTypes(document.read(), state.catalog, change);
     await document.replace(boardRevision, board);
   }
 
@@ -103,7 +126,7 @@ export class ProjectLegends {
     );
     await document.replace(
       boardRevision,
-      saveObjectType(parseBoard(document.text.getText()), state.catalog, id),
+      saveObjectType(document.read(), state.catalog, id),
     );
   }
 
@@ -122,13 +145,7 @@ export class ProjectLegends {
     );
     await document.replace(
       boardRevision,
-      createObjectType(
-        parseBoard(document.text.getText()),
-        state.catalog,
-        id,
-        name,
-        randomUUID,
-      ),
+      createObjectType(document.read(), state.catalog, id, name, randomUUID),
     );
   }
 
@@ -154,7 +171,7 @@ export async function applyTypeIntent(
   catalog: TypeCatalog,
   intent: Extract<Intent, { type: 'addTypedObject' | 'assignType' }>,
 ): Promise<string | undefined> {
-  const board = parseBoard(document.text.getText());
+  const board = document.read();
   const type = catalog.types.find((item) => item.id === intent.typeId);
   invariant(
     intent.typeId === undefined || type,
