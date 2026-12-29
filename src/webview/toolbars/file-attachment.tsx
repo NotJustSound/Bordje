@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { hasWorkspace } from '../vscode-api';
 import type { CanvasObject } from '../../board/model';
 import type { Intent } from '../../board/protocol/messages';
@@ -14,6 +15,11 @@ export function FileAttachment({
   send(intent: Intent): void;
   close(): void;
 }) {
+  const lineInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    lineInput.current?.focus({ preventScroll: true });
+    lineInput.current?.select();
+  }, []);
   return (
     <div className="object-links">
       <p className="linked-path">{object.file}</p>
@@ -40,6 +46,7 @@ export function FileAttachment({
         <label>
           Line
           <input
+            ref={lineInput}
             type="number"
             name="line"
             min={1}

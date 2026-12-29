@@ -16,10 +16,38 @@ const basicHotkeys = [
 const directions = ['left', 'right', 'up', 'down'] as const;
 type Direction = (typeof directions)[number];
 type DirectionalAction =
-  'move' | 'moveFast' | 'sibling' | 'connected' | 'navigate';
+  | 'move'
+  | 'moveFast'
+  | 'sibling'
+  | 'connected'
+  | 'navigate'
+  | 'selectConnection';
+const toolbarSlots = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+type ToolbarSlot = (typeof toolbarSlots)[number];
+type ToolbarSlotAction = `addToolbar.${ToolbarSlot}`;
 export type HotkeyAction =
-  (typeof basicHotkeys)[number][0] | `${DirectionalAction}.${Direction}`;
+  | (typeof basicHotkeys)[number][0]
+  | `${DirectionalAction}.${Direction}`
+  | ToolbarSlotAction;
 export type Hotkeys = Record<HotkeyAction, string>;
+const jikl: Record<Direction, string> = {
+  left: 'j',
+  right: 'l',
+  up: 'i',
+  down: 'k',
+};
+const arrow = (d: Direction) => `Arrow${d[0].toUpperCase()}${d.slice(1)}`;
+const directionalBindings: Record<
+  DirectionalAction,
+  (direction: Direction) => string
+> = {
+  move: (d) => arrow(d),
+  moveFast: (d) => `Shift+${arrow(d)}`,
+  sibling: (d) => `h ${arrow(d)}, h ${jikl[d]}, Alt+Shift+${arrow(d)}`,
+  connected: (d) => `c ${arrow(d)}, c ${jikl[d]}, Mod+Shift+${arrow(d)}`,
+  navigate: (d) => `n ${arrow(d)}, n ${jikl[d]}, Alt+${arrow(d)}`,
+  selectConnection: (d) => `r ${arrow(d)}, r ${jikl[d]}`,
+};
 export const hotkeyCatalog: {
   id: HotkeyAction;
   label: string;
@@ -27,7 +55,14 @@ export const hotkeyCatalog: {
 }[] = [
   ...basicHotkeys.map(([id, label, binding]) => ({ id, label, binding })),
   ...(
-    ['move', 'moveFast', 'sibling', 'connected', 'navigate'] as const
+    [
+      'move',
+      'moveFast',
+      'sibling',
+      'connected',
+      'navigate',
+      'selectConnection',
+    ] as const
   ).flatMap((action) =>
     directions.map((direction) => ({
       id: `${action}.${direction}` as HotkeyAction,
@@ -38,19 +73,17 @@ export const hotkeyCatalog: {
           sibling: 'Add touching object',
           connected: 'Add connected object',
           navigate: 'Select nearby object',
+          selectConnection: 'Select connection',
         }[action]
       } ${direction}`,
-      binding: `${
-        {
-          move: '',
-          moveFast: 'Shift+',
-          sibling: 'h ',
-          connected: 'c ',
-          navigate: 'n ',
-        }[action]
-      }Arrow${direction[0].toUpperCase()}${direction.slice(1)}`,
+      binding: directionalBindings[action](direction),
     })),
   ),
+  ...toolbarSlots.map((slot) => ({
+    id: `addToolbar.${slot}` as HotkeyAction,
+    label: `Add toolbar item ${slot}`,
+    binding: `a ${slot === 10 ? 0 : slot}`,
+  })),
 ];
 export const defaultHotkeys = Object.fromEntries(
   hotkeyCatalog.map(({ id, binding }) => [id, binding]),

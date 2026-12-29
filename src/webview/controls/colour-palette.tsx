@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   palette,
   paletteShade,
@@ -27,6 +27,19 @@ export function ColourPalette({
   onChange(value: string): void;
 }) {
   const customInput = useRef<HTMLInputElement>(null);
+  const paletteRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const container = paletteRef.current;
+    if (!container) return;
+    const active =
+      container.querySelector<HTMLButtonElement>(
+        '.colour-swatch[aria-pressed="true"]:not(:disabled)',
+      ) ??
+      container.querySelector<HTMLButtonElement>(
+        '.colour-swatch:not(:disabled)',
+      );
+    active?.focus({ preventScroll: true });
+  }, []);
   const { resolve, reference } = useThemeColours();
   const parsed = paletteShade(reference(value));
   const custom = useRef({ base: value, emitted: value, shade: 50 });
@@ -40,7 +53,33 @@ export function ColourPalette({
     .padStart(2, '0');
   return (
     <div className="colour-picker">
-      <div className="colour-palette" role="group" aria-label="Colour scheme">
+      <div
+        ref={paletteRef}
+        className="colour-palette"
+        role="group"
+        aria-label="Colour scheme"
+        onKeyDown={(event) => {
+          if (
+            !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(
+              event.key,
+            )
+          )
+            return;
+          const swatches = Array.from(
+            event.currentTarget.querySelectorAll<HTMLButtonElement>(
+              '.colour-swatch:not(:disabled)',
+            ),
+          );
+          const index = swatches.indexOf(
+            document.activeElement as HTMLButtonElement,
+          );
+          if (index < 0 || !swatches.length) return;
+          event.preventDefault();
+          const step =
+            event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+          swatches[(index + step + swatches.length) % swatches.length].focus();
+        }}
+      >
         <button
           className="colour-swatch colour-custom"
           type="button"

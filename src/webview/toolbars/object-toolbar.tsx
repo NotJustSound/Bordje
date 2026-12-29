@@ -2,10 +2,12 @@ import { hasWorkspace } from '../vscode-api';
 import { ColourButton } from '../controls/colour-button';
 import {
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useInternalNode, useStore, useStoreApi } from '@xyflow/react';
@@ -62,6 +64,10 @@ export function Icon({ path }: { path: string }) {
   );
 }
 
+export interface ToolbarHotkeyHandle {
+  handleHotkey(stroke: string): boolean;
+}
+
 export function ObjectToolbar({
   definition,
   template,
@@ -77,6 +83,8 @@ export function ObjectToolbar({
   children,
   linkGroup,
   unlinkGroup,
+  hotkeyRef,
+  returnFocus,
 }: {
   definition?: ObjectType;
   template?: BoardTemplate;
@@ -92,9 +100,15 @@ export function ObjectToolbar({
   children: ReactNode;
   linkGroup(): void;
   unlinkGroup?: () => void;
+  hotkeyRef?: RefObject<ToolbarHotkeyHandle | null>;
+  returnFocus?: () => void;
 }) {
   const { node: object, visual } = items[0];
   const toolbar = useRef<HTMLDivElement>(null);
+  const shapeTriggerRef = useRef<HTMLButtonElement>(null);
+  const alignTriggerRef = useRef<HTMLButtonElement>(null);
+  const textSizeInputRef = useRef<HTMLInputElement>(null);
+  const typeLabelInputRef = useRef<HTMLInputElement>(null);
   const node = useInternalNode(object.id);
   const transform = useStore((state) => state.transform);
   const canvasElement = useStore((state) => state.domNode);
@@ -305,6 +319,129 @@ export function ObjectToolbar({
     document.addEventListener('pointerdown', dismiss);
     return () => document.removeEventListener('pointerdown', dismiss);
   }, [popup]);
+  const closePopup = () => {
+    setPopup(undefined);
+    returnFocus?.();
+  };
+  useImperativeHandle(hotkeyRef, () => ({
+    handleHotkey(stroke: string) {
+      if (disabled) return false;
+      const key = stroke.toLowerCase();
+      if (key === 's') {
+        if (group && !colourable.length) {
+          setPopup(popup === 'style' ? undefined : 'style');
+          return true;
+        }
+        if (shapeTriggerRef.current && !shapeTriggerRef.current.disabled) {
+          shapeTriggerRef.current.click();
+          return true;
+        }
+        return false;
+      }
+      if (key === 'p') {
+        if (group && !colourable.length) {
+          setPopup(popup === 'fill' ? undefined : 'fill');
+          return true;
+        }
+        if (colourable.length && !(definition && legend.error)) {
+          setPopup(popup === 'colour' ? undefined : 'colour');
+          return true;
+        }
+        return false;
+      }
+      if (key === 'o' && groups.length) {
+        setPopup(popup === 'outline' ? undefined : 'outline');
+        return true;
+      }
+      if (key === 'd' && nameable.length) {
+        update({ displayName: displayMixed || !showName }, nameable);
+        return true;
+      }
+      if (key === 't') {
+        if (typeLabelInputRef.current && !typeLabelInputRef.current.disabled) {
+          typeLabelInputRef.current.focus();
+          typeLabelInputRef.current.select();
+          return true;
+        }
+        const select = toolbar.current?.querySelector<HTMLSelectElement>(
+          'select[aria-label="Object type"]:not(:disabled), select[aria-label="Group type"]:not(:disabled)',
+        );
+        if (select) {
+          select.focus();
+          return true;
+        }
+        return false;
+      }
+      if (stroke === 'Shift+t') {
+        const save = toolbar.current?.querySelector<HTMLButtonElement>(
+          'button[data-save-type]:not(:disabled)',
+        );
+        if (save) {
+          save.click();
+          return true;
+        }
+        return false;
+      }
+      if (key === 'l') {
+        if (alignTriggerRef.current && !alignTriggerRef.current.disabled) {
+          alignTriggerRef.current.click();
+          return true;
+        }
+        return false;
+      }
+      if (key === 'z') {
+        if (textSizeInputRef.current && !textSizeInputRef.current.disabled) {
+          textSizeInputRef.current.focus();
+          textSizeInputRef.current.select();
+          return true;
+        }
+        return false;
+      }
+      if (key === 'b' || stroke === 'Mod+b') {
+        update({ bold: mixed('bold') || !visual.bold });
+        return true;
+      }
+      if (key === 'i' || stroke === 'Mod+i') {
+        update({ italic: mixed('italic') || !visual.italic });
+        return true;
+      }
+      if (key === 'u' || stroke === 'Mod+u') {
+        update({ underline: mixed('underline') || !visual.underline });
+        return true;
+      }
+      if (key === 'w') {
+        setPopup(popup === 'width' ? undefined : 'width');
+        return true;
+      }
+      if (key === 'v') {
+        setPopup(popup === 'height' ? undefined : 'height');
+        return true;
+      }
+      if (key === 'f' && !multiple && (hasWorkspace || object.file)) {
+        if (object.file) setPopup(popup === 'link' ? undefined : 'link');
+        else {
+          setPopup(undefined);
+          send({ type: 'linkFile', ids: [object.id] });
+        }
+        return true;
+      }
+      if (key === 'e') {
+        setPopup(popup === 'icon' ? undefined : 'icon');
+        return true;
+      }
+      if (key === 'm') {
+        const comment = toolbar.current?.querySelector<HTMLButtonElement>(
+          '.object-comment-button:not(:disabled)',
+        );
+        if (comment) {
+          comment.click();
+          return true;
+        }
+        return false;
+      }
+      return false;
+    },
+  }));
   return createPortal(
     <div
       ref={toolbar}
@@ -317,7 +454,7 @@ export function ObjectToolbar({
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === 'Escape') setPopup(undefined);
+        if (e.key === 'Escape') closePopup();
       }}
     >
       {tabs}
@@ -364,6 +501,7 @@ export function ObjectToolbar({
         {(!group || colourable.length > 0) && (
           <>
             <ShapePicker
+              triggerRef={shapeTriggerRef}
               label="Object shape"
               value={ordinary[0]?.visual.shape ?? visual.shape}
               varied={mixed('shape', ordinary)}
@@ -379,7 +517,7 @@ export function ObjectToolbar({
               mixedColour={mixed('fill', colourable)}
 
               aria-label="Object colour"
-              title="Colour"
+              title="Colour (P)"
               aria-expanded={popup === 'colour'}
               disabled={
                 disabled ||
@@ -397,7 +535,9 @@ export function ObjectToolbar({
           className="object-type-name-toggle"
           aria-label="Object display type name"
           title={
-            visual.displayName === false ? 'Show type name' : 'Hide type name'
+            (visual.displayName === false
+              ? 'Show type name'
+              : 'Hide type name') + ' (D)'
           }
           aria-pressed={displayMixed ? 'mixed' : showName}
           disabled={disabled || !nameable.length}
@@ -414,6 +554,7 @@ export function ObjectToolbar({
           ordinary.length === items.length &&
           ordinary.every(({ node }) => !node.typeId) && (
             <input
+              ref={typeLabelInputRef}
               className="bulk-type-label"
               aria-label="Type label"
               data-mixed={labelMixed || undefined}
@@ -494,9 +635,10 @@ export function ObjectToolbar({
           <>
             <div className="object-type-combo">
               <input
+                ref={typeLabelInputRef}
                 type="text"
                 aria-label="Type label"
-                title="Edit type label"
+                title="Edit type label (T)"
                 placeholder="Untyped"
                 value={label}
                 maxLength={80}
@@ -640,12 +782,16 @@ export function ObjectToolbar({
         )}
         <span className="object-toolbar-divider" />
         <TextAlignmentPicker
+          triggerRef={alignTriggerRef}
+          onClose={returnFocus}
           label="Object text alignment"
           value={mixed('textAlign') ? undefined : visual.textAlign}
           disabled={disabled}
           onChange={(textAlign) => update({ textAlign })}
         />
         <TextSizePicker
+          inputRef={textSizeInputRef}
+          onDone={returnFocus}
           label="Object text size"
           value={
             mixed('textSize') ? undefined : textSizePixels(visual.textSize)
@@ -665,7 +811,7 @@ export function ObjectToolbar({
             key={axis}
             type="button"
             aria-label={`${axis === 'width' ? 'Width' : 'Height'} settings`}
-            title={`${axis === 'width' ? 'Width' : 'Height'} settings`}
+            title={`${axis === 'width' ? 'Width' : 'Height'} settings (${axis === 'width' ? 'W' : 'V'})`}
             data-mixed={
               dimensionMixed(axis) ||
               mixed(axis === 'width' ? 'widthMode' : 'heightMode', ordinary) ||
@@ -689,7 +835,7 @@ export function ObjectToolbar({
           <button
             type="button"
             aria-label={object.file ? 'File attachment' : 'Attach file'}
-            title={object.file ? 'File attachment' : 'Attach file'}
+            title={(object.file ? 'File attachment' : 'Attach file') + ' (F)'}
             aria-expanded={object.file ? popup === 'link' : undefined}
             disabled={disabled}
             onClick={() => {
@@ -707,7 +853,7 @@ export function ObjectToolbar({
           type="button"
           data-mixed={iconMixed || undefined}
           aria-label="Icon"
-          title="Icon"
+          title="Icon (E)"
           aria-expanded={popup === 'icon'}
           disabled={disabled}
           onClick={() => setPopup(popup === 'icon' ? undefined : 'icon')}
@@ -743,6 +889,7 @@ export function ObjectToolbar({
                 value={visual.icon ?? definition?.icon ?? ''}
                 disabled={disabled}
                 change={(icon) => update({ icon })}
+                onDone={closePopup}
               />
             )}
             {(popup === 'width' || popup === 'height') && (
@@ -767,6 +914,7 @@ export function ObjectToolbar({
                     update(changes, ordinary);
                   else update(changes);
                 }}
+                close={closePopup}
               />
             )}
             {popup === 'colour' && (

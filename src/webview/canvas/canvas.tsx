@@ -36,7 +36,16 @@ import {
 } from '../../board/protocol/hotkeys';
 import { HotkeySettingsEditor } from '../settings/hotkey-settings';
 import { ViewportPortal } from './portal-roots';
-import { ObjectToolbar } from '../toolbars/object-toolbar';
+import {
+  ObjectToolbar,
+  type ToolbarHotkeyHandle,
+} from '../toolbars/object-toolbar';
+import {
+  directionalConnections,
+  navigateFromEdge,
+  navigateObjects,
+} from './keyboard-navigation';
+import { isShape } from '../../board/rendering/shapes';
 import { textSizePixels } from '../../board/rendering/text-formatting';
 import { RelationshipToolbar } from '../toolbars/relationship-toolbar';
 import { decodeImportedImage } from '../images/image-assets';
@@ -430,6 +439,24 @@ export function Canvas() {
   const pendingTextEdit = useRef<string | true | undefined>(undefined);
   const pendingSelection = useRef<string[] | undefined>(undefined);
   const keyboardNodes = useRef<ObjectNode[] | undefined>(undefined);
+  const connectionCycle = useRef<
+    | { anchorId: string; side: Side; edgeIds: string[]; index: number }
+    | undefined
+  >(undefined);
+  const objectToolbarRef = useRef<ToolbarHotkeyHandle>(null);
+  const relationshipToolbarRef = useRef<ToolbarHotkeyHandle>(null);
+  const wasEditing = useRef(false);
+  const returnCanvasFocus = () =>
+    canvasElement.current?.focus({ preventScroll: true });
+  useEffect(() => {
+    if (
+      wasEditing.current &&
+      !editing &&
+      (!document.activeElement || document.activeElement === document.body)
+    )
+      canvasElement.current?.focus({ preventScroll: true });
+    wasEditing.current = !!editing;
+  }, [editing]);
   const received = useRef(false);
   const flow = useReactFlow<ObjectNode, ConnectorEdge>();
   const flowStore = useStoreApi<ObjectNode, ConnectorEdge>();
@@ -1568,11 +1595,18 @@ export function Canvas() {
             return;
           }
           const canvasFocused = !!(e.target as HTMLElement).closest('.canvas');
-          const available = bindings.filter(
-            ({ action }) =>
-              !/^(sibling|connected|navigate)\./.test(action) ||
-              (canvasFocused && selected.length === 1),
-          );
+          const available = bindings.filter(({ action }) => {
+            if (/^(sibling|connected)\./.test(action))
+              return canvasFocused && selected.length === 1;
+            if (/^navigate\./.test(action)) return canvasFocused;
+            if (/^selectConnection\./.test(action))
+              return (
+                canvasFocused &&
+                (selected.length === 1 || selectedEdges.length === 1)
+              );
+            if (/^addToolbar\./.test(action)) return canvasFocused;
+            return true;
+          });
           const match = matchHotkey(
             available,
             eventStroke(e),
@@ -1598,7 +1632,19 @@ export function Canvas() {
             return;
           }
           const action = match.action;
-          if (!action) return;
+          if (!action) {
+            if (canvasFocused && showToolbar && !e.repeat) {
+              const handle =
+                activeTab === 'objects'
+                  ? objectToolbarRef.current
+                  : relationshipToolbarRef.current;
+              if (handle?.handleHotkey(eventStroke(e))) {
+                e.preventDefault();
+                e.stopPropagation();
+              }
+            }
+            return;
+          }
           // Native paste exposes clipboard files and HTML even when the text is empty.
           if (
             action === 'paste' &&
@@ -1614,49 +1660,93 @@ export function Canvas() {
             e.stopPropagation();
           }
           const [kind, direction] = action.split('.');
+          if (kind === 'addToolbar') {
+            if (e.repeat) return;
+            const slot = Number(direction) - 1;
+            const shape = shapeLibrary.toolbar.filter(isShape)[slot];
+            if (shape) add(shape);
+            return;
+          }
           const side = (
             { left: 'left', right: 'right', up: 'top', down: 'bottom' } as const
           )[direction as 'left' | 'right' | 'up' | 'down'];
           if (
             kind === 'sibling' ||
             kind === 'connected' ||
-            kind === 'navigate'
+            kind === 'navigate' ||
+            kind === 'selectConnection'
           ) {
             if (e.repeat) return;
+            if (kind === 'selectConnection') {
+              const cycle = connectionCycle.current;
+              if (
+                selectedEdges.length === 1 &&
+                cycle &&
+                cycle.side === side &&
+                cycle.edgeIds[cycle.index] === selectedEdges[0].id
+              ) {
+                const index = (cycle.index + 1) % cycle.edgeIds.length;
+                cycle.index = index;
+                const nextEdgeId = cycle.edgeIds[index];
+                setEdges((items) =>
+                  items.map((item) => ({
+                    ...item,
+                    selected: item.id === nextEdgeId,
+                  })),
+                );
+                return;
+              }
+              if (selected.length === 1) {
+                const edgeIds = directionalConnections(
+                  nodes,
+                  edges,
+                  selected[0].id,
+                  side,
+                );
+                if (edgeIds.length) {
+                  connectionCycle.current = {
+                    anchorId: selected[0].id,
+                    side,
+                    edgeIds,
+                    index: 0,
+                  };
+                  setNodes((items) =>
+                    items.map((item) => ({ ...item, selected: false })),
+                  );
+                  setEdges((items) =>
+                    items.map((item) => ({
+                      ...item,
+                      selected: item.id === edgeIds[0],
+                    })),
+                  );
+                }
+              }
+              return;
+            }
+            connectionCycle.current = undefined;
             const source = selected[0];
             if (kind === 'navigate') {
-              const center = (node: ObjectNode) => ({
-                x: node.position.x + node.data.visual.width / 2,
-                y: node.position.y + node.data.visual.height / 2,
-              });
-              const origin = center(source);
-              const candidates = nodes
-                .filter((node) => !node.hidden && node.id !== source.id)
-                .map((node) => {
-                  const point = center(node);
-                  const dx = point.x - origin.x;
-                  const dy = point.y - origin.y;
-                  const forward =
-                    side === 'right'
-                      ? dx
-                      : side === 'left'
-                        ? -dx
-                        : side === 'bottom'
-                          ? dy
-                          : -dy;
-                  const across =
-                    side === 'right' || side === 'left'
-                      ? Math.abs(dy)
-                      : Math.abs(dx);
-                  return {
-                    node,
-                    forward,
-                    score: Math.hypot(dx, dy) + across,
-                  };
-                })
-                .filter((candidate) => candidate.forward > 0)
-                .sort((a, b) => a.score - b.score);
-              const next = candidates[0]?.node;
+              const childrenById = new Map<string, string[]>();
+              for (const [childId, parentId] of canvasIndex.parentById) {
+                const list = childrenById.get(parentId) ?? [];
+                list.push(childId);
+                childrenById.set(parentId, list);
+              }
+              const nextId =
+                selectedEdges.length === 1 && !selected.length
+                  ? navigateFromEdge(nodes, selectedEdges[0], side)
+                  : navigateObjects(
+                      nodes,
+                      edges,
+                      canvasIndex.parentById,
+                      childrenById,
+                      source?.id,
+                      side,
+                      canvasCenter(),
+                    );
+              const next = nextId
+                ? nodes.find((node) => node.id === nextId)
+                : undefined;
               if (next) {
                 setNodes((items) =>
                   items.map((item) => ({
@@ -1667,8 +1757,11 @@ export function Canvas() {
                 setEdges((items) =>
                   items.map((item) => ({ ...item, selected: false })),
                 );
-                const point = center(next);
-                void flow.setCenter(point.x, point.y, { duration: 200 });
+                void flow.setCenter(
+                  next.position.x + next.data.visual.width / 2,
+                  next.position.y + next.data.visual.height / 2,
+                  { duration: 200 },
+                );
               }
             } else {
               window.dispatchEvent(
@@ -1683,6 +1776,7 @@ export function Canvas() {
             }
             return;
           }
+          connectionCycle.current = undefined;
           if (action === 'copy' || action === 'copySelection') {
             if (action === 'copy' || selected.length || selectedEdges.length)
               copyContext(
@@ -1701,8 +1795,15 @@ export function Canvas() {
             setNodes((ns) => ns.map((n) => ({ ...n, selected: true })));
           } else if (action === 'delete') {
             remove();
-          } else if (action === 'editText' && object && selected.length === 1) {
-            setEditing(object.id);
+          } else if (action === 'editText') {
+            if (object && selected.length === 1 && !selectedEdges.length)
+              setEditing(object.id);
+            else if (
+              connector &&
+              selectedEdges.length === 1 &&
+              !selected.length
+            )
+              setEditing(connector.id);
           } else if (action === 'cancel') {
             enteredGroup.current = undefined;
             lastClickedGroup.current = undefined;
@@ -2707,6 +2808,8 @@ export function Canvas() {
             </CanvasFlow>
             {object && showToolbar && activeTab === 'objects' && (
               <ObjectToolbar
+                hotkeyRef={objectToolbarRef}
+                returnFocus={returnCanvasFocus}
                 linkGroup={linkGroup}
                 unlinkGroup={hasLinkedGroup ? unlinkGroup : undefined}
                 key={selectionKey}
@@ -2730,6 +2833,7 @@ export function Canvas() {
                     id={object.id}
                     comment={object.comment ?? ''}
                     readOnly={readOnly}
+                    onClose={returnCanvasFocus}
                     selected
                   />
                 )}
@@ -2737,6 +2841,8 @@ export function Canvas() {
             )}
             {connector && showToolbar && activeTab === 'relationships' && (
               <RelationshipToolbar
+                hotkeyRef={relationshipToolbarRef}
+                returnFocus={returnCanvasFocus}
                 key={selectionKey}
                 tabs={tabs}
                 items={selectedEdges.map((edge, index) => ({

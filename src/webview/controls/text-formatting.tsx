@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
   isNumericTextSize,
   legacyTextSizes,
@@ -25,15 +25,29 @@ export function TextAlignmentPicker({
   value,
   disabled,
   onChange,
+  triggerRef,
+  onClose,
 }: {
   label: string;
   value: TextAlignment | undefined;
   disabled: boolean;
   onChange(alignment: TextAlignment): void;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
+  onClose?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [above, setAbove] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const localTrigger = useRef<HTMLButtonElement>(null);
+  const trigger = triggerRef ?? localTrigger;
+  const optionsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open || disabled) return;
+    const target =
+      optionsRef.current?.querySelector<HTMLButtonElement>(
+        'button[aria-pressed="true"]',
+      ) ?? optionsRef.current?.querySelector<HTMLButtonElement>('button');
+    target?.focus({ preventScroll: true });
+  }, [open, disabled]);
   return (
     <div
       className="text-alignment-picker"
@@ -44,7 +58,8 @@ export function TextAlignmentPicker({
         if (event.key === 'Escape' && open) {
           event.stopPropagation();
           setOpen(false);
-          trigger.current?.focus();
+          if (onClose) onClose();
+          else trigger.current?.focus();
         }
       }}
     >
@@ -70,9 +85,23 @@ export function TextAlignmentPicker({
       </button>
       {open && !disabled && (
         <div
+          ref={optionsRef}
           className={`text-alignment-options${above ? ' above' : ''}`}
           role="group"
           aria-label="Alignment options"
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            const buttons = Array.from(
+              event.currentTarget.querySelectorAll<HTMLButtonElement>('button'),
+            );
+            const index = buttons.indexOf(
+              document.activeElement as HTMLButtonElement,
+            );
+            if (index < 0 || !buttons.length) return;
+            event.preventDefault();
+            const step = event.key === 'ArrowRight' ? 1 : -1;
+            buttons[(index + step + buttons.length) % buttons.length].focus();
+          }}
         >
           {textAlignments.map((alignment) => {
             const name = `Align ${alignment}`;
@@ -85,9 +114,10 @@ export function TextAlignmentPicker({
                 title={name}
                 aria-pressed={value === alignment}
                 onClick={() => {
-                  trigger.current?.focus();
                   setOpen(false);
                   if (value !== alignment) onChange(alignment);
+                  if (onClose) onClose();
+                  else trigger.current?.focus();
                 }}
               >
                 <AlignmentIcon alignment={alignment} />
@@ -107,11 +137,15 @@ export function TextSizePicker({
   value,
   disabled,
   onChange,
+  inputRef,
+  onDone,
 }: {
   label: string;
   value: number | undefined;
   disabled: boolean;
   onChange(size: number): void;
+  inputRef?: RefObject<HTMLInputElement | null>;
+  onDone?: () => void;
 }) {
   const current = value === undefined ? '' : String(value);
   const [draft, setDraft] = useState(current);
@@ -127,6 +161,7 @@ export function TextSizePicker({
   return (
     <div className="text-size-picker">
       <input
+        ref={inputRef}
         type="text"
         inputMode="numeric"
         aria-label={label}
@@ -142,8 +177,12 @@ export function TextSizePicker({
           if (event.key === 'Enter') {
             event.preventDefault();
             commit();
+            onDone?.();
           }
-          if (event.key === 'Escape') setDraft(current);
+          if (event.key === 'Escape') {
+            setDraft(current);
+            onDone?.();
+          }
         }}
       />
       <select

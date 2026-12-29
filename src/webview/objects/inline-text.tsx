@@ -77,7 +77,10 @@ export function InlineText({
         }}
         onKeyDown={(e) => {
           e.stopPropagation();
-          if (e.key === 'Escape') {
+          if (e.key === 'F2') {
+            e.preventDefault();
+            e.currentTarget.blur();
+          } else if (e.key === 'Escape') {
             cancelled.current = true;
             actions.edit();
           }

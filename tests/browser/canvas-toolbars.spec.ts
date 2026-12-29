@@ -1169,7 +1169,7 @@ test('hotkeys remap actions, movement and sequences and preserve text editing', 
     0,
   );
   await dialog.getByLabel('Duplicate selection', { exact: true }).fill('Mod+k');
-  await dialog.getByLabel('Move 5 units right', { exact: true }).fill('r');
+  await dialog.getByLabel('Move 5 units right', { exact: true }).fill('q');
   await dialog
     .getByLabel('Add touching object down', { exact: true })
     .fill('j ArrowDown');
@@ -1187,7 +1187,7 @@ test('hotkeys remap actions, movement and sequences and preserve text editing', 
       .at(-1);
   await expect.poll(lastBindings).toMatchObject({
     duplicate: 'Mod+k',
-    'move.right': 'r',
+    'move.right': 'q',
     'sibling.down': 'j ArrowDown',
     delete: '',
   });
@@ -1199,7 +1199,7 @@ test('hotkeys remap actions, movement and sequences and preserve text editing', 
   await page.keyboard.press('Backspace');
   expect(allObjects(host.getBoard())).toHaveLength(2);
   const x = host.getBoard().layout.objects[host.data].x;
-  await page.keyboard.press('r');
+  await page.keyboard.press('q');
   await expect
     .poll(() => host.getBoard().layout.objects[host.data].x)
     .toBe(x + 5);
@@ -1214,8 +1214,8 @@ test('hotkeys remap actions, movement and sequences and preserve text editing', 
   await page.keyboard.press('ArrowDown');
   await expect.poll(() => allObjects(host.getBoard()).length).toBe(4);
   await expect(page.locator('textarea.inline-text')).toBeFocused();
-  await page.keyboard.insertText('rj');
-  await expect(page.locator('textarea.inline-text')).toHaveValue('rj');
+  await page.keyboard.insertText('qj');
+  await expect(page.locator('textarea.inline-text')).toHaveValue('qj');
   await page.keyboard.press('Control+k');
   expect(allObjects(host.getBoard())).toHaveLength(4);
   await page.locator('.canvas').focus();
@@ -1612,7 +1612,7 @@ test('Listen records shortcuts and sequences, cancels and validates conflicts', 
   await undo.click();
   await expect(
     navigation.getByLabel('Select nearby object right', { exact: true }),
-  ).toHaveValue('n ArrowRight');
+  ).toHaveValue('n ArrowRight, n l, Alt+ArrowRight');
   await listen.click();
   await page.keyboard.press('Control+c');
   await listen.click();

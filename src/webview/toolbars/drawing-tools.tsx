@@ -122,6 +122,11 @@ export function DrawingTools({
       </>
     ),
   };
+  const shapeShortcut = new Map<ToolbarItem, number>();
+  let shapeIndex = 0;
+  for (const item of library.toolbar) {
+    if (isShape(item) && shapeIndex < 10) shapeShortcut.set(item, ++shapeIndex);
+  }
   function render(shape: ToolbarItem) {
     if (isDivider(shape))
       return (
@@ -134,6 +139,9 @@ export function DrawingTools({
       );
     if (!isShape(shape))
       return <Fragment key={shape}>{controls[shape]}</Fragment>;
+    const slot = shapeShortcut.get(shape);
+    const shortcutHint =
+      slot !== undefined ? ` Shortcut: a ${slot === 10 ? 0 : slot}.` : '';
     return (
       <button
         key={shape}
@@ -149,7 +157,7 @@ export function DrawingTools({
             add(shape);
           }
         }}
-        title={`${shapeName(shape, library.shapes)}. Choose, then click the canvas. Shift+Enter adds at center.`}
+        title={`${shapeName(shape, library.shapes)}. Choose, then click the canvas. Shift+Enter adds at center.${shortcutHint}`}
       >
         <ShapeToolIcon shape={shape} />
       </button>

@@ -108,7 +108,10 @@ export function ConnectionTextEditor({
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             event.stopPropagation();
-            if (event.key === 'Escape') {
+            if (event.key === 'F2') {
+              event.preventDefault();
+              event.currentTarget.blur();
+            } else if (event.key === 'Escape') {
               cancelled.current = true;
               finish();
             }

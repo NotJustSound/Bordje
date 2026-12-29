@@ -201,6 +201,62 @@
             "navigate.down": {
               "type": "string",
               "maxLength": 200
+            },
+            "selectConnection.left": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "selectConnection.right": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "selectConnection.up": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "selectConnection.down": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "addToolbar.1": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "addToolbar.2": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "addToolbar.3": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "addToolbar.4": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "addToolbar.5": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "addToolbar.6": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "addToolbar.7": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "addToolbar.8": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "addToolbar.9": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "addToolbar.10": {
+              "type": "string",
+              "maxLength": 200
             }
           },
           "description": "Canvas hotkeys. Configure actions in the board Settings > Hotkeys tab. Use Mod for Ctrl/Cmd, + for modifiers, spaces for two-step sequences, commas for alternatives, and an empty string to disable an action. Omitted actions retain their defaults."

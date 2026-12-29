@@ -10,11 +10,17 @@ import {
 import { SettingsEdit, useDelayedEdit } from './settings-edit';
 
 function category(id: HotkeyAction) {
-  if (id.startsWith('navigate.') || id === 'selectAll' || id === 'cancel')
+  if (
+    id.startsWith('navigate.') ||
+    id.startsWith('selectConnection.') ||
+    id === 'selectAll' ||
+    id === 'cancel'
+  )
     return 'Canvas navigation';
   if (id.startsWith('move')) return 'Move selection';
   if (id.startsWith('sibling.')) return 'Add touching objects';
   if (id.startsWith('connected.')) return 'Add connected objects';
+  if (id.startsWith('addToolbar.')) return 'Add from toolbar';
   if (id === 'copy' || id === 'copySelection' || id === 'paste')
     return 'Clipboard';
   return 'Editing';

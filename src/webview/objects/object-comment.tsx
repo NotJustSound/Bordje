@@ -8,11 +8,13 @@ export function ObjectComment({
   comment,
   selected,
   readOnly = false,
+  onClose,
 }: {
   id: string;
   comment: string;
   selected: boolean;
   readOnly?: boolean;
+  onClose?: () => void;
 }) {
   const actions = useContext(ActionsContext);
   const [open, setOpen] = useState(false);
@@ -103,7 +105,8 @@ export function ObjectComment({
                 if (event.key === 'Escape') {
                   event.preventDefault();
                   finish(true);
-                  button.current?.focus();
+                  if (onClose) onClose();
+                  else button.current?.focus();
                 }
               }}
             />
