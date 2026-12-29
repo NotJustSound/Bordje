@@ -127,21 +127,34 @@ function parseAccess(data: unknown): BoardAccess {
   };
 }
 
+export function formatCloudBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  const kib = bytes / 1024;
+  if (kib < 1024) return `${Number(kib.toFixed(1))} KiB`;
+  return `${Number((kib / 1024).toFixed(1))} MiB`;
+}
+
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    detail?: string,
+  ) {
     super(
-      (
-        {
-          401: 'Session ended. Sign in again.',
-          403: 'You only have view access to this board.',
-          404: 'Board unavailable.',
-          409: 'Board limit reached.',
-          412: 'Another version was saved.',
-          413: 'Board exceeds 1 MiB.',
-          423: 'A collaborator is editing the board. Try again shortly.',
-          400: 'Invalid board or name.',
-        } as Record<number, string>
-      )[status] ?? 'Cloud request failed.',
+      detail ||
+        ((
+          {
+            401: 'Session ended. Sign in again.',
+            403: 'You only have view access to this board.',
+            404: 'Board unavailable.',
+            409: 'Board limit reached.',
+            412: 'Another version was saved.',
+            413: 'Cloud storage limit exceeded.',
+            423: 'A collaborator is editing the board. Try again shortly.',
+            400: 'Invalid board or name.',
+          } as Record<number, string>
+        )[status] ??
+          'Cloud request failed.'),
     );
   }
 }
@@ -158,7 +171,12 @@ export class Client {
         headers: Record<string, string>;
         body?: string;
       },
-    ) => Promise<{ status: number; ok: boolean; json(): Promise<unknown> }>,
+    ) => Promise<{
+      status: number;
+      ok: boolean;
+      json(): Promise<unknown>;
+      text?(): Promise<string>;
+    }>,
     readonly dial?: import('./live').Dial,
   ) {}
   active = true;
@@ -181,7 +199,11 @@ export class Client {
     });
     if (!response.ok) {
       if (this.active && response.status === 401) this.expired();
-      throw new ApiError(response.status);
+      const detail =
+        response.status === 413 || response.status === 409
+          ? (await response.text?.().catch(() => ''))?.trim().slice(0, 200)
+          : undefined;
+      throw new ApiError(response.status, detail || undefined);
     }
     const result: unknown =
       response.status === 204 ? null : await response.json();
@@ -195,7 +217,7 @@ export class Client {
       id ? '/' + encodeURIComponent(id) : '',
       text,
       revision,
-      method === 'POST' || method === 'DELETE',
+      method === 'POST' || method === 'PUT' || method === 'DELETE',
     );
   }
   async snapshot(method: string, id = '', text?: string, revision?: string) {

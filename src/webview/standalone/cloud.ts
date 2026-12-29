@@ -661,14 +661,17 @@ export function connectLibrary(
     try {
       show(api, await api.snapshot('POST', '', serializeBoard(blankBoard())));
     } catch (error) {
-      if (!api.active || !(error instanceof ApiError) || error.status !== 409)
-        throw error;
       if (
-        !confirm(
-          'You’ve reached your cloud board limit. Create a new local board in this browser instead?',
-        )
+        !api.active ||
+        !(error instanceof ApiError) ||
+        (error.status !== 409 && error.status !== 413)
       )
-        return;
+        throw error;
+      const message =
+        error.status === 413
+          ? 'You’ve reached your cloud storage limit. Create a new local board in this browser instead?'
+          : 'You’ve reached your cloud board limit. Create a new local board in this browser instead?';
+      if (!confirm(message)) return;
       if (sync) guest();
       if (replaceDocument(undefined, true)) {
         hideGate();
@@ -693,17 +696,22 @@ export function connectLibrary(
       return sync;
     } catch (error) {
       if (!api.active) return 'local';
-      const full = error instanceof ApiError && error.status === 409;
+      const boardLimitHit = error instanceof ApiError && error.status === 409;
+      const storageLimitHit = error instanceof ApiError && error.status === 413;
+      const full = boardLimitHit || storageLimitHit;
       notice =
-        (error instanceof ApiError && error.status === 413
+        (storageLimitHit
           ? error.message
-          : full
+          : boardLimitHit
             ? 'Board limit reached.'
             : 'Cloud save failed.') + ' Browser draft only.';
       if (
         full &&
         confirm(
-          'You’ve reached your cloud board limit. Keep working on this board locally instead? Cancel to try cloud saving again on your next edit.',
+          (storageLimitHit
+            ? 'You’ve reached your cloud storage limit. '
+            : 'You’ve reached your cloud board limit. ') +
+            'Keep working on this board locally instead? Cancel to try cloud saving again on your next edit.',
         )
       )
         return 'local';

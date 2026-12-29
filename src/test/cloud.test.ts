@@ -4,7 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { Client, type BoardRole } from '../board/cloud';
+import {
+  ApiError,
+  Client,
+  formatCloudBytes,
+  type BoardRole,
+} from '../board/cloud';
 import {
   applyOperation,
   createBoard,
@@ -348,5 +353,84 @@ suite('Cloud documents', () => {
       path: '/v1/boards/' + id + '/links/' + linkId,
       body: undefined,
     });
+  });
+  test('formatCloudBytes, server 413 details, usage refresh and quota recovery in CloudStore', async () => {
+    assert.equal(formatCloudBytes(0), '0 B');
+    assert.equal(formatCloudBytes(512), '512 B');
+    assert.equal(formatCloudBytes(1536), '1.5 KiB');
+    assert.equal(formatCloudBytes(10 * 1024 * 1024), '10 MiB');
+    assert.equal(formatCloudBytes(100 * 1024 * 1024), '100 MiB');
+
+    assert.equal(new ApiError(413).message, 'Cloud storage limit exceeded.');
+    assert.equal(
+      new ApiError(413, 'Cloud storage limit reached.').message,
+      'Cloud storage limit reached.',
+    );
+
+    const id = randomUUID();
+    const initial = createBoard(randomUUID(), 'Original');
+    let revision = 'rev-1';
+    let savedBoard = initial;
+    let usageEvents = 0;
+    let rejectQuota = false;
+    const api = new Client(
+      'alice',
+      () => {},
+      () => {
+        usageEvents++;
+      },
+      async (_url, options) => {
+        if (options.method === 'PUT' && rejectQuota) {
+          return {
+            status: 413,
+            ok: false,
+            json: async () => null,
+            text: async () => 'Cloud storage limit reached.',
+          };
+        }
+        if (options.body) {
+          savedBoard = parseBoard(options.body);
+          revision = randomUUID();
+        }
+        return {
+          status: options.method === 'POST' ? 201 : 200,
+          ok: true,
+          json: async () => ({
+            boardId: id,
+            revision,
+            role: 'owner',
+            board: savedBoard,
+          }),
+        };
+      },
+    );
+    const store = new CloudStore(root, api, () => {});
+    stores.push(store);
+    await store.restore();
+    const board = await store.add(
+      await api.snapshot('POST', '', contents(initial)),
+    );
+    assert.equal(usageEvents, 1);
+
+    rejectQuota = true;
+    await board.edit(contents({ ...initial, name: 'Too large' }));
+    await board.sync();
+    assert.equal(board.blocked, true);
+    assert.equal(board.status, 'Cloud storage limit reached.');
+    assert.equal(savedBoard.name, 'Original');
+    assert.equal(board.name, 'Too large');
+
+    // Explicit discard/reload restores the preserved remote version.
+    await board.sync(() => true, true);
+    assert.equal(board.blocked, false);
+    assert.equal(board.pending, false);
+    assert.equal(board.name, 'Original');
+
+    // Successful replacement refreshes usage too.
+    rejectQuota = false;
+    await board.edit(contents({ ...initial, name: 'Updated' }));
+    await board.sync();
+    assert.equal(savedBoard.name, 'Updated');
+    assert.equal(usageEvents, 2);
   });
 });

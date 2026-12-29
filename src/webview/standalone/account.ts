@@ -1,3 +1,4 @@
+import { formatCloudBytes } from '../../board/cloud';
 import { connectLibrary } from './cloud';
 
 function signInWindow() {
@@ -92,14 +93,24 @@ export function connectAccount(bar: HTMLElement) {
   let currentProvider = '';
   let currentLogin = '';
   const usage = bar.querySelector<HTMLElement>('#usage')!;
-  const count = usage.querySelector('strong')!;
-  const meter = usage.querySelector('progress')!;
+  const count = usage.querySelector<HTMLElement>('#usage-boards')!;
+  const meter = usage.querySelector<HTMLProgressElement>(
+    '#usage-boards-meter',
+  )!;
+  const storageText = usage.querySelector<HTMLElement>('#usage-storage')!;
+  const storageMeter = usage.querySelector<HTMLProgressElement>(
+    '#usage-storage-meter',
+  )!;
+  const usageNote = usage.querySelector<HTMLElement>('#usage-note')!;
   let request = 0;
   async function refreshUsage() {
     const current = ++request;
     usage.hidden = !owner;
     meter.hidden = true;
+    storageText.hidden = true;
+    storageMeter.hidden = true;
     count.textContent = '';
+    storageText.textContent = '';
     if (!owner || !bar.getClientRects().length) return;
     count.textContent = 'Loading usage…';
     try {
@@ -110,7 +121,21 @@ export function connectAccount(bar: HTMLElement) {
         signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) throw new Error();
-      const { boards, limit } = await response.json();
+      const {
+        boards,
+        limit,
+        bytesUsed,
+        bytesLimit,
+        bytesRemaining,
+        maxBoardBytes,
+      } = (await response.json()) as {
+        boards: number;
+        limit: number;
+        bytesUsed?: number;
+        bytesLimit?: number;
+        bytesRemaining?: number;
+        maxBoardBytes?: number;
+      };
       if (current !== request) return;
       if (
         !Number.isSafeInteger(boards) ||
@@ -123,8 +148,41 @@ export function connectAccount(bar: HTMLElement) {
       meter.max = limit;
       meter.value = boards;
       meter.hidden = false;
+      if (
+        Number.isSafeInteger(bytesUsed) &&
+        bytesUsed! >= 0 &&
+        Number.isSafeInteger(bytesLimit) &&
+        bytesLimit! >= 1
+      ) {
+        const remaining =
+          Number.isSafeInteger(bytesRemaining) && bytesRemaining! >= 0
+            ? bytesRemaining!
+            : Math.max(0, bytesLimit! - bytesUsed!);
+        storageText.textContent =
+          formatCloudBytes(bytesUsed!) +
+          ' of ' +
+          formatCloudBytes(bytesLimit!) +
+          ' used · ' +
+          formatCloudBytes(remaining) +
+          ' remaining';
+        storageMeter.max = bytesLimit!;
+        storageMeter.value = Math.min(bytesUsed!, bytesLimit!);
+        storageText.hidden = false;
+        storageMeter.hidden = false;
+        if (Number.isSafeInteger(maxBoardBytes) && maxBoardBytes! >= 1)
+          usageNote.textContent =
+            'Up to ' +
+            formatCloudBytes(maxBoardBytes!) +
+            ' per board within your ' +
+            formatCloudBytes(bytesLimit!) +
+            ' allowance. Embedded images count toward storage.';
+      }
     } catch {
-      if (current === request) count.textContent = 'Cloud usage unavailable';
+      if (current === request) {
+        count.textContent = 'Cloud usage unavailable';
+        storageText.hidden = true;
+        storageMeter.hidden = true;
+      }
     }
   }
   bar.addEventListener('account-visible', () => void refreshUsage());

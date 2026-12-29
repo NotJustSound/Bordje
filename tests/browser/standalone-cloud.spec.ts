@@ -49,7 +49,22 @@ function service() {
     }
   >();
   return async (page: Page) => {
-    const session = { login: 'github:alice', fail: false, prompt: '' };
+    const encoder = new TextEncoder();
+    const boardBytes = (board: Board) =>
+      encoder.encode(JSON.stringify(board)).length;
+    const session = {
+      login: 'github:alice',
+      fail: false,
+      prompt: '',
+      bytesLimit: 100 * 1024 * 1024,
+      maxBoardBytes: 10 * 1024 * 1024,
+      baseUsedBytes: 0,
+    };
+    const usedBytes = (owner: string) =>
+      session.baseUsedBytes +
+      [...boards.values()]
+        .filter((b) => b.owner === owner)
+        .reduce((sum, b) => sum + boardBytes(b.board), 0);
     page.on('dialog', (dialog) =>
       dialog.accept(
         dialog.type() === 'prompt'
@@ -76,14 +91,20 @@ function service() {
         });
       if (req.headers()['x-bordje-account'] !== owner)
         return route.fulfill({ status: 401 });
-      if (path === '/v1/usage')
+      if (path === '/v1/usage') {
+        const bytesUsed = usedBytes(owner);
         return route.fulfill({
           json: {
             boards: [...boards.values()].filter((b) => b.owner === owner)
               .length,
             limit: 100,
+            bytesUsed,
+            bytesLimit: session.bytesLimit,
+            bytesRemaining: Math.max(0, session.bytesLimit - bytesUsed),
+            maxBoardBytes: session.maxBoardBytes,
           },
         });
+      }
       const parts = path.split('/').slice(3);
       const boardId = parts[0] || randomUUID();
       const current = boards.get(boardId);
@@ -272,6 +293,16 @@ function service() {
         return route.fulfill({ status: 204 });
       }
       const board = req.postDataJSON();
+      const nextBytes = boardBytes(board);
+      if (nextBytes > session.maxBoardBytes)
+        return route.fulfill({ status: 413, body: 'Board exceeds 10 MiB.' });
+      const targetOwner = current ? current.owner : owner;
+      const oldBytes = current ? boardBytes(current.board) : 0;
+      if (usedBytes(targetOwner) - oldBytes + nextBytes > session.bytesLimit)
+        return route.fulfill({
+          status: 413,
+          body: 'Cloud storage limit reached.',
+        });
       const revision = randomUUID();
       if (current) {
         current.board = board;
@@ -760,8 +791,14 @@ test('Account counts new, duplicated and deleted cloud boards and clears stale u
   async function check(n: number) {
     await control(page, 'Account').click();
     await expect(usage).toContainText(n + ' of 100 cloud boards');
-    await expect(usage).toContainText('1 MiB');
-    await expect(usage.locator('progress')).toHaveAttribute('value', String(n));
+    await expect(usage).toContainText('100 MiB');
+    await expect(usage).toContainText('10 MiB');
+    await expect(usage).toContainText('remaining');
+    await expect(usage.locator('#usage-boards-meter')).toHaveAttribute(
+      'value',
+      String(n),
+    );
+    await expect(usage.locator('#usage-storage-meter')).toBeVisible();
     await page.locator('.shape-manager .settings-close').click();
   }
   await check(0);
@@ -783,14 +820,67 @@ test('Account counts new, duplicated and deleted cloud boards and clears stale u
   await page.route(site + 'v1/usage', (r) =>
     r.fulfill({ json: { boards: 100, limit: 100 } }),
   );
-  await check(100);
+  await control(page, 'Account').click();
+  await expect(usage).toContainText('100 of 100 cloud boards');
+  await expect(usage.locator('#usage-boards-meter')).toHaveAttribute(
+    'value',
+    '100',
+  );
+  await expect(usage.locator('#usage-storage-meter')).toBeHidden();
+  await page.locator('.shape-manager .settings-close').click();
   await page.route(site + 'v1/usage', (r) => r.fulfill({ status: 503 }));
   await control(page, 'Account').click();
   await expect(usage).toContainText('unavailable');
-  await expect(usage.locator('progress')).toBeHidden();
+  await expect(usage.locator('#usage-boards-meter')).toBeHidden();
+  await expect(usage.locator('#usage-storage-meter')).toBeHidden();
   session.login = '';
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(usage).toBeHidden();
+});
+
+test('board larger than 1 MiB saves within pooled allowance and quota failure preserves previous version', async ({
+  page,
+}) => {
+  const session = await service()(page);
+  await page.goto(site);
+  await expect(page.locator('#sync')).toHaveText('Edits save to cloud');
+
+  // Import a >1 MiB board via local open -> save to cloud inside 100 MiB allowance.
+  const largeBoard = {
+    ...createBoard(randomUUID(), 'Over One MiB'),
+    comment: 'x'.repeat(1_200_000),
+  };
+  await open(page, serializeBoard(largeBoard));
+  await expect(title(page)).toHaveText('Over One MiB');
+  await control(page, 'Boards').click();
+  await control(page, 'Save browser draft to cloud').click();
+  await saved(page);
+  await control(page, 'Account').click();
+  await expect(page.locator('#usage')).toContainText('1.1 MiB');
+  await expect(page.locator('#usage')).toContainText('98.9 MiB remaining');
+  await page.locator('.shape-manager .settings-close').click();
+
+  // Replace with an edit that exceeds remaining allowance; previous version stays saved.
+  session.bytesLimit = 1_200_000;
+  await rename(page, 'Over quota title');
+  await expect(page.locator('#sync')).toHaveText(
+    'Cloud storage limit reached.',
+  );
+  await expect(control(page, 'Save local copy')).toBeVisible();
+  await expect(control(page, 'Reload remote')).toBeVisible();
+  await expect(control(page, 'Retry save')).toBeVisible();
+
+  // Recovery survives reload.
+  await page.reload();
+  await expect(title(page)).toHaveText('Over quota title');
+  await expect(page.locator('#sync')).toHaveText(
+    'Cloud storage limit reached.',
+  );
+
+  // Reload remote restores the preserved previous version cleanly.
+  await control(page, 'Reload remote').click();
+  await expect(title(page)).toHaveText('Over One MiB');
+  await saved(page);
 });
 
 test('private image survives failed save, recovery, duplication and local round trip', async ({

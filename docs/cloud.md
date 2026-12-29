@@ -191,11 +191,14 @@ Sign-out calls `POST /v1/logout`. Never log codes, tokens or authentication head
 ## Images
 
 Use **Import image** to add a local PNG, JPEG or WebP. The browser embeds a
-static PNG in the board. The whole upload, including base64 encoding, must fit
-in 1 MiB. If a save exceeds the limit, download a local copy before removing
-an image or replacing it with a smaller one. Each duplicate or download
-includes its own copy. Removing the object removes its bytes from the next
-saved snapshot. Other objects, templates and boards keep their own copies.
+static PNG in the board. Each individual embedded PNG must fit in 1 MiB
+(including base64 encoding), and the whole board must fit in 10 MiB and your
+account's pooled 100 MiB storage allowance. If a save exceeds a limit, the
+previous online version is preserved; download a local copy before removing
+an image, replacing it with a smaller one or freeing space in another board.
+Each duplicate or download includes its own copy. Removing the object removes
+its bytes from the next saved snapshot. Other objects, templates and boards
+keep their own copies.
 
 Paste an HTTPS image address to save just the URL. The image host controls
 availability. Showing a web image in the viewport or exporting it contacts that host. Anyone
@@ -205,13 +208,31 @@ to include its pixels.
 
 ### Storage limits
 
-The initial limits are 100 owned boards per account, 50 pending access requests
-per board, 1 MiB per upload and 256
-characters per title. Shared boards do not count toward a viewer's
-board limit. Only the latest cloud version is available. It stays
-until deleted. Confirming **Delete** removes it from the service without
-an undo option. Operational backups may retain data temporarily. Downloads,
-browser drafts and pending recovery copies on devices remain separate.
+Each account receives a pooled **100 MiB** (`104,857,600` UTF-8 bytes) storage
+allowance across all owned boards, separate from the **100 owned boards** count
+limit.
+
+Byte accounting measures the canonical UTF-8 JSON size of each owned board
+document (`JSON.stringify(board)`), including embedded base64 PNGs, nodes,
+connectors, layout, embedded Legend, comments and metadata. Server envelope fields
+(`boardId`, `revision`, `role`, `modified`) and sharing metadata are excluded.
+Shared boards count only against their owner's allowance; edits made by shared
+editors consume the owner's allowance. Replacing a board counts only its net
+size delta, duplicating adds another full copy, deleting releases its bytes
+immediately, and merging accounts checks both the 100-board and 100 MiB limits
+atomically.
+
+Remaining technical limits: **10 MiB** (`10,485,760` UTF-8 bytes) per individual
+board, **1 MiB** per individual embedded PNG data URL, 256 characters per title,
+50 pending access requests per board, and 20 active share links per board.
+If a save exceeds the 10 MiB per-board limit or the 100 MiB account allowance,
+the service rejects it with `413` while keeping the previously saved version
+intact; clients retain pending edits so you can save a local copy, reload the
+remote version or retry after freeing space. Only the latest cloud version is
+available online. It stays until deleted. Confirming **Delete** removes it from
+the service without an undo option. Operational backups may retain data
+temporarily. Downloads, browser drafts and pending recovery copies on devices
+remain separate.
 
 **Account → Delete account** asks you to confirm the displayed identity.
 Download any boards you want to keep first. Deletion removes all its cloud
@@ -292,7 +313,9 @@ must use `Cache-Control: no-store`.
   `X-Bordje-Account`. A 204 confirms revocation. A 409 means the identity
   changed or it is the last method. Refresh the session after either result.
 - `GET /v1/usage` requires the same account header as board reads. It returns
-  the current count and allowance, for example `{"boards":12,"limit":100}`.
+  the owned board count and allowance alongside pooled byte usage, remaining
+  space and the per-board technical limit, for example
+  `{"boards":12,"limit":100,"bytesUsed":5242880,"bytesLimit":104857600,"bytesRemaining":99614720,"maxBoardBytes":10485760}`.
 - `DELETE /v1/account` requires the editor Origin and `X-Bordje-Account`
   matching the live session. A 204 confirms removal of all cloud boards
   and sessions across all linked identities. A stale identity receives 401.
