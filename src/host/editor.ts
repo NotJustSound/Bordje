@@ -2,7 +2,7 @@ import { saveBoardImage } from './images/image-export';
 import { readHotkeys, saveHotkeys } from './hotkeys';
 import { compactToBoard } from './compact-board';
 import { setObjectTypeLabel, saveObjectLabel } from '../board/legend/types';
-import { isImageAssetPath } from '../board/images/assets';
+import { imageAssetsDirectory, isImageAssetPath } from '../board/images/assets';
 import {
   ImageAssetCache,
   ImageImports,
@@ -25,6 +25,7 @@ import {
   aiEditSummary,
   aiEditReceipt,
 } from './ai/ai-edits';
+import { watch, type FSWatcher } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { applyLayout } from './layout';
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -176,6 +177,7 @@ interface Session {
   seen: Set<string>;
   generation: number;
   referencedFiles: Set<string>;
+  referencedImages: Set<string>;
   prepared?: PreparedState;
   inflight?: {
     revision: number;
@@ -206,6 +208,8 @@ const mutationIntents = new Set<Intent['type']>([
   'cleanLayout',
 ]);
 
+const maxDirectoryWatchers = 64;
+
 export class BoardEditor
   implements vscode.CustomTextEditorProvider, vscode.Disposable
 {
@@ -214,6 +218,12 @@ export class BoardEditor
   private readonly images = new BoardImages();
   private readonly sessions = new Map<string, Session>();
   private readonly subscriptions: vscode.Disposable[] = [];
+  private readonly directoryWatchers = new Map<string, FSWatcher>();
+  private onDirectoryEvent: (
+    dir: string,
+    eventType: string,
+    filename: string | null,
+  ) => void = () => {};
   private readonly publications = new WeakMap<vscode.WebviewPanel, number>();
   private readonly delivered = new WeakMap<
     vscode.WebviewPanel,
@@ -433,12 +443,12 @@ export class BoardEditor
         }
         if (!deletedSingle) this.imageAssetCache.invalidate();
       }
-      if (forceMissing) {
-        this.clearMissingCache();
-        for (const files of this.workspaceFileCache.values())
-          files.invalidate();
-      }
       if (isLegend || isShapes || isImage) {
+        if (forceMissing) {
+          this.clearMissingCache();
+          for (const files of this.workspaceFileCache.values())
+            files.invalidate();
+        }
         this.bumpAllSessions();
         scheduleUpdate();
         return;
@@ -447,6 +457,36 @@ export class BoardEditor
       const affected: Session[] = [];
       for (const session of this.sessions.values()) {
         if (this.fileMatchesSession(session, uri)) {
+          this.bumpSession(session);
+          affected.push(session);
+        }
+      }
+      if (affected.length) {
+        this.clearMissingCache();
+        for (const files of this.workspaceFileCache.values())
+          files.invalidate();
+        scheduleUpdate(affected);
+      }
+    };
+    this.onDirectoryEvent = (dir, eventType, filename) => {
+      if (filename) {
+        const target = vscode.Uri.file(path.join(dir, filename));
+        handleFileEvent(target, eventType === 'rename');
+        return;
+      }
+      const isImageDir = dir.includes('bordje.assets');
+      if (isImageDir) this.imageAssetCache.invalidate();
+      const affected: Session[] = [];
+      for (const session of this.sessions.values()) {
+        const root = this.workspaceFiles(session.document.text.uri).root;
+        if (!root) continue;
+        if (root === dir) {
+          this.legends.invalidate(root);
+          this.shapeLibraries.invalidate(root);
+        }
+        if (dir === root || dir.startsWith(root + path.sep)) {
+          this.clearMissingCache(root);
+          this.workspaceFileCache.get(root)?.invalidate();
           this.bumpSession(session);
           affected.push(session);
         }
@@ -495,9 +535,57 @@ export class BoardEditor
     );
   }
 
+  private syncDirectoryWatchers(): void {
+    const desired = new Set<string>();
+    for (const session of this.sessions.values()) {
+      const root = this.workspaceFiles(session.document.text.uri).root;
+      if (!root) continue;
+      desired.add(root);
+      if (session.referencedImages.size > 0) {
+        desired.add(path.join(root, imageAssetsDirectory));
+      }
+      for (const relative of session.referencedFiles) {
+        desired.add(path.dirname(path.resolve(root, relative)));
+      }
+    }
+    for (const [dir, watcher] of this.directoryWatchers) {
+      if (!desired.has(dir)) {
+        watcher.close();
+        this.directoryWatchers.delete(dir);
+      }
+    }
+    for (const dir of desired) {
+      if (this.directoryWatchers.size >= maxDirectoryWatchers) break;
+      if (this.directoryWatchers.has(dir)) continue;
+      try {
+        const watcher = watch(
+          dir,
+          { persistent: false },
+          (eventType, filename) => {
+            this.onDirectoryEvent(
+              dir,
+              eventType,
+              filename ? String(filename) : null,
+            );
+          },
+        );
+        watcher.on('error', () => {
+          watcher.close();
+          if (this.directoryWatchers.get(dir) === watcher)
+            this.directoryWatchers.delete(dir);
+        });
+        this.directoryWatchers.set(dir, watcher);
+      } catch {
+        // Directory may not exist yet or watch limits may be reached.
+      }
+    }
+  }
+
   dispose(): void {
     this.images.dispose();
     this.imageImports.dispose();
+    for (const watcher of this.directoryWatchers.values()) watcher.close();
+    this.directoryWatchers.clear();
     for (const disposable of this.subscriptions) disposable.dispose();
     for (const session of this.sessions.values())
       for (const panel of session.views) panel.dispose();
@@ -545,6 +633,7 @@ export class BoardEditor
         seen: new Set(),
         generation: 0,
         referencedFiles: new Set(),
+        referencedImages: new Set(),
       };
       this.sessions.set(key, session);
     }
@@ -584,7 +673,10 @@ export class BoardEditor
       receive.dispose();
       visibility.dispose();
       current.views.delete(panel);
-      if (!current.views.size) this.sessions.delete(key);
+      if (!current.views.size) {
+        this.sessions.delete(key);
+        this.syncDirectoryWatchers();
+      }
     });
   }
 
@@ -632,6 +724,12 @@ export class BoardEditor
         const linkedNodes = objects.filter((node) => node.file !== undefined);
         const uniqueFiles = new Set(linkedNodes.map((node) => node.file!));
         session.referencedFiles = uniqueFiles;
+        session.referencedImages = new Set(
+          objects.flatMap((node) =>
+            isImageAssetPath(node.image) ? [node.image] : [],
+          ),
+        );
+        this.syncDirectoryWatchers();
         const missingByFile = new Map<string, boolean>();
         await Promise.all(
           [...uniqueFiles].map(async (relative) => {

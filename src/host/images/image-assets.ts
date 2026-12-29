@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import * as path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
 import {
   allObjects,
@@ -109,6 +109,7 @@ export async function imageAssetPath(
 }
 interface CachedImageAsset {
   statKey: string;
+  contentHash: string;
   bytesLength: number;
   pixels: number;
   src: string;
@@ -199,7 +200,7 @@ export async function imageAssetsWithSignature(
         bytes += cached.bytesLength;
         pixels += cached.pixels;
         result[relative] = { src: cached.src };
-        signatureParts.push(`${relative}=${statKey}`);
+        signatureParts.push(`${relative}=${cached.contentHash}`);
       } else {
         if (cache) cache.stats.reads++;
         const image = await readImage(target, stat.size);
@@ -212,14 +213,18 @@ export async function imageAssetsWithSignature(
         bytes += image.bytes.length;
         pixels += imagePixels;
         const src = `data:${image.info.mime};base64,${image.bytes.toString('base64')}`;
+        const contentHash = createHash('sha256')
+          .update(image.bytes)
+          .digest('hex');
         cache?.set(cacheKey, {
           statKey,
+          contentHash,
           bytesLength: image.bytes.length,
           pixels: imagePixels,
           src,
         });
         result[relative] = { src };
-        signatureParts.push(`${relative}=${statKey}`);
+        signatureParts.push(`${relative}=${contentHash}`);
       }
     } catch (error) {
       cache?.delete(cacheKey);

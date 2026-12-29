@@ -1,6 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import * as zlib from 'node:zlib';
 import * as vscode from 'vscode';
@@ -163,12 +164,20 @@ suite('Host edit pipeline caching and deduplication', () => {
   let prevSave: boolean | undefined;
   let prevGrid: number | undefined;
   let cfg: vscode.WorkspaceConfiguration;
+  const createdFiles: string[] = [];
 
-  setup(async () => {
+  suiteSetup(async () => {
     ws = vscode.workspace.workspaceFolders![0].uri.fsPath;
     dir = await fs.mkdtemp(path.join(ws, 'pipeline-'));
-    storage = path.join(dir, '.storage');
-    await fs.mkdir(storage, { recursive: true });
+    storage = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'bordje-pipeline-storage-'),
+    );
+    await fs.mkdir(path.join(ws, 'bordje.assets', 'images'), {
+      recursive: true,
+    });
+  });
+
+  setup(async () => {
     cfg = vscode.workspace.getConfiguration('bordje');
     prevSave = cfg.inspect<boolean>('saveOnEdit')?.globalValue;
     prevGrid = cfg.inspect<number>('gridWidth')?.globalValue;
@@ -180,13 +189,18 @@ suite('Host edit pipeline caching and deduplication', () => {
     await cfg.update('saveOnEdit', prevSave, vscode.ConfigurationTarget.Global);
     await cfg.update('gridWidth', prevGrid, vscode.ConfigurationTarget.Global);
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    for (const file of createdFiles.splice(0)) {
+      await fs.rm(file, { force: true });
+    }
+  });
+
+  suiteTeardown(async () => {
     await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(storage, { recursive: true, force: true });
     await fs.rm(path.join(ws, 'bordje.assets'), {
       recursive: true,
       force: true,
     });
-    await fs.rm(path.join(ws, 'bordje.shapes.json'), { force: true });
-    await fs.rm(path.join(ws, 'bordje.types.json'), { force: true });
   });
 
   test('BoardDocument caches validated board and Legend per version and promotes pending writes', async () => {
@@ -196,6 +210,7 @@ suite('Host edit pipeline caching and deduplication', () => {
     board.nodes.push({ id, text: 'Hello' });
     board.layout.objects[id] = defaultVisual({ x: 10, y: 20 });
     const file = path.join(dir, 'CacheTest.bordje.json');
+    createdFiles.push(file);
     await fs.writeFile(file, serializeBoard(board));
     const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
     const boardDoc = new BoardDocument(doc);
@@ -233,6 +248,7 @@ suite('Host edit pipeline caching and deduplication', () => {
     await fs.mkdir(assetsDir, { recursive: true });
     const rel = `bordje.assets/images/${randomUUID()}.png`;
     const full = path.join(ws, rel);
+    createdFiles.push(full);
     await fs.writeFile(full, makePng(32, 32, 1));
     const board: Board = createBoard(randomUUID(), 'ImgCache');
     const id = randomUUID();
@@ -285,6 +301,7 @@ suite('Host edit pipeline caching and deduplication', () => {
 
   test('ShapeLibraries and ProjectLegends cache unchanged catalogs', async () => {
     const shapesFile = path.join(ws, 'bordje.shapes.json');
+    createdFiles.push(shapesFile);
     const shape = makeCustomShape('Hex', 'M10 10 H90 V90 H10 Z');
     await fs.writeFile(
       shapesFile,
@@ -299,6 +316,7 @@ suite('Host edit pipeline caching and deduplication', () => {
     assert.equal(libs.stats.projectReads, 1);
 
     const legendFile = path.join(ws, 'bordje.types.json');
+    createdFiles.push(legendFile);
     await fs.writeFile(legendFile, JSON.stringify(emptyCatalog(), null, 2));
     const legends = new ProjectLegends();
     const l1 = await legends.read(files);
@@ -313,15 +331,18 @@ suite('Host edit pipeline caching and deduplication', () => {
       .split(path.sep)
       .join('/');
     const linkedFull = path.join(dir, 'linked.ts');
+    createdFiles.push(linkedFull);
     await fs.writeFile(linkedFull, 'export const a = 1;\n');
 
     const assetsDir = path.join(ws, 'bordje.assets', 'images');
     await fs.mkdir(assetsDir, { recursive: true });
     const imgRel = `bordje.assets/images/${randomUUID()}.png`;
+    createdFiles.push(path.join(ws, imgRel));
     await fs.writeFile(path.join(ws, imgRel), makePng(64, 64, 3));
 
     const shape = makeCustomShape('Diamond', 'M50 10 L90 50 L50 90 L10 50 Z');
     const shapesPath = path.join(ws, 'bordje.shapes.json');
+    createdFiles.push(shapesPath);
     await fs.writeFile(
       shapesPath,
       JSON.stringify({ schemaVersion: 1, shapes: [shape] }, null, 2) + '\n',
@@ -350,6 +371,7 @@ suite('Host edit pipeline caching and deduplication', () => {
       height: 64,
     };
     const boardPath = path.join(dir, 'SplitTest.bordje.json');
+    createdFiles.push(boardPath);
     await fs.writeFile(boardPath, serializeBoard(board));
     const doc = await vscode.workspace.openTextDocument(
       vscode.Uri.file(boardPath),
