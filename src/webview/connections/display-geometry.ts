@@ -1,5 +1,6 @@
 import { pathPoints } from './path-points';
 import { roundedConnectionPath } from './rounded-connection';
+import { clipPathAroundBox, type ClipBox } from './label-gap';
 import type { Position } from '../../board/model';
 
 /** One last original route and two last resolved display strings per edge. */
@@ -11,6 +12,12 @@ export function createDisplayGeometryCache() {
   let paintedShared = false;
   let fullShared = false;
   let result = { paintedPath: '', roundedFullPath: '' };
+  let clipSource: string | undefined;
+  let clipLeft = NaN;
+  let clipTop = NaN;
+  let clipRight = NaN;
+  let clipBottom = NaN;
+  let clippedResult = '';
   const round = (path: string) => roundedConnectionPath(pathPoints(path));
   return {
     points(path: string) {
@@ -50,6 +57,24 @@ export function createDisplayGeometryCache() {
         fullShared = nextFullShared;
       }
       return result;
+    },
+    clip(path: string, box: ClipBox | undefined) {
+      if (!box) return path;
+      if (
+        path !== clipSource ||
+        box.left !== clipLeft ||
+        box.top !== clipTop ||
+        box.right !== clipRight ||
+        box.bottom !== clipBottom
+      ) {
+        clipSource = path;
+        clipLeft = box.left;
+        clipTop = box.top;
+        clipRight = box.right;
+        clipBottom = box.bottom;
+        clippedResult = clipPathAroundBox(path, box);
+      }
+      return clippedResult;
     },
   };
 }

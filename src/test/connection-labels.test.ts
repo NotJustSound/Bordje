@@ -1,5 +1,8 @@
 import * as assert from 'node:assert/strict';
-import { connectionLabelDisplays } from '../webview/connections/connection-labels';
+import {
+  connectionLabelDisplays,
+  connectionLabelRegistry,
+} from '../webview/connections/connection-labels';
 import type { Position } from '../board/model';
 
 const horizontal = [
@@ -138,5 +141,72 @@ suite('Connection label ownership', () => {
     const displays = connectionLabelDisplays(routes, labels);
     assert.equal(displays.get('a'), displays.get('b'));
     assert.equal(displays.get('a')?.owner, 'a');
+  });
+
+  test('crossing bundled routes still avoid overlapping labels', () => {
+    const horizontalRun: Position[] = [
+      { x: 0, y: 0 },
+      { x: 500, y: 0 },
+    ];
+    const verticalRun: Position[] = [
+      { x: 250, y: -200 },
+      { x: 250, y: 200 },
+    ];
+    const displays = connectionLabelDisplays(
+      new Map([
+        ['a', route(horizontalRun)],
+        ['b', route(verticalRun)],
+      ]),
+      new Map([
+        ['a', label('Reads', { x: 250, y: 0 })],
+        ['b', label('Writes', { x: 250, y: 0 })],
+      ]),
+    );
+    const a = displays.get('a')!;
+    const b = displays.get('b')!;
+    assert.ok(
+      Math.abs(a.point.x - b.point.x) >= (a.width + b.width) / 2 + 4 ||
+        Math.abs(a.point.y - b.point.y) >= (a.height + b.height) / 2 + 4,
+    );
+  });
+
+  test('per-edge label subscriptions notify only affected edges and skip work with zero labels', async () => {
+    const registry = connectionLabelRegistry({});
+    let globalCalls = 0;
+    const unsubGlobal = registry.subscribe(() => {
+      globalCalls++;
+    });
+    const removeRouteA = registry.route('a', route(horizontal));
+    await Promise.resolve();
+    assert.equal(globalCalls, 0);
+
+    let aCalls = 0;
+    let bCalls = 0;
+    const unsubA = registry.subscribeEdge('a', () => {
+      aCalls++;
+    });
+    const unsubB = registry.subscribeEdge('b', () => {
+      bCalls++;
+    });
+    const removeRouteB = registry.route('b', route(horizontal, 40, false));
+    const removeLabelA = registry.label('a', label('Reads'));
+    await Promise.resolve();
+    assert.equal(aCalls, 1);
+    assert.equal(bCalls, 0);
+    assert.equal(registry.snapshotEdge('a')?.text, 'Reads');
+    assert.equal(registry.snapshotEdge('b'), undefined);
+
+    // Updating an unrelated unlabelled route must not notify edge 'a'.
+    registry.route('b', route(horizontal, 60, false));
+    await Promise.resolve();
+    assert.equal(aCalls, 1);
+    assert.equal(bCalls, 0);
+
+    removeLabelA();
+    removeRouteA();
+    removeRouteB();
+    unsubA();
+    unsubB();
+    unsubGlobal();
   });
 });

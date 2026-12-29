@@ -1078,14 +1078,20 @@ test('connector labels cut only owner bands and share equal names', async ({
     'data-label-members',
     new RegExp(ids[1]),
   );
+  await expect(page.locator('mask')).toHaveCount(0);
   for (const id of ids.slice(0, 3)) {
     const edge = page.getByTestId(`rf__edge-${id}`);
     await expect(edge.locator('.react-flow__edge-path')).toHaveAttribute(
-      'mask',
-      /label-gap/,
+      'data-label-gap',
+      /^-?\d+(\.\d+)? -?\d+(\.\d+)? \d+(\.\d+)? \d+(\.\d+)?$/,
     );
-    await expect(edge.locator('mask rect[fill="black"]')).toHaveCount(1);
+    await expect(edge.locator('.react-flow__edge-path')).not.toHaveAttribute(
+      'mask',
+    );
   }
+  await expect(
+    page.getByTestId(`rf__edge-${ids[3]}`).locator('.react-flow__edge-path'),
+  ).not.toHaveAttribute('data-label-gap');
   await expect(
     page.getByTestId(`rf__edge-${ids[3]}`).locator('.react-flow__edge-path'),
   ).not.toHaveAttribute('mask');
@@ -1110,16 +1116,11 @@ test('connector labels cut only owner bands and share equal names', async ({
     const neighbour = document.querySelector<SVGPathElement>(
       `[data-testid="rf__edge-${ids[3]}"] .react-flow__edge-path`,
     )!;
-    const gap = owner.parentElement!.querySelector<SVGRectElement>(
-      'mask rect[fill="black"]',
-    )!;
+    const [gapX] = owner.getAttribute('data-label-gap')!.split(' ').map(Number);
     const matrix = owner.getScreenCTM()!;
     return [owner, neighbour].map((path) => {
       const middle = path.getPointAtLength(path.getTotalLength() / 2);
-      const point = new DOMPoint(
-        gap.x.baseVal.value + 2,
-        middle.y,
-      ).matrixTransform(matrix);
+      const point = new DOMPoint(gapX + 2, middle.y).matrixTransform(matrix);
       return { x: point.x, y: point.y };
     });
   }, ids);
@@ -1462,4 +1463,43 @@ test('label context reset preserves manual routes and other selected labels', as
   await expect.poll(() => host.getBoard()).toEqual(before);
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
   await expect.poll(() => host.getBoard()).toEqual(expected);
+});
+
+test('selecting a short connector whose label clips its entire shaft opens the toolbar without errors', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const host = await fixture(page);
+  const id = randomUUID();
+  await host.apply({
+    type: 'transform',
+    items: [
+      { id: host.data, x: 80, y: 120 },
+      { id: host.system, x: 300, y: 120 },
+    ],
+  });
+  await host.apply({
+    type: 'addConnector',
+    edge: {
+      id,
+      source: host.data,
+      target: host.system,
+      label: 'Very long label covering shaft',
+      direction: 'forward',
+    },
+    visual: { routing: 'straight', sourceSide: 'right', targetSide: 'left' },
+  });
+  const edge = page.getByTestId(`rf__edge-${id}`);
+  await expect(edge.locator('.react-flow__edge-path')).toHaveAttribute(
+    'data-label-gap',
+    /^-?\d+(\.\d+)? -?\d+(\.\d+)? \d+(\.\d+)? \d+(\.\d+)?$/,
+  );
+  await expect(edge.locator('.react-flow__edge-path')).toHaveAttribute('d', '');
+  await edge.locator('.react-flow__edge-interaction').click({ force: true });
+  await expect(edge).toHaveClass(/selected/);
+  await expect(
+    page.getByRole('toolbar', { name: 'Relationship toolbar' }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
 });

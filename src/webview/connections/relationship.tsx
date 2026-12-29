@@ -126,7 +126,15 @@ function sharedLanes({
   const aligned = alignParallelRoutes(routes, gridSize);
   // Keep the original path (including its label placement) when no lane moved.
   for (const route of routes) {
-    if (JSON.stringify(aligned.get(route.id)) === JSON.stringify(route.points))
+    const next = aligned.get(route.id);
+    if (
+      next &&
+      next.length === route.points.length &&
+      next.every(
+        (point, i) =>
+          point.x === route.points[i].x && point.y === route.points[i].y,
+      )
+    )
       aligned.delete(route.id);
   }
   snapshots.set(routingNodes, aligned);

@@ -1,100 +1,417 @@
+import { SpatialIndex, type Bounds2D } from '../canvas/spatial-index';
+import { distanceToPolyline } from './path-points';
 import { useVisible } from '../canvas/visibility';
 import { routeIntersectsBox } from '../../board/layout/routing';
 import { connectionLabelRegistry } from './connection-labels';
 import { createDisplayGeometryCache } from './display-geometry';
 import { BaseEdge, useStoreApi, type BaseEdgeProps } from '@xyflow/react';
 import {
+  useCallback,
   useContext,
   useId,
   useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
 } from 'react';
 import { ConnectionBundlingContext } from '../settings/ui-settings';
-import { connectionBands, connectionWidth } from './connection-bands';
+import {
+  connectionBands,
+  connectionWidth,
+  type ConnectionBand,
+} from './connection-bands';
 import {
   connectionArrows,
   trimArrowShaft,
   type ArrowEnds,
+  type ArrowInsets,
   type ConnectionArrow,
 } from './connection-arrows';
 import type { Position, ConnectorMarker } from '../../board/model';
 import { roundedConnectionPaths } from './rounded-connection';
 
-function createRegistry() {
-  const routes = new Map<string, Position[]>();
-  const options = new Map<string, ArrowEnds & { cap: number }>();
-  const listeners = new Set<() => void>();
-  const compute = () => {
-    const bands = connectionBands(routes);
-    const arrows = connectionArrows(routes, bands, options);
-    const shafts = new Map(
-      [...bands].map(([id, band]) => {
-        const inset = arrows.insets.get(id);
-        const cap = options.get(id)?.cap ?? 0;
-        const points = inset
-          ? trimArrowShaft(band.points, {
-              start: inset.start ? inset.start + cap : undefined,
-              end: inset.end ? inset.end + cap : undefined,
-            })
-          : band.points;
-        // Trimming keeps interior vertices; restore their identity for corner metadata.
-        const retained = points.map(
-          (point) =>
-            band.points.find(
-              (original) => original.x === point.x && original.y === point.y,
-            ) ?? point,
-        );
-        return [id, { ...band, points: retained }] as const;
-      }),
-    );
-    return {
-      bands,
-      ...arrows,
-      painted: roundedConnectionPaths(shafts),
-      full: roundedConnectionPaths(bands),
-    };
+type BandOptions = ArrowEnds & { cap: number };
+
+export type EdgeBundleSnapshot = {
+  band?: ConnectionBand;
+  arrow?: Partial<Record<'start' | 'end', ConnectionArrow>>;
+  inset?: ArrowInsets;
+  painted?: string;
+  full?: string;
+};
+
+const emptyEdgeSnapshot: EdgeBundleSnapshot = Object.freeze({});
+const noopSubscribe = () => () => {};
+const getEmptyEdgeSnapshot = () => emptyEdgeSnapshot;
+const hitPad = (connectionWidth + 8) / 2 + 2;
+const overlapMargin = 1;
+
+function pointsBounds(points: readonly Position[], pad = 0): Bounds2D {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return {
+    left: minX - pad,
+    top: minY - pad,
+    right: maxX + pad,
+    bottom: maxY + pad,
   };
-  let snapshot = compute();
+}
+
+function boxesOverlap(a: Bounds2D, b: Bounds2D): boolean {
+  return (
+    a.right >= b.left &&
+    a.left <= b.right &&
+    a.bottom >= b.top &&
+    a.top <= b.bottom
+  );
+}
+
+function equalPoints(
+  a: readonly Position[] | undefined,
+  b: readonly Position[] | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++)
+    if (a[i].x !== b[i].x || a[i].y !== b[i].y) return false;
+  return true;
+}
+
+function equalOptions(
+  a: BandOptions | undefined,
+  b: BandOptions | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.start === b.start &&
+    a.end === b.end &&
+    a.startType === b.startType &&
+    a.endType === b.endType &&
+    a.colour === b.colour &&
+    a.strokeWidth === b.strokeWidth &&
+    a.cap === b.cap
+  );
+}
+
+function equalArrow(
+  a: ConnectionArrow | undefined,
+  b: ConnectionArrow | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (
+    a.kind !== b.kind ||
+    a.width !== b.width ||
+    a.length !== b.length ||
+    a.offset !== b.offset ||
+    a.colours.length !== b.colours.length
+  )
+    return false;
+  for (let i = 0; i < a.colours.length; i++)
+    if (a.colours[i] !== b.colours[i]) return false;
+  return true;
+}
+
+function equalEdgeSnapshot(a: EdgeBundleSnapshot, b: EdgeBundleSnapshot) {
+  if (a === b) return true;
+  if (a.painted !== b.painted || a.full !== b.full) return false;
+  if (a.inset?.start !== b.inset?.start || a.inset?.end !== b.inset?.end)
+    return false;
+  if (a.band?.bundled !== b.band?.bundled) return false;
+  if (!equalPoints(a.band?.points, b.band?.points)) return false;
+  if (
+    !equalArrow(a.arrow?.start, b.arrow?.start) ||
+    !equalArrow(a.arrow?.end, b.arrow?.end)
+  )
+    return false;
+  return true;
+}
+
+function computeBundleSubset(
+  routes: ReadonlyMap<string, Position[]>,
+  options: ReadonlyMap<string, BandOptions>,
+) {
+  const bands = connectionBands(routes);
+  const arrows = connectionArrows(routes, bands, options);
+  const shafts = new Map<string, ConnectionBand>();
+  for (const [id, band] of bands) {
+    const inset = arrows.insets.get(id);
+    const cap = options.get(id)?.cap ?? 0;
+    if (!inset || (!inset.start && !inset.end)) {
+      shafts.set(id, band);
+      continue;
+    }
+    const points = trimArrowShaft(band.points, {
+      start: inset.start ? inset.start + cap : undefined,
+      end: inset.end ? inset.end + cap : undefined,
+    });
+    // Trimming keeps interior vertices; restore their identity for corner metadata.
+    const pointByCoord = new Map<string, Position>();
+    for (let i = 0; i < band.points.length; i++) {
+      const original = band.points[i];
+      const key = `${original.x},${original.y}`;
+      if (!pointByCoord.has(key)) pointByCoord.set(key, original);
+    }
+    const retained = points.map(
+      (point) => pointByCoord.get(`${point.x},${point.y}`) ?? point,
+    );
+    shafts.set(id, { ...band, points: retained });
+  }
+  return {
+    bands,
+    arrows: arrows.arrows,
+    insets: arrows.insets,
+    painted: roundedConnectionPaths(shafts),
+    full: roundedConnectionPaths(bands),
+  };
+}
+
+export function createBandRegistry() {
+  const routes = new Map<string, Position[]>();
+  const options = new Map<string, BandOptions>();
+  const routeBounds = new Map<string, Bounds2D>();
+  const edgeSnapshots = new Map<string, EdgeBundleSnapshot>();
+  const edgeListeners = new Map<string, Set<() => void>>();
+  const dirtyIds = new Set<string>();
+  const dirtyOldBounds: Bounds2D[] = [];
+  let initialized = false;
   let queued = false;
+
+  // Picking index and hover state (shared per canvas, zero querySelectorAll).
+  const interactionPaths = new Map<
+    string,
+    { el: SVGPathElement; points: Position[]; bundled: boolean }
+  >();
+  let pickingIndex: SpatialIndex<string> | null = null;
+  let hoveredEdge: Element | null = null;
+
+  const notifyEdge = (id: string) => {
+    const listeners = edgeListeners.get(id);
+    if (listeners) for (const listener of listeners) listener();
+  };
+
+  const applySubset = (
+    targetIds: Iterable<string>,
+    subset: ReturnType<typeof computeBundleSubset>,
+  ) => {
+    const changed: string[] = [];
+    for (const id of targetIds) {
+      const prev = edgeSnapshots.get(id) ?? emptyEdgeSnapshot;
+      if (!routes.has(id)) {
+        if (edgeSnapshots.delete(id)) changed.push(id);
+        continue;
+      }
+      const next: EdgeBundleSnapshot = {
+        band: subset.bands.get(id),
+        arrow: subset.arrows.get(id),
+        inset: subset.insets.get(id),
+        painted: subset.painted.get(id),
+        full: subset.full.get(id),
+      };
+      if (equalEdgeSnapshot(prev, next)) continue;
+      edgeSnapshots.set(id, next);
+      changed.push(id);
+    }
+    for (let i = 0; i < changed.length; i++) notifyEdge(changed[i]);
+  };
+
+  const flush = () => {
+    queued = false;
+    if (!dirtyIds.size && !dirtyOldBounds.length && initialized) return;
+    const total = routes.size;
+    const useFull = !initialized || total === 0 || dirtyIds.size > total / 4;
+    let affected: Set<string> | null = null;
+    if (!useFull) {
+      const seedBoxes: Bounds2D[] = [];
+      affected = new Set<string>();
+      for (const id of dirtyIds) {
+        affected.add(id);
+        const box = routeBounds.get(id);
+        if (box) seedBoxes.push(box);
+      }
+      for (let i = 0; i < dirtyOldBounds.length; i++)
+        seedBoxes.push(dirtyOldBounds[i]);
+      const queue = seedBoxes.slice();
+      for (let i = 0; i < queue.length; i++) {
+        const box = queue[i];
+        for (const [otherId, otherBox] of routeBounds) {
+          if (affected.has(otherId)) continue;
+          if (boxesOverlap(box, otherBox)) {
+            affected.add(otherId);
+            queue.push(otherBox);
+            if (affected.size > total / 4) {
+              affected = null;
+              break;
+            }
+          }
+        }
+        if (!affected) break;
+      }
+    }
+    dirtyIds.clear();
+    dirtyOldBounds.length = 0;
+    if (!affected) {
+      const allIds = new Set<string>([
+        ...edgeSnapshots.keys(),
+        ...routes.keys(),
+      ]);
+      const subset = computeBundleSubset(routes, options);
+      initialized = true;
+      applySubset(allIds, subset);
+      return;
+    }
+    const subRoutes = new Map<string, Position[]>();
+    const subOptions = new Map<string, BandOptions>();
+    for (const id of affected) {
+      const route = routes.get(id);
+      const option = options.get(id);
+      if (route && option) {
+        subRoutes.set(id, route);
+        subOptions.set(id, option);
+      }
+    }
+    const subset = computeBundleSubset(subRoutes, subOptions);
+    applySubset(affected, subset);
+  };
+
   const publish = () => {
     if (queued) return;
     queued = true;
-    queueMicrotask(() => {
-      queued = false;
-      snapshot = compute();
-      for (const listener of listeners) listener();
-    });
+    queueMicrotask(flush);
   };
+
+  const getPickingIndex = () => {
+    if (!pickingIndex) {
+      const entries = [];
+      for (const [id, entry] of interactionPaths) {
+        if (!entry.bundled || entry.points.length === 0) continue;
+        const b = pointsBounds(entry.points, hitPad);
+        entries.push({
+          item: id,
+          minX: b.left,
+          minY: b.top,
+          maxX: b.right,
+          maxY: b.bottom,
+        });
+      }
+      pickingIndex = new SpatialIndex(entries);
+    }
+    return pickingIndex;
+  };
+
   return {
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
+    flushSync: flush,
+    subscribeEdge: (id: string, listener: () => void) => {
+      let set = edgeListeners.get(id);
+      if (!set) {
+        set = new Set();
+        edgeListeners.set(id, set);
+      }
+      set.add(listener);
       return () => {
-        listeners.delete(listener);
+        set.delete(listener);
+        if (set.size === 0) edgeListeners.delete(id);
       };
     },
-    snapshot: () => snapshot,
-    register: (
-      id: string,
-      points: Position[],
-      ends: ArrowEnds & { cap: number },
-    ) => {
-      options.set(id, ends);
-      routes.set(
-        id,
-        points.map((point) => ({ ...point })),
-      );
-      publish();
+    snapshotEdge: (id: string): EdgeBundleSnapshot =>
+      edgeSnapshots.get(id) ?? emptyEdgeSnapshot,
+    register: (id: string, points: Position[], ends: BandOptions) => {
+      const prevRoute = routes.get(id);
+      const prevOptions = options.get(id);
+      if (!equalPoints(prevRoute, points) || !equalOptions(prevOptions, ends)) {
+        const oldBox = routeBounds.get(id);
+        if (oldBox) dirtyOldBounds.push(oldBox);
+        options.set(id, ends);
+        const copied = points.map((point) => ({ x: point.x, y: point.y }));
+        routes.set(id, copied);
+        routeBounds.set(id, pointsBounds(copied, overlapMargin));
+        dirtyIds.add(id);
+        publish();
+      }
       return () => {
+        const oldBox = routeBounds.get(id);
+        if (oldBox) dirtyOldBounds.push(oldBox);
         routes.delete(id);
         options.delete(id);
+        routeBounds.delete(id);
+        dirtyIds.add(id);
         publish();
       };
     },
+    registerInteractionPath: (
+      id: string,
+      el: SVGPathElement | null,
+      points: Position[],
+      bundled: boolean,
+    ) => {
+      if (!el) {
+        if (interactionPaths.delete(id)) pickingIndex = null;
+        return;
+      }
+      const prev = interactionPaths.get(id);
+      if (
+        prev &&
+        prev.el === el &&
+        prev.points === points &&
+        prev.bundled === bundled
+      )
+        return;
+      interactionPaths.set(id, { el, points, bundled });
+      if (prev?.bundled || bundled) pickingIndex = null;
+    },
+    closestInteractionPath: (
+      currentId: string,
+      current: SVGPathElement,
+      x: number,
+      y: number,
+    ): SVGPathElement => {
+      const matrix = current.getScreenCTM();
+      if (!matrix) return current;
+      const point = new DOMPoint(x, y).matrixTransform(matrix.inverse());
+      const index = getPickingIndex();
+      const candidates = index.queryPoint(point.x, point.y);
+      if (!candidates.includes(currentId)) candidates.push(currentId);
+      const ownerSvg = current.ownerSVGElement;
+      let closest = current;
+      let distance = Infinity;
+      for (let i = 0; i < candidates.length; i++) {
+        const entry = interactionPaths.get(candidates[i]);
+        if (!entry) continue;
+        let local = point;
+        if (entry.el.ownerSVGElement !== ownerSvg) {
+          const otherMatrix = entry.el.getScreenCTM();
+          if (!otherMatrix) continue;
+          local = new DOMPoint(x, y).matrixTransform(otherMatrix.inverse());
+        }
+        if (!entry.el.isPointInStroke(local)) continue;
+        const d = distanceToPolyline(entry.points, local.x, local.y);
+        if (d < distance) {
+          closest = entry.el;
+          distance = d;
+        }
+      }
+      return closest;
+    },
+    setHoveredEdge: (edge: Element | null) => {
+      if (hoveredEdge === edge) return;
+      hoveredEdge?.classList.remove('connection-hovered');
+      hoveredEdge = edge;
+      hoveredEdge?.classList.add('connection-hovered');
+    },
   };
 }
-const registries = new WeakMap<object, ReturnType<typeof createRegistry>>();
+const registries = new WeakMap<object, ReturnType<typeof createBandRegistry>>();
 
 function ArrowMarker({ id, arrow }: { id: string; arrow: ConnectionArrow }) {
   return (
@@ -147,31 +464,6 @@ function ArrowMarker({ id, arrow }: { id: string; arrow: ConnectionArrow }) {
   );
 }
 
-function closestInteractionPath(current: SVGPathElement, x: number, y: number) {
-  const canvas = current.closest('.react-flow');
-  let closest = current;
-  let distance = Infinity;
-  for (const path of canvas?.querySelectorAll<SVGPathElement>(
-    '.react-flow__edge-interaction',
-  ) ?? []) {
-    const matrix = path.getScreenCTM();
-    if (!matrix) continue;
-    const point = new DOMPoint(x, y).matrixTransform(matrix.inverse());
-    if (!path.isPointInStroke(point)) continue;
-    const length = path.getTotalLength();
-    const steps = Math.max(1, Math.ceil(length / 4));
-    for (let i = 0; i <= steps; i++) {
-      const candidate = path.getPointAtLength((length * i) / steps);
-      const d = Math.hypot(candidate.x - point.x, candidate.y - point.y);
-      if (d < distance) {
-        closest = path;
-        distance = d;
-      }
-    }
-  }
-  return closest;
-}
-
 /** Share a display pass per canvas, leaving routing/drag coordinates untouched. */
 export function BandedEdge(
   props: BaseEdgeProps & {
@@ -194,18 +486,30 @@ export function BandedEdge(
   const store = useStoreApi();
   const markerId = useId();
   const labels = connectionLabelRegistry(store.getState);
-  const label = useSyncExternalStore(labels.subscribe, labels.snapshot).get(
-    props.id,
+  const subscribeLabel = useCallback(
+    (listener: () => void) => labels.subscribeEdge(props.id, listener),
+    [labels, props.id],
   );
+  const getLabelSnapshot = useCallback(
+    () => labels.snapshotEdge(props.id),
+    [labels, props.id],
+  );
+  const label = useSyncExternalStore(subscribeLabel, getLabelSnapshot);
   let registry = registries.get(store.getState);
   if (!registry) {
-    registry = createRegistry();
+    registry = createBandRegistry();
     registries.set(store.getState, registry);
   }
-  const { bands, arrows, insets, painted, full } = useSyncExternalStore(
-    registry.subscribe,
-    registry.snapshot,
+  const subscribeBand = useCallback(
+    (listener: () => void) =>
+      enabled ? registry.subscribeEdge(props.id, listener) : noopSubscribe(),
+    [registry, enabled, props.id],
   );
+  const getBandSnapshot = useCallback(
+    () => (enabled ? registry.snapshotEdge(props.id) : getEmptyEdgeSnapshot()),
+    [registry, enabled, props.id],
+  );
+  const edgeBundle = useSyncExternalStore(subscribeBand, getBandSnapshot);
   const colour = props.style?.stroke ?? 'var(--vscode-foreground, #b8c5d8)';
   const start = props.startType
     ? props.startType !== 'none'
@@ -239,7 +543,7 @@ export function BandedEdge(
       props.style?.strokeLinecap,
     ],
   );
-  const band = enabled ? bands.get(props.id) : undefined;
+  const band = enabled ? edgeBundle.band : undefined;
   const bundled = band?.bundled ?? false;
   const standalone =
     !enabled && customRendering
@@ -261,14 +565,14 @@ export function BandedEdge(
           ]),
         )
       : undefined;
-  const own = enabled ? arrows.get(props.id) : standalone?.arrows.get(props.id);
+  const own = enabled ? edgeBundle.arrow : standalone?.arrows.get(props.id);
   const toPath = (points: Position[]) =>
     points
       .map((point, i) => `${i ? 'L' : 'M'} ${point.x} ${point.y}`)
       .join(' ');
   const fullPath = bundled ? toPath(band!.points) : props.path;
   const inset =
-    (enabled ? insets.get(props.id) : standalone?.insets.get(props.id)) ?? {};
+    (enabled ? edgeBundle.inset : standalone?.insets.get(props.id)) ?? {};
   // Round caps on dotted lines extend half a stroke beyond the path endpoint.
   const cap = props.style?.strokeLinecap === 'round' ? width / 2 : 0;
   const shaft =
@@ -283,19 +587,33 @@ export function BandedEdge(
   const { paintedPath, roundedFullPath } = geometry.paths(
     shaft,
     fullPath,
-    enabled ? painted.get(props.id) : undefined,
-    enabled ? full.get(props.id) : undefined,
+    enabled ? edgeBundle.painted : undefined,
+    enabled ? edgeBundle.full : undefined,
   );
   const displayPoints = band?.points ?? ownPoints;
-  const displayKey = JSON.stringify(displayPoints);
   useLayoutEffect(
     () =>
       labels.route(props.id, {
-        original: ownPoints.map((point) => ({ ...point })),
-        display: JSON.parse(displayKey) as Position[],
+        original: ownPoints,
+        display: displayPoints,
         bundled,
       }),
-    [labels, props.id, ownPoints, displayKey, bundled],
+    [labels, props.id, ownPoints, displayPoints, bundled],
+  );
+  const interactionRef = useRef<SVGPathElement | null>(null);
+  useLayoutEffect(() => {
+    registry.registerInteractionPath(
+      props.id,
+      interactionRef.current,
+      displayPoints,
+      bundled,
+    );
+  });
+  useLayoutEffect(
+    () => () => {
+      registry.registerInteractionPath(props.id, null, [], false);
+    },
+    [registry, props.id],
   );
   // Register even when culled. Disappearing peers must never change bands,
   // arrow ownership, or the projected label positions.
@@ -319,65 +637,54 @@ export function BandedEdge(
     )
       return false;
     // Most overview paths start inside the view. Avoid clipping every segment.
-    const start = displayPoints[0];
+    const startPt = displayPoints[0];
     return (
-      (start &&
-        start.x >= view.left &&
-        start.x <= view.right &&
-        start.y >= view.top &&
-        start.y <= view.bottom) ||
+      (startPt &&
+        startPt.x >= view.left &&
+        startPt.x <= view.right &&
+        startPt.y >= view.top &&
+        startPt.y <= view.bottom) ||
       routeIntersectsBox(displayPoints, view)
     );
   });
   if (!visible) return null;
-  const maskBounds = {
-    x: Math.min(...displayPoints.map((p) => p.x)) - (label?.gapWidth ?? 0) - 20,
-    y:
-      Math.min(...displayPoints.map((p) => p.y)) - (label?.gapHeight ?? 0) - 20,
-    width:
-      Math.max(...displayPoints.map((p) => p.x)) -
-      Math.min(...displayPoints.map((p) => p.x)) +
-      (label?.gapWidth ?? 0) * 2 +
-      40,
-    height:
-      Math.max(...displayPoints.map((p) => p.y)) -
-      Math.min(...displayPoints.map((p) => p.y)) +
-      (label?.gapHeight ?? 0) * 2 +
-      40,
-  };
+  const hasGap = !!label && label.gapWidth > 0 && label.gapHeight > 0;
+  const gapX = hasGap ? label.point.x - label.gapWidth / 2 : 0;
+  const gapY = hasGap ? label.point.y - label.gapHeight / 2 : 0;
+  const gapCap =
+    props.style?.strokeLinecap === 'round'
+      ? (bundled ? connectionWidth : width) / 2
+      : 0;
+  const finalPaintedPath = hasGap
+    ? geometry.clip(paintedPath, {
+        left: gapX - gapCap,
+        top: gapY - gapCap,
+        right: gapX + label.gapWidth + gapCap,
+        bottom: gapY + label.gapHeight + gapCap,
+      })
+    : paintedPath;
+  const labelGapAttr = hasGap
+    ? `${gapX} ${gapY} ${label.gapWidth} ${label.gapHeight}`
+    : undefined;
   return (
     <>
-      <defs>
-        {label && (
-          <mask
-            id={`${markerId}-label-gap`}
-            maskUnits="userSpaceOnUse"
-            {...maskBounds}
-          >
-            <rect {...maskBounds} fill="white" />
-            <rect
-              x={label.point.x - label.gapWidth / 2}
-              y={label.point.y - label.gapHeight / 2}
-              width={label.gapWidth}
-              height={label.gapHeight}
-              fill="black"
-            />
-          </mask>
-        )}
-        {own?.start && (
-          <ArrowMarker id={`${markerId}-start`} arrow={own.start} />
-        )}
-        {own?.end && <ArrowMarker id={`${markerId}-end`} arrow={own.end} />}
-      </defs>
+      {(own?.start || own?.end) && (
+        <defs>
+          {own?.start && (
+            <ArrowMarker id={`${markerId}-start`} arrow={own.start} />
+          )}
+          {own?.end && <ArrowMarker id={`${markerId}-end`} arrow={own.end} />}
+        </defs>
+      )}
       <BaseEdge
         {...props}
         markerStart={customRendering ? undefined : props.markerStart}
         markerEnd={customRendering ? undefined : props.markerEnd}
         data-routing-path={props.path}
         data-display-path={shaft}
-        path={paintedPath}
+        data-label-gap={labelGapAttr}
+        path={finalPaintedPath}
         interactionWidth={0}
-        mask={label ? `url(#${markerId}-label-gap)` : undefined}
         style={
           {
             ...props.style,
@@ -387,11 +694,13 @@ export function BandedEdge(
         }
       />
       <path
+        ref={interactionRef}
         className="react-flow__edge-interaction"
         onClick={(event) => {
           if (!bundled || !event.nativeEvent.isTrusted) return;
           const current = event.currentTarget;
-          const closest = closestInteractionPath(
+          const closest = registry.closestInteractionPath(
+            props.id,
             current,
             event.clientX,
             event.clientY,
@@ -413,21 +722,18 @@ export function BandedEdge(
         }}
         onPointerMove={(event) => {
           const current = event.currentTarget;
-          const canvas = current.closest('.react-flow');
           const closest = bundled
-            ? closestInteractionPath(current, event.clientX, event.clientY)
+            ? registry.closestInteractionPath(
+                props.id,
+                current,
+                event.clientX,
+                event.clientY,
+              )
             : current;
-          canvas?.querySelectorAll('.connection-hovered').forEach((edge) => {
-            if (edge !== closest.parentElement)
-              edge.classList.remove('connection-hovered');
-          });
-          closest.parentElement?.classList.add('connection-hovered');
+          registry.setHoveredEdge(closest.parentElement);
         }}
-        onPointerLeave={(event) => {
-          event.currentTarget
-            .closest('.react-flow')
-            ?.querySelectorAll('.connection-hovered')
-            .forEach((edge) => edge.classList.remove('connection-hovered'));
+        onPointerLeave={() => {
+          registry.setHoveredEdge(null);
         }}
         d={roundedFullPath}
         fill="none"

@@ -90,13 +90,18 @@ export function RelationshipToolbar({
     setPopup(popup === next ? undefined : next);
   useLayoutEffect(() => {
     const element = toolbar.current;
-    const edge = [
-      ...(canvas?.querySelectorAll('.react-flow__edge') ?? []),
-    ].find((item) => item.getAttribute('data-id') === connector.id);
-    const path = edge?.querySelector<SVGPathElement>('.react-flow__edge-path');
+    const edge = canvas?.querySelector(
+      `.react-flow__edge[data-id="${CSS.escape(connector.id)}"]`,
+    );
+    const path =
+      edge?.querySelector<SVGPathElement>('.react-flow__edge-interaction') ??
+      edge?.querySelector<SVGPathElement>('.react-flow__edge-path');
     if (!element || !path || !canvas) return;
     const place = () => {
-      const point = path.getPointAtLength(path.getTotalLength() / 2);
+      if (!path.getAttribute('d')) return;
+      const length = path.getTotalLength();
+      if (!Number.isFinite(length)) return;
+      const point = path.getPointAtLength(length / 2);
       const matrix = path.getScreenCTM();
       if (!matrix) return;
       const anchor = new DOMPoint(point.x, point.y).matrixTransform(matrix);

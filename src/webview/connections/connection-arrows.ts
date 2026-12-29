@@ -71,17 +71,41 @@ export function connectionArrows(
   }
   tips.sort((a, b) => a.id.localeCompare(b.id) || a.end.localeCompare(b.end));
   const groups: Tip[][] = [];
+  const buckets = new Map<string, { index: number; tips: Tip[] }[]>();
   for (const tip of tips) {
-    const group = groups.find(
-      ([first]) =>
-        tip.kind === first.kind &&
-        tip.strokeWidth === first.strokeWidth &&
-        Math.hypot(tip.point.x - first.point.x, tip.point.y - first.point.y) <=
-          tolerance &&
-        Math.hypot(tip.ux - first.ux, tip.uy - first.uy) < 0.001,
-    );
-    if (group) group.push(tip);
-    else groups.push([tip]);
+    const cx = Math.floor(tip.point.x);
+    const cy = Math.floor(tip.point.y);
+    let best: { index: number; tips: Tip[] } | undefined;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const list = buckets.get(
+          `${tip.kind}|${tip.strokeWidth}|${cx + dx}|${cy + dy}`,
+        );
+        if (!list) continue;
+        for (const entry of list) {
+          if (best && entry.index >= best.index) continue;
+          const first = entry.tips[0];
+          if (
+            Math.hypot(
+              tip.point.x - first.point.x,
+              tip.point.y - first.point.y,
+            ) <= tolerance &&
+            Math.hypot(tip.ux - first.ux, tip.uy - first.uy) < 0.001
+          )
+            best = entry;
+        }
+      }
+    }
+    if (best) {
+      best.tips.push(tip);
+    } else {
+      const entry = { index: groups.length, tips: [tip] };
+      groups.push(entry.tips);
+      const key = `${tip.kind}|${tip.strokeWidth}|${cx}|${cy}`;
+      const list = buckets.get(key);
+      if (list) list.push(entry);
+      else buckets.set(key, [entry]);
+    }
   }
   const result = new Map<string, Partial<Record<End, ConnectionArrow>>>();
   const insets = new Map<string, ArrowInsets>();

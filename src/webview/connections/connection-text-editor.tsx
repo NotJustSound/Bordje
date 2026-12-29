@@ -1,5 +1,6 @@
 import { useStoreApi } from '@xyflow/react';
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -38,10 +39,15 @@ export function ConnectionTextEditor({
   const mirror = useRef<HTMLSpanElement>(null);
   const store = useStoreApi();
   const registry = connectionLabelRegistry(store.getState);
-  const display = useSyncExternalStore(
-    registry.subscribe,
-    registry.snapshot,
-  ).get(id);
+  const subscribeDisplay = useCallback(
+    (listener: () => void) => registry.subscribeEdge(id, listener),
+    [registry, id],
+  );
+  const getDisplaySnapshot = useCallback(
+    () => registry.snapshotEdge(id),
+    [registry, id],
+  );
+  const display = useSyncExternalStore(subscribeDisplay, getDisplaySnapshot);
   const offsetX = visual?.labelOffset?.x ?? 0;
   const offsetY = visual?.labelOffset?.y ?? 0;
   const vertical = visual?.labelOrientation === 'vertical';

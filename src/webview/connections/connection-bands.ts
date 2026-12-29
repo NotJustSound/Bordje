@@ -11,6 +11,7 @@ const epsilon = 1e-6;
 const coincidenceTolerance = 0.01;
 type Segment = {
   id: string;
+  index: number;
   a: Position;
   b: Position;
   ux: number;
@@ -34,16 +35,14 @@ export type ConnectionBand = {
 
 function normalizedRoutes(routes: ReadonlyMap<string, Position[]>) {
   const coordinateMap = (axis: 'x' | 'y') => {
-    const values = [
-      ...new Set(
-        [...routes.values()].flatMap((points) =>
-          points.map((point) => point[axis]),
-        ),
-      ),
-    ].sort((a, b) => a - b);
+    const unique = new Set<number>();
+    for (const points of routes.values())
+      for (let i = 0; i < points.length; i++) unique.add(points[i][axis]);
+    const values = Array.from(unique).sort((a, b) => a - b);
     const coordinates = new Map<number, number>();
     let anchor = -Infinity;
-    for (const value of values) {
+    for (let i = 0; i < values.length; i++) {
+      const value = values[i];
       if (value - anchor > coincidenceTolerance) anchor = value;
       coordinates.set(value, anchor);
     }
@@ -51,30 +50,30 @@ function normalizedRoutes(routes: ReadonlyMap<string, Position[]>) {
   };
   const xs = coordinateMap('x'),
     ys = coordinateMap('y');
-  const normalized = new Map(
-    [...routes].map(([id, route]) => {
-      const points: Position[] = [];
-      for (const point of route) {
-        const next = { x: xs.get(point.x)!, y: ys.get(point.y)! };
-        const last = points[points.length - 1];
-        if (last && Math.hypot(next.x - last.x, next.y - last.y) < epsilon)
-          continue;
-        if (points.length >= 2) {
-          const before = points[points.length - 2];
-          const dx = last.x - before.x,
-            dy = last.y - before.y;
-          const ex = next.x - last.x,
-            ey = next.y - last.y;
-          // Endpoint stubs split straight runs into several segments. Remove those
-          // artificial boundaries so lane ordering and mitres span the whole run.
-          if (Math.abs(dx * ey - dy * ex) < epsilon && dx * ex + dy * ey > 0)
-            points.pop();
-        }
-        points.push(next);
+  const normalized = new Map<string, Position[]>();
+  for (const [id, route] of routes) {
+    const points: Position[] = [];
+    for (let i = 0; i < route.length; i++) {
+      const point = route[i];
+      const next = { x: xs.get(point.x)!, y: ys.get(point.y)! };
+      const last = points[points.length - 1];
+      if (last && Math.hypot(next.x - last.x, next.y - last.y) < epsilon)
+        continue;
+      if (points.length >= 2) {
+        const before = points[points.length - 2];
+        const dx = last.x - before.x,
+          dy = last.y - before.y;
+        const ex = next.x - last.x,
+          ey = next.y - last.y;
+        // Endpoint stubs split straight runs into several segments. Remove those
+        // artificial boundaries so lane ordering and mitres span the whole run.
+        if (Math.abs(dx * ey - dy * ex) < epsilon && dx * ex + dy * ey > 0)
+          points.pop();
       }
-      return [id, points];
-    }),
-  );
+      points.push(next);
+    }
+    normalized.set(id, points);
+  }
   postponeThroughCorrections(normalized);
   return normalized;
 }
@@ -180,8 +179,9 @@ export function connectionBands(
       const uy = ((b.y - a.y) / length) * sign;
       const start = a.x * ux + a.y * uy;
       const end = b.x * ux + b.y * uy;
-      const segment = {
+      const segment: Segment = {
         id,
+        index: own.length,
         a,
         b,
         ux,
@@ -192,13 +192,28 @@ export function connectionBands(
         // Resolve approach from a geometric endpoint order so reversing a
         // connection cannot move its colour to a different lane.
         approach: (() => {
-          const before = points.slice(0, i - 1).reverse();
-          const after = points.slice(i + 1);
-          for (const point of reverseApproach
-            ? [...after, ...before]
-            : [...before, ...after]) {
-            const distance = -(point.x - a.x) * uy + (point.y - a.y) * ux;
-            if (Math.abs(distance) > epsilon) return Math.sign(distance);
+          if (reverseApproach) {
+            for (let j = i + 1; j < points.length; j++) {
+              const p = points[j];
+              const distance = -(p.x - a.x) * uy + (p.y - a.y) * ux;
+              if (Math.abs(distance) > epsilon) return Math.sign(distance);
+            }
+            for (let j = i - 2; j >= 0; j--) {
+              const p = points[j];
+              const distance = -(p.x - a.x) * uy + (p.y - a.y) * ux;
+              if (Math.abs(distance) > epsilon) return Math.sign(distance);
+            }
+          } else {
+            for (let j = i - 2; j >= 0; j--) {
+              const p = points[j];
+              const distance = -(p.x - a.x) * uy + (p.y - a.y) * ux;
+              if (Math.abs(distance) > epsilon) return Math.sign(distance);
+            }
+            for (let j = i + 1; j < points.length; j++) {
+              const p = points[j];
+              const distance = -(p.x - a.x) * uy + (p.y - a.y) * ux;
+              if (Math.abs(distance) > epsilon) return Math.sign(distance);
+            }
           }
           return 0;
         })(),
@@ -224,7 +239,7 @@ export function connectionBands(
     )
       return 0;
     const own = byId.get(segment.id)!;
-    const i = own.indexOf(segment);
+    const i = segment.index;
     for (const [endpoint, neighbour] of [
       [segment.a, own[i - 1]?.a],
       [segment.b, own[i + 1]?.b],
@@ -252,7 +267,7 @@ export function connectionBands(
     if (cached !== undefined) return cached;
     const own = byId.get(segment.id)!;
     const others = byId.get(peer.id)!;
-    const index = own.indexOf(segment);
+    const index = segment.index;
     const common = (candidate: Segment) =>
       others.find((other) => overlaps(candidate, other));
     const run = [{ segment, peer }];
