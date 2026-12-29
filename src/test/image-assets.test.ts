@@ -8,6 +8,7 @@ import * as vscode from 'vscode';
 import {
   imageAssetsDirectory,
   imageAssetLimits,
+  initialImageFrame,
   isImageAssetPath,
 } from '../board/images/assets';
 import {
@@ -718,6 +719,62 @@ suite('Local image assets', () => {
       }
     });
   }
+
+  test('initialImageFrame preserves aspect ratio across orientations, caps extremes, and guards invalid sizes', () => {
+    const centre = { x: 200, y: 150 };
+    const landscape = initialImageFrame(1920, 1080, centre);
+    assert.deepEqual(landscape, { x: -40, y: 15, width: 480, height: 270 });
+    assert.ok(Math.abs(landscape.width / landscape.height - 16 / 9) < 1e-9);
+
+    const portrait = initialImageFrame(1080, 1920, centre);
+    assert.deepEqual(portrait, { x: 110, y: -10, width: 180, height: 320 });
+    assert.ok(Math.abs(portrait.width / portrait.height - 9 / 16) < 1e-9);
+
+    assert.deepEqual(initialImageFrame(800, 800, centre), {
+      x: 40,
+      y: -10,
+      width: 320,
+      height: 320,
+    });
+    assert.deepEqual(initialImageFrame(200, 100, centre), {
+      x: 100,
+      y: 100,
+      width: 200,
+      height: 100,
+    });
+    assert.deepEqual(initialImageFrame(8, 4, centre), {
+      x: 160,
+      y: 130,
+      width: 80,
+      height: 40,
+    });
+    assert.deepEqual(initialImageFrame(2000, 100, centre), {
+      x: -40,
+      y: 130,
+      width: 480,
+      height: 40,
+    });
+    assert.deepEqual(initialImageFrame(100, 2000, centre), {
+      x: 180,
+      y: -10,
+      width: 40,
+      height: 320,
+    });
+    for (const [w, h] of [
+      [0, 100],
+      [100, 0],
+      [-50, 100],
+      [Number.NaN, 100],
+      [100, Number.POSITIVE_INFINITY],
+    ]) {
+      assert.deepEqual(initialImageFrame(w, h, centre), {
+        x: 40,
+        y: 50,
+        width: 320,
+        height: 200,
+      });
+    }
+  });
 });
 
 // Fixture bytes are deliberately fixed and tiny, including malformed fixtures.

@@ -80,7 +80,9 @@ linked-file checks and per-panel message delivery, and omits unchanged
 Explicit image import creates bounded, validated immutable managed assets;
 ordinary edits never write or delete them.
 Pasting screenshots and image files uses the same importer as the file picker.
-Pasting web images stores HTTPS links. The webview loads them automatically when
+Pasting web images stores HTTPS links, probing natural dimensions (with HTML
+dimension attributes as fallback) to size the initial frame to the image's
+aspect ratio. The webview loads them automatically when
 they enter the viewport or are captured for image export, embedding
 CORS-accessible remote images in PNG and JPG captures. The host resolves only
 managed image paths.

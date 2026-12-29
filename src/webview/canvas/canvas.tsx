@@ -1,5 +1,10 @@
 import { Presence } from './presence';
-import { loadedImageLinks, pastedImageLink } from '../images/image-links';
+import {
+  loadedImageLinks,
+  pastedImageLinkDetails,
+  probeImageLinkDimensions,
+  type PastedImageLink,
+} from '../images/image-links';
 import { imageAssetLimits, initialImageFrame } from '../../board/images/assets';
 import { BoardName } from '../toolbars/board-name';
 import { DrawingTools } from '../toolbars/drawing-tools';
@@ -907,6 +912,31 @@ export function Canvas() {
       setImageBusy(false);
     }
   };
+  const pasteImageLink = async (link: PastedImageLink, position: Position) => {
+    const expected = revision.current;
+    setImageBusy(true);
+    try {
+      const probed = await probeImageLinkDimensions(link.url);
+      if (revision.current !== expected) return;
+      const size = probed ?? link.fallback ?? { width: 320, height: 200 };
+      loadedImageLinks.add(link.url);
+      operate(
+        {
+          type: 'addObject',
+          node: { id: crypto.randomUUID(), text: '', image: link.url },
+          visual: {
+            ...defaultVisual(position, 'rectangle'),
+            ...initialImageFrame(size.width, size.height, position),
+            widthMode: 'fixed',
+            heightMode: 'fixed',
+          },
+        },
+        expected,
+      );
+    } finally {
+      setImageBusy(false);
+    }
+  };
   const copyImage = (ids: string[]) => {
     flushSync(() => setImageBusy(true));
     setError(undefined);
@@ -1467,8 +1497,8 @@ export function Canvas() {
             return;
           event.preventDefault();
           const position = canvasCenter();
-          const image = pastedImageLink(event.clipboardData);
-          if (!image) {
+          const imageLink = pastedImageLinkDetails(event.clipboardData);
+          if (!imageLink) {
             const file = Array.from(event.clipboardData.files).find((file) =>
               file.type.startsWith('image/'),
             );
@@ -1476,17 +1506,7 @@ export function Canvas() {
             else send({ type: 'pasteContext', position });
             return;
           }
-          loadedImageLinks.add(image);
-          operate({
-            type: 'addObject',
-            node: { id: crypto.randomUUID(), text: '', image },
-            visual: {
-              ...defaultVisual(position, 'rectangle'),
-              ...initialImageFrame(320, 200, position),
-              widthMode: 'fixed',
-              heightMode: 'fixed',
-            },
-          });
+          void pasteImageLink(imageLink, position);
         }}
         onBlurCapture={() => {
           keyboardSequence.current = undefined;

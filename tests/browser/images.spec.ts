@@ -861,7 +861,11 @@ test('paste web images as links, keep native Undo and skip managed import', asyn
   });
   const image = page.locator('.object-image');
   await expect(image).toHaveJSProperty('naturalWidth', 8);
-  expect(host.board().nodes[0].image).toBe(url);
+  const firstNode = host.board().nodes[0];
+  expect(firstNode.image).toBe(url);
+  const firstFrame = host.board().layout.objects[firstNode.id];
+  expect(firstFrame.width).toBe(80);
+  expect(firstFrame.height).toBe(40);
   expect(host.assets).toEqual({});
   await page.keyboard.press('Control+z');
   await expect(image).toHaveCount(0);
@@ -874,7 +878,96 @@ test('paste web images as links, keep native Undo and skip managed import', asyn
   await page.locator('.canvas').focus();
   await page.keyboard.press('Control+v');
   await expect(image).toHaveCount(2);
-  expect(host.board().nodes[1].image).toBe('https://example.org/direct.png');
+  const secondNode = host.board().nodes[1];
+  expect(secondNode.image).toBe('https://example.org/direct.png');
+  const secondFrame = host.board().layout.objects[secondNode.id];
+  expect(secondFrame.width).toBe(80);
+  expect(secondFrame.height).toBe(40);
+  expect(host.errors).toEqual([]);
+});
+
+test('pasted web images start at decoded or HTML fallback aspect ratio and can be resized freely', async ({
+  page,
+}) => {
+  const host = await fixture(page);
+  const portraitUrl = 'https://example.org/portrait.jpg';
+  const brokenHtmlUrl = 'https://example.org/broken-html.png';
+  const brokenPlainUrl = 'https://example.org/broken-plain.png';
+  await page.route('https://example.org/**', async (route) => {
+    expect(route.request().headers().referer).toBeUndefined();
+    const url = route.request().url();
+    if (url === portraitUrl) {
+      await route.fulfill({
+        contentType: 'image/jpeg',
+        body: await readFile('src/test/fixtures/images/oriented.jpg'),
+      });
+      return;
+    }
+    await route.abort();
+  });
+  const pasteHtml = async (html: string) => {
+    await page.locator('.canvas').focus();
+    await page.locator('.canvas').evaluate((canvas, markup) => {
+      const data = new DataTransfer();
+      data.setData('text/html', markup);
+      canvas.dispatchEvent(
+        new ClipboardEvent('paste', {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }, html);
+  };
+  await pasteHtml(`<img src="${portraitUrl}" width="900" height="300">`);
+  await expect.poll(() => host.board().nodes.length).toBe(1);
+  const portraitNode = host.board().nodes[0];
+  const portraitFrame = host.board().layout.objects[portraitNode.id];
+  expect(portraitFrame.width).toBe(40);
+  expect(portraitFrame.height).toBe(80);
+  await expect(
+    page.locator(`[data-id="${portraitNode.id}"] .object-image`),
+  ).toHaveJSProperty('naturalHeight', 8);
+
+  // User remains free to change aspect ratio after insertion.
+  await host.apply({
+    type: 'updateVisual',
+    id: portraitNode.id,
+    changes: { width: 160, height: 60 },
+  });
+  expect(host.board().layout.objects[portraitNode.id]).toMatchObject({
+    width: 160,
+    height: 60,
+  });
+
+  // Broken HTML <img> falls back to HTML width/height aspect ratio.
+  await pasteHtml(`<img src="${brokenHtmlUrl}" width="600" height="900">`);
+  await expect.poll(() => host.board().nodes.length).toBe(2);
+  const brokenHtmlFrame = host.board().layout.objects[host.board().nodes[1].id];
+  expect(brokenHtmlFrame.width / brokenHtmlFrame.height).toBeCloseTo(2 / 3, 5);
+  expect(brokenHtmlFrame.height).toBe(320);
+
+  // Broken plain URL with no dimensions falls back to 320x200 and remains undoable.
+  await page.locator('.canvas').focus();
+  await page.locator('.canvas').evaluate((canvas, src) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', src);
+    canvas.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, brokenPlainUrl);
+  await expect.poll(() => host.board().nodes.length).toBe(3);
+  const brokenPlainNode = host.board().nodes[2];
+  expect(host.board().layout.objects[brokenPlainNode.id]).toMatchObject({
+    width: 320,
+    height: 200,
+  });
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => host.board().nodes.length).toBe(2);
   expect(host.errors).toEqual([]);
 });
 
