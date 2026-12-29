@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.40
+
+### Bug fixes
+
+- Fixed concurrent object dragging on shared boards so peer-leased objects lock during edits and simultaneous move conflicts rebase or revert cleanly without breaking live sync.
+- Moved the live collaborators roster to the bottom-right corner above the attribution badge so it no longer overlaps the zoom controls.
+
+## 1.0.39
+
+### Features
+
+- Newly added web image links now start sized to the image's natural aspect ratio (matching imported images), falling back to HTML dimensions or the default frame if unavailable, while keeping free resizing afterward.
+
 ## 1.0.38
 
 ### Performance
