@@ -29,6 +29,7 @@ import { ConnectionTextEditor } from './connection-text-editor';
 import { EndpointHandles } from './endpoint-handles';
 import { SegmentHandles } from './segment-handles';
 import type { ConnectorEdge } from '../canvas/graph';
+import { invalidateRenderedRoutes } from '../canvas/canvas-index';
 import { gridSize } from '../canvas/snapping';
 import { useThemeColours } from '../controls/theme-colours';
 import { ActionsContext } from '../canvas/canvas-actions';
@@ -370,8 +371,10 @@ export function Relationship(props: EdgeProps<ConnectorEdge>) {
     if (actions.preview) return;
     const route = pathPoints(path);
     renderedConnectionRoutes.set(props.id, route);
+    invalidateRenderedRoutes();
     return () => {
       renderedConnectionRoutes.delete(props.id);
+      invalidateRenderedRoutes();
     };
   }, [props.id, path, actions.preview]);
   return (

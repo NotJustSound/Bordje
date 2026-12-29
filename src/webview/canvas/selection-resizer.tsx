@@ -1,6 +1,13 @@
 import { useRef, type PointerEvent } from 'react';
 import { useReactFlow, useViewport } from '@xyflow/react';
-import { snapResize, type ResizeParams, type SnapRect } from './snapping';
+import {
+  buildSnapIndex,
+  snapResize,
+  snapResizeIndexed,
+  type ResizeParams,
+  type SnapIndex,
+  type SnapRect,
+} from './snapping';
 
 export type ResizeObject = SnapRect;
 const handles = [
@@ -29,6 +36,8 @@ export function SelectionResizer({
   grid,
   objects,
   targets,
+  snapIndex,
+  excludedIds,
   start,
   preview,
   finish,
@@ -37,7 +46,9 @@ export function SelectionResizer({
   grid: number | false;
   selected: SnapRect[];
   objects: ResizeObject[];
-  targets: SnapRect[];
+  targets?: SnapRect[];
+  snapIndex?: SnapIndex;
+  excludedIds?: ReadonlySet<string>;
   start(): void;
   preview(
     items: SnapRect[],
@@ -62,7 +73,8 @@ export function SelectionResizer({
         origin: { x: number; y: number };
         bounds: ResizeParams;
         objects: ResizeObject[];
-        targets: SnapRect[];
+        snapIndex: SnapIndex;
+        excludedIds?: ReadonlySet<string>;
         direction: number[];
         items: SnapRect[];
       }
@@ -93,13 +105,14 @@ export function SelectionResizer({
       if (direction < 0)
         rect[axis] = gesture.bounds[axis] + gesture.bounds[size] - rect[size];
     }
-    const snapped = snapResize(
+    const snapped = snapResizeIndexed(
       rect,
       gesture.direction,
-      gesture.targets,
+      gesture.snapIndex,
       flow.getZoom(),
       grid,
       minimum,
+      gesture.excludedIds,
     );
     const next = snapped.geometry;
     const sx = next.width / gesture.bounds.width;
@@ -150,7 +163,8 @@ export function SelectionResizer({
               }),
               bounds,
               objects,
-              targets,
+              snapIndex: snapIndex ?? buildSnapIndex(targets ?? []),
+              excludedIds,
               direction,
               items: objects.map(({ id, x, y, width, height }) => ({
                 id,

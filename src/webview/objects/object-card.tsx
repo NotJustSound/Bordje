@@ -176,31 +176,34 @@ export function ObjectCard({
     bottom: number;
   }>();
   const measured = ink?.data === data && ink.shape === customShape;
-  const visible = useVisible(id, (view) => {
-    if (dragging) return true;
-    const w = width ?? v.width,
-      h = height ?? v.height;
-    if (!measured) {
-      // Text wraps anywhere. Allow a wide glyph and even one line per
-      // character before the first measurement. A faraway object then
-      // needs only its frame and handles until it approaches the viewport.
-      const font = Math.max(16, textSizePixels(v.textSize));
-      const label =
-        data.definition?.name ??
-        data.object.objectType ??
-        (data.object.typeId ? 'Missing type: ' + data.object.typeId : '');
-      const dx = font * 4;
-      const dy = 2 * font * (data.object.text.length + label.length + 4);
-      return overlaps(view, x - dx, y - dy, w + dx * 2, h + dy * 2);
-    }
-    return overlaps(
-      view,
-      x - ink.left,
-      y - ink.top,
-      w + ink.left + ink.right,
-      h + ink.top + ink.bottom,
-    );
-  });
+  const w = width ?? v.width;
+  const h = height ?? v.height;
+  // Text wraps anywhere. Allow a wide glyph and even one line per
+  // character before the first measurement. Compute outside the store selector
+  // so pan/zoom frames perform only float comparisons.
+  const padLeft = measured
+    ? ink.left
+    : Math.max(16, textSizePixels(v.textSize)) * 4;
+  const padRight = measured ? ink.right : padLeft;
+  const padTop = measured
+    ? ink.top
+    : 2 *
+      Math.max(16, textSizePixels(v.textSize)) *
+      (data.object.text.length +
+        (
+          data.definition?.name ??
+          data.object.objectType ??
+          (data.object.typeId ? 'Missing type: ' + data.object.typeId : '')
+        ).length +
+        4);
+  const padBottom = measured ? ink.bottom : padTop;
+  const cullX = x - padLeft;
+  const cullY = y - padTop;
+  const cullW = w + padLeft + padRight;
+  const cullH = h + padTop + padBottom;
+  const visible = useVisible(id, (view) =>
+    dragging ? true : overlaps(view, cullX, cullY, cullW, cullH),
+  );
   // Cache actual overflow relative to the frame, including group headings.
   // Position changes and viewport transforms need no additional DOM reads.
   useLayoutEffect(() => {

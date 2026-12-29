@@ -123,8 +123,11 @@ explicit layout commands.
 
 Each canvas reconciles host snapshots by stable ID. Metadata-only updates reuse
 graph geometry. Controlled selection, measurements and gesture previews stay
-separate from the host snapshot. Relationships subscribe to their own shared
-lane within the cached routing pass.
+separate from the host snapshot. The canvas also derives lazy ID, frame-hierarchy,
+object-to-connection adjacency, spatial R-tree and axis-aligned snap indexes from
+the runtime graph to speed up dragging, snapping, selection, hit-testing and
+moving routes without modifying board snapshots or adding idle pan/zoom work.
+Relationships subscribe to their own shared lane within the cached routing pass.
 
 On boards with at least 200 objects and connections combined, the canvas
 keeps React Flow wrappers, handles, route and label registrations for the full

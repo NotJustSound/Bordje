@@ -82,8 +82,6 @@ import {
 } from '@xyflow/react';
 import {
   allObjects,
-  selectionIds,
-  linkedSelectionIds,
   defaultVisual,
   newObjectVisual,
   sides,
@@ -100,11 +98,12 @@ import {
   type LegendEntry,
   type LegendRow,
 } from '../../board/legend/order';
+import { compactRoute, type MovingRoute } from '../../board/layout/routing';
 import {
-  routeIntersectsBox,
-  compactRoute,
-  type MovingRoute,
-} from '../../board/layout/routing';
+  getRenderedRouteIndex,
+  updateCanvasIndex,
+  type CanvasIndex,
+} from './canvas-index';
 import {
   graph,
   elevateSelection,
@@ -124,9 +123,10 @@ import { groupLegendEntries } from '../legend/legend-reordering';
 import { Legend } from '../legend/legend-list';
 import {
   gridSize,
-  snapDrag,
-  snapResize,
+  snapDragIndexed,
+  snapResizeIndexed,
   type AlignmentGuide,
+  type SnapIndex,
 } from './snapping';
 import { AlignmentGuides } from './alignment-guides';
 import {
@@ -253,10 +253,20 @@ export function Canvas() {
   const dragPositions = useRef<Map<string, { x: number; y: number }>>(
     new Map(),
   );
+  const dragSnapIndex = useRef<SnapIndex | undefined>(undefined);
+  const resizeSnapIndex = useRef<SnapIndex | undefined>(undefined);
+  const lastIndex = useRef<CanvasIndex>(undefined);
   const resizePreview = useRef<
     Map<string, { x: number; y: number; width: number; height: number }>
   >(new Map());
   const [edges, setEdges, onEdgesChange] = useEdgesState<ConnectorEdge>([]);
+  const canvasIndex = useMemo(
+    () => updateCanvasIndex(lastIndex.current, board, nodes, edges),
+    [board, nodes, edges],
+  );
+  useLayoutEffect(() => {
+    lastIndex.current = canvasIndex;
+  }, [canvasIndex]);
   const lastPresentation =
     useRef<ReturnType<typeof elevateSelection>>(undefined);
   const elevated = useMemo(() => {
@@ -409,41 +419,17 @@ export function Canvas() {
     const top = (selectionRect.y - y) / zoom;
     const right = left + selectionRect.width / zoom;
     const bottom = top + selectionRect.height / zoom;
-    const hits = nodes.filter((node) => {
-      if (
-        node.hidden ||
-        node.selectable === false ||
-        selectionRect.width === 0 ||
-        selectionRect.height === 0
-      )
-        return false;
-      const width = node.measured?.width ?? node.data.visual.width;
-      const height = node.measured?.height ?? node.data.visual.height;
-      if (node.data.object.kind)
-        return (
-          node.position.x >= left &&
-          node.position.y >= top &&
-          node.position.x + width <= right &&
-          node.position.y + height <= bottom
-        );
-      return (
-        node.position.x < right &&
-        node.position.y < bottom &&
-        node.position.x + width > left &&
-        node.position.y + height > top
-      );
-    });
+    const box = { left, top, right, bottom };
+    const hits = canvasIndex.querySelectionHits(box);
     const explicitIds = new Set(hits.map((node) => node.id));
     updateExplicitSelection(explicitIds);
     const ids = new Set(
-      linkedSelectionIds(
-        board,
-        hits.map((node) => node.id),
-      ),
+      canvasIndex.linkedSelectionIds(hits.map((node) => node.id)),
     );
-    for (const group of allObjects(board))
-      if (group.kind === 'group' && ids.has(group.id))
-        for (const id of selectionIds(board, [group.id])) ids.add(id);
+    for (const id of [...ids])
+      if (canvasIndex.objectById.get(id)?.kind === 'group')
+        for (const memberId of canvasIndex.selectionIds([id]))
+          ids.add(memberId);
     const nodeSelected = (node: ObjectNode) => !node.hidden && ids.has(node.id);
     const { nodeLookup } = flowStore.getState();
     // React Flow also mutates internal selection before calling onNodesChange.
@@ -459,19 +445,20 @@ export function Canvas() {
       setNodes((current) =>
         current.map((node) => ({ ...node, selected: nodeSelected(node) })),
       );
+    const edgeHitIds =
+      selectionRect.width > 0 && selectionRect.height > 0
+        ? new Set(
+            getRenderedRouteIndex(
+              renderedConnectionRoutes,
+            ).queryIntersectingBox(box),
+          )
+        : undefined;
     const edgeSelected = (edge: ConnectorEdge) =>
       !edge.hidden &&
       edge.selectable !== false &&
       (ids.has(edge.source) ||
         ids.has(edge.target) ||
-        (selectionRect.width > 0 &&
-          selectionRect.height > 0 &&
-          routeIntersectsBox(renderedConnectionRoutes.get(edge.id) ?? [], {
-            left,
-            top,
-            right,
-            bottom,
-          })));
+        (edgeHitIds?.has(edge.id) ?? false));
     if (edges.some((edge) => !!edge.selected !== edgeSelected(edge)))
       setEdges((current) =>
         current.map((edge) => ({ ...edge, selected: edgeSelected(edge) })),
@@ -481,6 +468,7 @@ export function Canvas() {
     selectionRect,
     updateExplicitSelection,
     board,
+    canvasIndex,
     nodes,
     edges,
     flow,
@@ -668,6 +656,8 @@ export function Canvas() {
         gesture.current = undefined;
         pinnedRoutes.current = new Map();
         dragPositions.current.clear();
+        dragSnapIndex.current = undefined;
+        resizeSnapIndex.current = undefined;
         setGuides([]);
       } else if (
         message.type === 'result' &&
@@ -718,19 +708,19 @@ export function Canvas() {
     vscode.postMessage({ type: 'ready' });
     return () => window.removeEventListener('message', receive);
   }, [flow, flowStore, setNodes, setEdges]);
-  const selected = nodes.filter(
-    (n) =>
-      n.selected &&
-      !n.hidden &&
-      !nodes.some(
-        (parent) =>
-          parent.selected &&
-          parent.data.object.kind === 'group' &&
-          allObjects({ nodes: parent.data.object.entries ?? [] }).some(
-            (child) => child.id === n.id,
-          ),
-      ),
-  );
+  const rawSelected = nodes.filter((n) => n.selected && !n.hidden);
+  const selected = rawSelected.length
+    ? rawSelected.filter((n) => {
+        const ancestors = canvasIndex.ancestorsById.get(n.id);
+        return (
+          !ancestors ||
+          !ancestors.some((parentId) => {
+            const parent = canvasIndex.nodeById.get(parentId);
+            return parent?.selected && parent.data.object.kind === 'group';
+          })
+        );
+      })
+    : rawSelected;
   const selectedEdges = edges.filter((e) => e.selected && !e.hidden);
   const selectionKey = JSON.stringify(
     [...selected, ...selectedEdges].map((n) => n.id).sort(),
@@ -741,27 +731,29 @@ export function Canvas() {
       ids: JSON.parse(selectionKey) as string[],
     });
   }, [selectionKey]);
-  const rectangles = nodes.map((node) => ({
-    id: node.id,
-    ...node.position,
-    width: Number(node.style?.width ?? node.data.visual.width),
-    height: Number(node.style?.height ?? node.data.visual.height),
-  }));
   const selectedIds = new Set(selected.map((node) => node.id));
   const resizeIds = new Set(
-    board
+    board && selected.length
       ? selected.flatMap((node) =>
           node.data.object.kind === 'group'
             ? [node.id]
-            : selectionIds(board, [node.id]),
+            : canvasIndex.selectionIds([node.id]),
         )
       : [],
   );
-  for (const node of nodes)
-    if (node.selected && explicitSelection.has(node.id)) resizeIds.add(node.id);
-  const resizeObjects: ResizeObject[] = rectangles.filter((rect) =>
-    resizeIds.has(rect.id),
-  );
+  if (explicitSelection.size) {
+    for (const node of nodes)
+      if (node.selected && explicitSelection.has(node.id))
+        resizeIds.add(node.id);
+  }
+  const needRects =
+    selected.length > 1 ||
+    selected[0]?.data.object.kind === 'group' ||
+    (live && gesture.current !== undefined);
+  const rectangles = needRects ? canvasIndex.rects : [];
+  const resizeObjects: ResizeObject[] = needRects
+    ? rectangles.filter((rect) => resizeIds.has(rect.id))
+    : [];
   const objects = selected.map((node) => node.data.object);
   const object = objects[0];
   const toolbarItems = objects.map((node) => {
@@ -861,7 +853,7 @@ export function Canvas() {
     (type) => type.id === object?.typeId,
   );
   const connectors = selectedEdges.map((edge) =>
-    board!.edges.find((item) => item.id === edge.id)!,
+    canvasIndex.connectorById.get(edge.id)!,
   );
   const connector = connectors[0];
   const imageSelection = (id: string) => {
@@ -943,12 +935,7 @@ export function Canvas() {
     (node) =>
       node.data.object.groupId ||
       node.data.object.kind === 'group' ||
-      (board &&
-        allObjects(board).some(
-          (parent) =>
-            parent.kind === 'group' &&
-            parent.entries?.some((entry) => entry.id === node.id),
-        )),
+      canvasIndex.parentById.has(node.id),
   );
   const remove = () =>
     operate({
@@ -957,14 +944,9 @@ export function Canvas() {
     });
   const duplicate = () => {
     if (!board || !selected.length) return;
-    const ids = selectionIds(
-        board,
-        selected.map((n) => n.id),
-      ),
+    const ids = canvasIndex.selectionIds(selected.map((n) => n.id)),
       included = new Set(ids);
-    const internal = board.edges.filter(
-      (e) => included.has(e.source) && included.has(e.target),
-    );
+    const internal = canvasIndex.internalEdges(included);
     const idMap = Object.fromEntries(
       [...ids, ...internal.map((e) => e.id)].map((id) => [
         id,
@@ -979,11 +961,13 @@ export function Canvas() {
   };
   const startMoveGesture = (moved: ObjectNode[]) => {
     startGesture();
+    dragSnapIndex.current = canvasIndex.snapIndex;
     originalDragEdges.current = edges;
     const { movingIds, pinnedRoutes: routes } = prepareMovingRoutes(
       moved,
       edges,
       renderedConnectionRoutes,
+      canvasIndex,
     );
     pinnedRoutes.current = routes;
     setEdges((current) =>
@@ -1016,11 +1000,13 @@ export function Canvas() {
   const finishMove = (moved: ObjectNode[]) => {
     const expected = gesture.current;
     gesture.current = undefined;
+    dragSnapIndex.current = undefined;
     if (disabled || !board) return;
     const { items, connectorPositions } = movedGeometry(
       board,
       moved,
       pinnedRoutes.current,
+      canvasIndex,
     );
     pinnedRoutes.current = new Map();
     if (items.length)
@@ -1037,37 +1023,37 @@ export function Canvas() {
         change.dragging === true,
     );
     if (moving.length && !disabled) {
-      const objects = flow
-        .getNodes()
-        .filter((node) => !node.hidden)
-        .map((node) => ({
-          id: node.id,
-          ...node.position,
-          width: node.measured?.width ?? node.data.visual.width,
-          height: node.measured?.height ?? node.data.visual.height,
-          kind: node.data.object.kind,
-        }));
+      const { nodeLookup } = flowStore.getState();
       const rectangles = moving.flatMap((change) => {
         if (change.type !== 'position' || !change.position) return [];
-        const object = objects.find((object) => object.id === change.id);
-        return object ? [{ ...object, ...change.position }] : [];
+        const node = nodeLookup.get(change.id);
+        if (!node || node.hidden) return [];
+        return [
+          {
+            id: node.id,
+            x: change.position.x,
+            y: change.position.y,
+            width: node.measured?.width ?? node.data.visual.width,
+            height: node.measured?.height ?? node.data.visual.height,
+            kind: node.data.object.kind,
+          },
+        ];
       });
-      const carried = new Set(
-        (board ? allObjects(board) : [])
-          .filter((node) =>
-            moving.some(
-              (change) => change.type === 'position' && change.id === node.id,
-            ),
-          )
-          .flatMap((node) =>
-            allObjects({ nodes: node.entries ?? [] }).map((entry) => entry.id),
-          ),
-      );
-      const snapped = snapDrag(
+      const carried = new Set<string>();
+      for (const change of moving) {
+        if (change.type !== 'position') continue;
+        const descendants = canvasIndex.descendantsById.get(change.id);
+        if (descendants) for (const id of descendants) carried.add(id);
+      }
+      const snapIndex =
+        dragSnapIndex.current ??
+        (dragSnapIndex.current = canvasIndex.snapIndex);
+      const snapped = snapDragIndexed(
         rectangles,
-        objects.filter((node) => !carried.has(node.id)),
+        snapIndex,
         flow.getZoom(),
         snapToGrid ? gridWidth : false,
+        carried,
       );
       dragPositions.current = new Map(
         rectangles.map((rect) => [
@@ -1093,26 +1079,28 @@ export function Canvas() {
         ? { ...change, position }
         : change;
     });
-    for (const group of board ? allObjects(board) : []) {
-      const position = dragPositions.current.get(group.id);
-      if (!position) continue;
-      const before = board!.layout.objects[group.id];
-      for (const entry of allObjects({ nodes: group.entries ?? [] })) {
-        if (
-          changes.some(
-            (change) => change.type === 'position' && change.id === entry.id,
-          )
-        )
-          continue;
-        const v = board!.layout.objects[entry.id];
-        adjusted.push({
-          type: 'position',
-          id: entry.id,
-          position: {
-            x: v.x + position.x - before.x,
-            y: v.y + position.y - before.y,
-          },
-        });
+    if (board && dragPositions.current.size) {
+      const changedPositionIds = new Set<string>();
+      for (const change of changes)
+        if (change.type === 'position') changedPositionIds.add(change.id);
+      for (const [groupId, position] of dragPositions.current) {
+        const descendants = canvasIndex.descendantsById.get(groupId);
+        if (!descendants) continue;
+        const before = board.layout.objects[groupId];
+        if (!before) continue;
+        for (const entryId of descendants) {
+          if (changedPositionIds.has(entryId)) continue;
+          const v = board.layout.objects[entryId];
+          if (!v) continue;
+          adjusted.push({
+            type: 'position',
+            id: entryId,
+            position: {
+              x: v.x + position.x - before.x,
+              y: v.y + position.y - before.y,
+            },
+          });
+        }
       }
     }
     const groupSelectionChanged =
@@ -1201,6 +1189,7 @@ export function Canvas() {
     finishResize: (id, geometry) => {
       const expected = gesture.current;
       gesture.current = undefined;
+      resizeSnapIndex.current = undefined;
       const snapped = resizePreview.current.get(id) ?? geometry;
       resizePreview.current.delete(id);
       setGuides([]);
@@ -1208,21 +1197,17 @@ export function Canvas() {
     },
     resize: (id, params) => {
       if (disabled) return;
-      const objects = flow
-        .getNodes()
-        .filter((node) => !node.hidden && node.id !== id)
-        .map((node) => ({
-          id: node.id,
-          ...node.position,
-          width: node.measured?.width ?? node.data.visual.width,
-          height: node.measured?.height ?? node.data.visual.height,
-        }));
-      const snapped = snapResize(
+      const snapIndex =
+        resizeSnapIndex.current ??
+        (resizeSnapIndex.current = canvasIndex.snapIndex);
+      const snapped = snapResizeIndexed(
         params,
         params.direction,
-        objects,
+        snapIndex,
         flow.getZoom(),
         snapToGrid ? gridWidth : false,
+        undefined,
+        new Set([id]),
       );
       resizePreview.current.set(id, snapped.geometry);
       setGuides(snapped.guides);
@@ -1391,7 +1376,7 @@ export function Canvas() {
     clientX: number,
     clientY: number,
   ) => {
-    const source = nodes.find((node) => node.id === nodeId);
+    const source = canvasIndex.nodeById.get(nodeId);
     if (!source || disabled) return;
     const position = flow.screenToFlowPosition({ x: clientX, y: clientY });
     const visual = source.data.visual;
@@ -1433,8 +1418,7 @@ export function Canvas() {
     sourceSide: Side,
     targetSide: Side,
   ) => {
-    if (disabled || !nodes.some((node) => node.id === source && node.selected))
-      return;
+    if (disabled || !canvasIndex.nodeById.get(source)?.selected) return;
     operate({
       type: 'addConnector',
       edge: {
@@ -2245,14 +2229,13 @@ export function Canvas() {
                   enteredGroup.current = undefined;
                   return;
                 }
-                const object = allObjects(board).find((n) => n.id === id);
+                const object = canvasIndex.objectById.get(id);
                 if (!object) return;
-                const containingGroups = allObjects(board).filter(
-                  (n) =>
-                    n.kind === 'group' &&
-                    allObjects({ nodes: n.entries ?? [] }).some(
-                      (child) => child.id === id,
-                    ),
+                const containingGroups = (
+                  canvasIndex.ancestorsById.get(id) ?? []
+                ).filter(
+                  (ancestorId) =>
+                    canvasIndex.objectById.get(ancestorId)?.kind === 'group',
                 );
                 // Canvas frames target the object under the pointer. Only
                 // legacy linked groups retain their member-selection cycle.
@@ -2269,10 +2252,10 @@ export function Canvas() {
                 updateExplicitSelection(explicitIds);
                 const ids =
                   object.kind === 'group'
-                    ? selectionIds(board, [id])
+                    ? canvasIndex.selectionIds([id])
                     : individual
                       ? [id]
-                      : linkedSelectionIds(board, [id]);
+                      : canvasIndex.linkedSelectionIds([id]);
                 const grouped =
                   containingGroups.length > 0 ||
                   !!object.groupId ||
@@ -2281,7 +2264,8 @@ export function Canvas() {
                   clickSelection.current = new Set(
                     event.shiftKey
                       ? ids.every(
-                          (id) => nodes.find((n) => n.id === id)?.selected,
+                          (memberId) =>
+                            canvasIndex.nodeById.get(memberId)?.selected,
                         )
                         ? nodes
                             .filter((n) => n.selected && !ids.includes(n.id))
@@ -2297,8 +2281,8 @@ export function Canvas() {
                   // those inherited selections for a drag.
                   if (
                     !event.shiftKey &&
-                    containingGroups.some((group) =>
-                      nodes.some((n) => n.id === group.id && n.selected),
+                    containingGroups.some(
+                      (groupId) => canvasIndex.nodeById.get(groupId)?.selected,
                     )
                   )
                     flushSync(() =>
@@ -2403,9 +2387,7 @@ export function Canvas() {
                   );
               }}
               isValidConnection={(connection) => {
-                const target = nodes.find(
-                  (node) => node.id === connection.target,
-                );
+                const target = canvasIndex.nodeById.get(connection.target);
                 return (
                   !target ||
                   !containsConnectionSource(target, connection.source)
@@ -2424,30 +2406,31 @@ export function Canvas() {
               onConnectEnd={(event, state) => {
                 setConnectionPreview(undefined);
                 if (disabled || !state.fromHandle) return;
-                if (
-                  state.toHandle &&
-                  state.toNode &&
-                  !nodes.some(
-                    (node) =>
-                      node.id === state.toNode?.id &&
-                      containsConnectionSource(node, state.fromHandle!.nodeId),
+                if (state.toHandle && state.toNode) {
+                  const targetNode = canvasIndex.nodeById.get(state.toNode.id);
+                  if (
+                    targetNode &&
+                    !containsConnectionSource(
+                      targetNode,
+                      state.fromHandle.nodeId,
+                    )
                   )
-                )
-                  return;
+                    return;
+                }
                 const point =
                   'changedTouches' in event ? event.changedTouches[0] : event;
                 if (!point) return;
                 const target = connectionTarget(
                   { x: point.clientX, y: point.clientY },
-                  nodes,
+                  (id) => canvasIndex.nodeById.get(id),
                   state.fromHandle.nodeId,
                 );
                 const sourceSide = state.fromHandle.id;
                 if (!sourceSide || !sides.some((side) => side === sourceSide))
                   return;
                 if (!target) {
-                  const source = nodes.find(
-                    (node) => node.id === state.fromHandle?.nodeId,
+                  const source = canvasIndex.nodeById.get(
+                    state.fromHandle.nodeId,
                   );
                   if (!source) return;
                   const position = flow.screenToFlowPosition({
@@ -2591,11 +2574,8 @@ export function Canvas() {
                         selectedIds.has(rect.id),
                       )}
                       objects={resizeObjects}
-                      targets={rectangles.filter(
-                        (rect) =>
-                          !resizeIds.has(rect.id) &&
-                          !nodes.find((node) => node.id === rect.id)?.hidden,
-                      )}
+                      snapIndex={canvasIndex.snapIndex}
+                      excludedIds={resizeIds}
                       start={startGesture}
                       preview={(items, nextGuides) => {
                         const geometries = new Map(
