@@ -24,6 +24,15 @@ export function initialImageFrame(
   height: number,
   centre: { x: number; y: number },
 ) {
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    width = 320;
+    height = 200;
+  }
   const scale = Math.min(
     480 / width,
     320 / height,

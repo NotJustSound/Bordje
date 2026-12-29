@@ -231,10 +231,33 @@ test('standalone paste embeds an image file without a web address', async ({
   );
   const saved = await download(page);
   expect(saved.nodes[0].image).toMatch(/^data:image\/png;base64,/);
+  expect(saved.layout.objects[saved.nodes[0].id]).toMatchObject({
+    width: 80,
+    height: 40,
+  });
+  saved.name = 'Reopened';
   await open(page, JSON.stringify(saved));
+  await expect(page.locator('.board-name')).toHaveText('Reopened');
   await expect(page.locator('.object-image')).toHaveJSProperty(
     'naturalHeight',
     4,
+  );
+  const portrait = await readFile('src/test/fixtures/images/oriented.jpg');
+  await page.locator('.canvas').evaluate((canvas, bytes) => {
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], 'portrait.jpg', { type: 'image/jpeg' }));
+    canvas.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, new Uint8Array(portrait));
+  await expect(page.locator('.object-image')).toHaveCount(2);
+  const savedPortrait = await download(page);
+  expect(savedPortrait.layout.objects[savedPortrait.nodes[1].id]).toMatchObject(
+    { width: 40, height: 80 },
   );
 });
 
@@ -267,6 +290,10 @@ test('standalone paste renders HTTPS images and saves only the URL', async ({
   expect(saved.nodes).toEqual([
     { id: expect.any(String), text: '', image: url },
   ]);
+  expect(saved.layout.objects[saved.nodes[0].id]).toMatchObject({
+    width: 80,
+    height: 40,
+  });
   expect(JSON.stringify(saved)).not.toContain('base64');
   await open(page, JSON.stringify(saved));
   await expect(
