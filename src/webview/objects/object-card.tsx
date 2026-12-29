@@ -50,6 +50,7 @@ export function ObjectCard({
   data,
   selected: rawSelected,
   dragging,
+  draggable,
   positionAbsoluteX: x,
   positionAbsoluteY: y,
   width,
@@ -230,11 +231,12 @@ export function ObjectCard({
           !!selected &&
           !a.multipleSelected &&
           !a.disabled &&
+          draggable !== false &&
           data.object.kind !== 'group'
         }
         minWidth={40}
         minHeight={40}
-        onResizeStart={a.startGesture}
+        onResizeStart={() => a.startGesture([id])}
         onResize={(_, p) => a.resize(id, p)}
         onResizeEnd={(_, p) => a.finishResize(id, p)}
       />

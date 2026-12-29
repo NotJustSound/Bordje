@@ -190,8 +190,13 @@ function WarningBar({
   );
 }
 
+const emptyIds: ReadonlySet<string> = new Set();
+
 export function Canvas() {
   const [live, setLive] = useState(false);
+  const [gestureIds, setGestureIds] = useState<string[]>([]);
+  const [peerLockedIds, setPeerLockedIds] = useState<string[]>([]);
+  const gesture = useRef<number | undefined>(undefined);
   const { resolve: resolveColour } = useThemeColours();
   const themeResolver = useRef(resolveColour);
   themeResolver.current = resolveColour;
@@ -284,20 +289,37 @@ export function Canvas() {
   useLayoutEffect(() => {
     lastPresentation.current = elevated;
   }, [elevated]);
-  const highlightedNodes = useMemo(
-    () =>
-      aiHighlights.size
-        ? elevated.nodes.map((n) =>
-            aiHighlights.has(n.id)
-              ? {
-                  ...n,
-                  className: `${n.className ?? ''} ai-${aiHighlights.get(n.id)}`,
-                }
-              : n,
-          )
-        : elevated.nodes,
-    [elevated.nodes, aiHighlights],
-  );
+  const lockedGeometryIds = useMemo(() => {
+    if (!peerLockedIds.length) return emptyIds;
+    const locked = new Set<string>();
+    for (const id of peerLockedIds) {
+      locked.add(id);
+      for (const related of canvasIndex.selectionIds([id])) locked.add(related);
+      const ancestors = canvasIndex.ancestorsById.get(id);
+      if (ancestors) for (const parent of ancestors) locked.add(parent);
+      const descendants = canvasIndex.descendantsById.get(id);
+      if (descendants) for (const child of descendants) locked.add(child);
+    }
+    return locked;
+  }, [peerLockedIds, canvasIndex]);
+  const activeGesture = gesture.current !== undefined || gestureIds.length > 0;
+  const highlightedNodes = useMemo(() => {
+    const lockPeers = !activeGesture && lockedGeometryIds.size > 0;
+    if (!aiHighlights.size && !lockPeers) return elevated.nodes;
+    return elevated.nodes.map((n) => {
+      const highlight = aiHighlights.get(n.id);
+      const locked = lockPeers && lockedGeometryIds.has(n.id);
+      if (!highlight && !locked) return n;
+      const classes = [n.className];
+      if (highlight) classes.push(`ai-${highlight}`);
+      if (locked) classes.push('peer-locked');
+      return {
+        ...n,
+        ...(locked && { draggable: false }),
+        className: classes.filter(Boolean).join(' '),
+      };
+    });
+  }, [elevated.nodes, aiHighlights, lockedGeometryIds, activeGesture]);
   const highlightedEdges = useMemo(
     () =>
       aiHighlights.size
@@ -407,7 +429,6 @@ export function Canvas() {
   const pending = useRef<string | undefined>(undefined);
   const pendingTextEdit = useRef<string | true | undefined>(undefined);
   const pendingSelection = useRef<string[] | undefined>(undefined);
-  const gesture = useRef<number | undefined>(undefined);
   const keyboardNodes = useRef<ObjectNode[] | undefined>(undefined);
   const received = useRef(false);
   const flow = useReactFlow<ObjectNode, ConnectorEdge>();
@@ -613,6 +634,10 @@ export function Canvas() {
         revision.current = message.revision;
         setReadOnly(!!message.readOnly);
         setLive(!!message.live);
+        if (!message.live) {
+          setPeerLockedIds((current) => (current.length ? [] : current));
+          setGestureIds((current) => (current.length ? [] : current));
+        }
         setFatal(undefined);
         setLegend(message.legend);
         setGridWidth(message.gridWidth ?? gridSize);
@@ -659,6 +684,7 @@ export function Canvas() {
         setFatal(message.error);
         setEditing(undefined);
         gesture.current = undefined;
+        setGestureIds((current) => (current.length ? [] : current));
         pinnedRoutes.current = new Map();
         dragPositions.current.clear();
         dragSnapIndex.current = undefined;
@@ -754,7 +780,7 @@ export function Canvas() {
   const needRects =
     selected.length > 1 ||
     selected[0]?.data.object.kind === 'group' ||
-    (live && gesture.current !== undefined);
+    (live && activeGesture);
   const rectangles = needRects ? canvasIndex.rects : [];
   const resizeObjects: ResizeObject[] = needRects
     ? rectangles.filter((rect) => resizeIds.has(rect.id))
@@ -985,12 +1011,12 @@ export function Canvas() {
     );
     operate({ type: 'duplicate', ids, idMap });
   };
-  const startGesture = () => {
+  const startGesture = (ids?: string[]) => {
     canvasElement.current?.focus({ preventScroll: true });
     gesture.current ??= revision.current;
+    if (live && ids?.length) setGestureIds([...new Set(ids)].slice(0, 100));
   };
   const startMoveGesture = (moved: ObjectNode[]) => {
-    startGesture();
     dragSnapIndex.current = canvasIndex.snapIndex;
     originalDragEdges.current = edges;
     const { movingIds, pinnedRoutes: routes } = prepareMovingRoutes(
@@ -999,6 +1025,7 @@ export function Canvas() {
       renderedConnectionRoutes,
       canvasIndex,
     );
+    startGesture([...movingIds]);
     pinnedRoutes.current = routes;
     setEdges((current) =>
       current.map((edge) => {
@@ -1030,6 +1057,7 @@ export function Canvas() {
   const finishMove = (moved: ObjectNode[]) => {
     const expected = gesture.current;
     gesture.current = undefined;
+    setGestureIds((current) => (current.length ? [] : current));
     dragSnapIndex.current = undefined;
     if (disabled || !board) return;
     const { items, connectorPositions } = movedGeometry(
@@ -1219,6 +1247,7 @@ export function Canvas() {
     finishResize: (id, geometry) => {
       const expected = gesture.current;
       gesture.current = undefined;
+      setGestureIds((current) => (current.length ? [] : current));
       resizeSnapIndex.current = undefined;
       const snapped = resizePreview.current.get(id) ?? geometry;
       resizePreview.current.delete(id);
@@ -2557,6 +2586,8 @@ export function Canvas() {
                 <Presence
                   readOnly={readOnly}
                   selection={selectionKey}
+                  geometryLocks={gestureIds}
+                  onPeerLocks={setPeerLockedIds}
                   editing={
                     editing
                       ? (board?.layout.connectors[editing]
@@ -2587,7 +2618,8 @@ export function Canvas() {
                 {(selected.length > 1 || object?.kind === 'group') &&
                   !disabled &&
                   !editing &&
-                  !tool && (
+                  !tool &&
+                  !selected.some((node) => lockedGeometryIds.has(node.id)) && (
                     <SelectionResizer
                       grid={snapToGrid ? gridWidth : false}
                       selected={rectangles.filter((rect) =>
@@ -2596,7 +2628,7 @@ export function Canvas() {
                       objects={resizeObjects}
                       snapIndex={canvasIndex.snapIndex}
                       excludedIds={resizeIds}
-                      start={startGesture}
+                      start={() => startGesture([...resizeIds])}
                       preview={(items, nextGuides) => {
                         const geometries = new Map(
                           items.map((item) => [item.id, item]),
@@ -2622,6 +2654,9 @@ export function Canvas() {
                       finish={(items) => {
                         const expected = gesture.current;
                         gesture.current = undefined;
+                        setGestureIds((current) =>
+                          current.length ? [] : current,
+                        );
                         setGuides([]);
                         if (
                           items.some((item) => {
@@ -2639,6 +2674,9 @@ export function Canvas() {
                       }}
                       cancel={() => {
                         gesture.current = undefined;
+                        setGestureIds((current) =>
+                          current.length ? [] : current,
+                        );
                         setGuides([]);
                         if (board)
                           setNodes((current) =>
