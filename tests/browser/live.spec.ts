@@ -60,6 +60,31 @@ test('live peers, draft privacy, downgrade and revocation without refresh', asyn
     ],
   });
   await expect(page.locator('.live-peer')).toContainText('Alice');
+  const canvasBox = (await page.locator('.canvas').boundingBox())!;
+  const rosterBox = (await page.locator('.live-roster').boundingBox())!;
+  const controlsBox = (await page
+    .locator('.react-flow__controls')
+    .boundingBox())!;
+  const overlaps = (
+    a: { x: number; y: number; width: number; height: number },
+    b: { x: number; y: number; width: number; height: number },
+  ) =>
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y;
+  expect(rosterBox.x + rosterBox.width / 2).toBeGreaterThan(
+    canvasBox.x + canvasBox.width / 2,
+  );
+  expect(rosterBox.y + rosterBox.height / 2).toBeGreaterThan(
+    canvasBox.y + canvasBox.height / 2,
+  );
+  expect(overlaps(rosterBox, controlsBox)).toBe(false);
+  const attribution = page.locator('.react-flow__attribution');
+  if (await attribution.isVisible()) {
+    const attributionBox = (await attribution.boundingBox())!;
+    expect(overlaps(rosterBox, attributionBox)).toBe(false);
+  }
   await expect(page.locator('.live-cursor')).toHaveCount(1);
   await expect(page.locator('.live-bounds')).toHaveCount(1);
   send({
