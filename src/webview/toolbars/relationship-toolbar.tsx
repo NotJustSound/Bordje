@@ -1,6 +1,15 @@
 import { ColourButton } from '../controls/colour-button';
 import { LineStyleButton, LineStyleOptions } from '../controls/line-style';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import type { ToolbarHotkeyHandle } from './object-toolbar';
 import { createPortal } from 'react-dom';
 import { useStore } from '@xyflow/react';
 import {
@@ -62,6 +71,8 @@ export function RelationshipToolbar({
   swap,
   tabs,
   items,
+  hotkeyRef,
+  returnFocus,
 }: {
   connector: Connector;
   visual: ConnectorVisual;
@@ -70,8 +81,12 @@ export function RelationshipToolbar({
   swap(): void;
   tabs: ReactNode;
   items: { connector: Connector; visual: ConnectorVisual }[];
+  hotkeyRef?: RefObject<ToolbarHotkeyHandle | null>;
+  returnFocus?: () => void;
 }) {
   const toolbar = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const widthInputRef = useRef<HTMLInputElement>(null);
   const canvas = useStore((state) => state.domNode);
   const transform = useStore((state) => state.transform);
   const [popup, setPopup] = useState<
@@ -194,6 +209,64 @@ export function RelationshipToolbar({
     document.addEventListener('pointerdown', dismiss);
     return () => document.removeEventListener('pointerdown', dismiss);
   }, [popup]);
+  useEffect(() => {
+    if (!popup) return;
+    if (popup === 'width') {
+      widthInputRef.current?.focus({ preventScroll: true });
+      widthInputRef.current?.select();
+      return;
+    }
+    if (popup === 'colour') return;
+    const container = popoverRef.current;
+    const target =
+      container?.querySelector<HTMLButtonElement>(
+        'button[aria-pressed="true"]:not(:disabled)',
+      ) ?? container?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+    target?.focus({ preventScroll: true });
+  }, [popup]);
+  const closePopup = () => {
+    setPopup(undefined);
+    returnFocus?.();
+  };
+  useImperativeHandle(hotkeyRef, () => ({
+    handleHotkey(stroke: string) {
+      if (disabled) return false;
+      const key = stroke.toLowerCase();
+      if (key === 's') {
+        toggle('start');
+        return true;
+      }
+      if (key === 'x') {
+        swap();
+        return true;
+      }
+      if (key === 'e') {
+        toggle('end');
+        return true;
+      }
+      if (key === 'p') {
+        toggle('colour');
+        return true;
+      }
+      if (key === 'w') {
+        toggle('width');
+        return true;
+      }
+      if (key === 'l') {
+        toggle('style');
+        return true;
+      }
+      if (key === 'y') {
+        toggle('routing');
+        return true;
+      }
+      if (key === 'o') {
+        toggle('orientation');
+        return true;
+      }
+      return false;
+    },
+  }));
   const setWidth = (value: number) => {
     if (
       Number.isFinite(value) &&
@@ -216,7 +289,7 @@ export function RelationshipToolbar({
       onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === 'Escape') setPopup(undefined);
+        if (e.key === 'Escape') closePopup();
       }}
     >
       {tabs}
@@ -225,7 +298,7 @@ export function RelationshipToolbar({
           type="button"
           data-mixed={markerMixed('start') || undefined}
           aria-label="Line start"
-          title="Line start"
+          title="Line start (S)"
           aria-expanded={popup === 'start'}
           disabled={disabled}
           onClick={() => toggle('start')}
@@ -238,7 +311,7 @@ export function RelationshipToolbar({
         <button
           type="button"
           aria-label="Swap line ends"
-          title="Swap line ends"
+          title="Swap line ends (X)"
           disabled={disabled}
           onClick={swap}
         >
@@ -250,7 +323,7 @@ export function RelationshipToolbar({
           type="button"
           data-mixed={markerMixed('end') || undefined}
           aria-label="Line end"
-          title="Line end"
+          title="Line end (E)"
           aria-expanded={popup === 'end'}
           disabled={disabled}
           onClick={() => toggle('end')}
@@ -270,7 +343,7 @@ export function RelationshipToolbar({
             undefined
           }
           aria-label="Line colour"
-          title="Colour"
+          title="Colour (P)"
           aria-expanded={popup === 'colour'}
           disabled={disabled}
           onClick={() => toggle('colour')}
@@ -279,7 +352,7 @@ export function RelationshipToolbar({
           type="button"
           data-mixed={mixed('strokeWidth', 2) || undefined}
           aria-label="Line thickness"
-          title="Thickness"
+          title="Thickness (W)"
           aria-expanded={popup === 'width'}
           disabled={disabled}
           onClick={() => toggle('width')}
@@ -297,7 +370,7 @@ export function RelationshipToolbar({
           type="button"
           data-mixed={mixed('routing') || undefined}
           aria-label="Routing style"
-          title="Routing style"
+          title="Routing style (Y)"
           aria-expanded={popup === 'routing'}
           disabled={disabled}
           onClick={() => toggle('routing')}
@@ -312,7 +385,7 @@ export function RelationshipToolbar({
           type="button"
           data-mixed={mixed('labelOrientation', 'horizontal') || undefined}
           aria-label="Label orientation"
-          title="Label orientation"
+          title="Label orientation (O)"
           aria-expanded={popup === 'orientation'}
           disabled={disabled}
           onClick={() => toggle('orientation')}
@@ -332,8 +405,32 @@ export function RelationshipToolbar({
       </div>
       {popup && (
         <div
+          ref={popoverRef}
           className="object-toolbar-popover"
           role="dialog"
+          onKeyDown={(event) => {
+            if (
+              !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(
+                event.key,
+              ) ||
+              popup === 'width' ||
+              popup === 'colour'
+            )
+              return;
+            const buttons = Array.from(
+              event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                'button:not(:disabled)',
+              ),
+            );
+            const index = buttons.indexOf(
+              document.activeElement as HTMLButtonElement,
+            );
+            if (index < 0 || !buttons.length) return;
+            event.preventDefault();
+            const step =
+              event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+            buttons[(index + step + buttons.length) % buttons.length].focus();
+          }}
           aria-label={
             {
               start: 'Line start shapes',
@@ -424,6 +521,7 @@ export function RelationshipToolbar({
                 onChange={(e) => setWidth(Number(e.target.value))}
               />
               <input
+                ref={widthInputRef}
                 key={width}
                 type="number"
                 aria-label="Line thickness value"
@@ -437,7 +535,11 @@ export function RelationshipToolbar({
                   e.target.value = String(width);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') e.currentTarget.blur();
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    setWidth(e.currentTarget.valueAsNumber);
+                    closePopup();
+                  }
                 }}
               />
             </div>

@@ -110,11 +110,13 @@ export function IconPicker({
   disabled,
   change,
   varied = false,
+  onDone,
 }: {
   value: string;
   disabled: boolean;
   change(value: string): void;
   varied?: boolean;
+  onDone?: () => void;
 }) {
   const [icon, setIcon] = useState(value);
   const [emojis, setEmojis] = useState<EmojiData>();
@@ -195,12 +197,17 @@ export function IconPicker({
                 searching &&
                 matches.length &&
                 !disabled
-              )
+              ) {
                 apply(matches[0].emoji);
-              else if (event.key === 'Enter') event.currentTarget.blur();
+                onDone?.();
+              } else if (event.key === 'Enter') {
+                event.currentTarget.blur();
+                onDone?.();
+              }
               if (event.key === 'Escape') {
                 cancelled.current = true;
                 setIcon(value);
+                onDone?.();
               }
             }}
           />

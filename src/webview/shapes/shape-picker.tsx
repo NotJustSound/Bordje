@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import {
   basicShapes,
   flowchartShapes,
@@ -20,6 +20,7 @@ export function ShapePicker({
   fill,
   varied = false,
   lockedReason,
+  triggerRef,
 }: {
   fill: string;
   value: Shape;
@@ -29,6 +30,7 @@ export function ShapePicker({
   label: string;
   change(shape: Shape): void;
   send(intent: Intent): void;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const library = useContext(ShapeContext);
   const importing = useRef(false);
@@ -36,8 +38,17 @@ export function ShapePicker({
   const dialog = useRef<HTMLDialogElement>(null);
   const colors = useThemedStyle(fill);
   useEffect(() => {
-    if (open) dialog.current?.showModal();
-    else dialog.current?.close();
+    if (open) {
+      dialog.current?.showModal();
+      const target =
+        dialog.current?.querySelector<HTMLButtonElement>(
+          '.shape-selection-grid button[aria-pressed="true"]:not(:disabled)',
+        ) ??
+        dialog.current?.querySelector<HTMLButtonElement>(
+          '.shape-selection-grid button:not(:disabled)',
+        );
+      target?.focus({ preventScroll: true });
+    } else dialog.current?.close();
   }, [open]);
   const changeRef = useRef(change);
   changeRef.current = change;
@@ -61,6 +72,7 @@ export function ShapePicker({
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         className={
           lockedReason
@@ -92,12 +104,35 @@ export function ShapePicker({
         ref={dialog}
         className="shape-selection"
         aria-label="Select shape"
-        onCancel={() => setOpen(false)}
+        onCancel={() => {
+          setOpen(false);
+        }}
         onClose={(event) => {
           // Native close events are queued and can arrive after reopening.
           if (!event.currentTarget.open) setOpen(false);
         }}
-        onKeyDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (
+            !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(
+              event.key,
+            )
+          )
+            return;
+          const buttons = Array.from(
+            event.currentTarget.querySelectorAll<HTMLButtonElement>(
+              '.shape-selection-grid button:not(:disabled)',
+            ),
+          );
+          const index = buttons.indexOf(
+            document.activeElement as HTMLButtonElement,
+          );
+          if (index < 0 || !buttons.length) return;
+          event.preventDefault();
+          const step =
+            event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+          buttons[(index + step + buttons.length) % buttons.length].focus();
+        }}
       >
         <div className="shape-selection-heading">
           <h2>Select shape</h2>

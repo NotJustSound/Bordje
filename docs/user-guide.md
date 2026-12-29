@@ -32,24 +32,44 @@ original name stays in place and the canvas shows an error.
 
 ## Hotkeys
 
-| Action                                 | Default shortcut                                        |
-| -------------------------------------- | ------------------------------------------------------- |
-| Edit object text / image caption       | **F2** or double-click                                  |
-| Copy context / selection only          | **Ctrl/Cmd+C** / **Ctrl/Cmd+Shift+C**                   |
-| Paste objects                          | **Ctrl/Cmd+V**                                          |
-| Duplicate / select all                 | **Ctrl/Cmd+D** / **Ctrl/Cmd+A**                         |
-| Undo / redo                            | **Ctrl/Cmd+Z** / **Ctrl/Cmd+Shift+Z** or **Ctrl/Cmd+Y** |
-| Toggle group                           | **G**                                                   |
-| Move selection                         | **Arrow** (5 units) / **Shift+Arrow** (20 units)        |
-| Add a touching object                  | **H**, then an arrow                                    |
-| Add a connected object                 | **C**, then an arrow                                    |
-| Select a nearby object                 | **N**, then an arrow                                    |
-| Delete selection                       | **Delete** / **Backspace**                              |
-| Cancel editing or an unfinished action | **Escape**                                              |
+| Action                                 | Default shortcut                                               |
+| -------------------------------------- | -------------------------------------------------------------- |
+| Edit object text / connection label    | **F2** to start and finish, or double-click                    |
+| Copy context / selection only          | **Ctrl/Cmd+C** / **Ctrl/Cmd+Shift+C**                          |
+| Paste objects                          | **Ctrl/Cmd+V**                                                 |
+| Duplicate / select all                 | **Ctrl/Cmd+D** / **Ctrl/Cmd+A**                                |
+| Undo / redo                            | **Ctrl/Cmd+Z** / **Ctrl/Cmd+Shift+Z** or **Ctrl/Cmd+Y**        |
+| Toggle group                           | **G**                                                          |
+| Move selection                         | **Arrow** (5 units) / **Shift+Arrow** (20 units)               |
+| Add a touching object                  | **Alt+Shift+Arrow**, or **H** then an arrow / **J I K L**      |
+| Add a connected object                 | **Ctrl/Cmd+Shift+Arrow**, or **C** then an arrow / **J I K L** |
+| Navigate objects (connectors first)    | **Alt+Arrow**, or **N** then an arrow / **J I K L**            |
+| Select / cycle connection in direction | **R**, then an arrow / **J I K L** (repeat to cycle bundle)    |
+| Add toolbar shape (slots 1–10)         | **A**, then **1**–**9** or **0**                               |
+| Delete selection                       | **Delete** / **Backspace**                                     |
+| Cancel editing or close a popover      | **Escape**                                                     |
 
-Directional sequences need one selected object and canvas focus; press the arrow
+Directional sequences follow connectors first, then fall back to the nearest
+object. Inside a Group, moving up from the top object selects the group itself,
+and moving down from a group enters its top child. Pressing **F2** inside inline
+text commits and returns focus to the canvas. Press a sequence's second key
 within two seconds. Text fields keep their normal keyboard behaviour.
 **Shift+Enter** places a focused toolbar/Legend item at the centre.
+
+While an object is selected with canvas focus, toolbar controls also respond to
+single-key shortcuts: **S** (shape / group outline style), **P** (colour / group
+fill), **O** (group outline colour), **D** (show/hide type name), **T** (type
+label), **Shift+T** (save type), **L** (text alignment), **Z** (text size),
+**B**/**I**/**U** (bold/italic/underline), **W**/**V** (width/height), **F**
+(file link), **E** (icon), and **M** (comment). Inside Width/Height popovers,
+the numeric field is focused and selected immediately, **A** toggles Auto,
+**Enter** applies the value, and **Escape** closes and returns focus to the
+canvas.
+
+While a relationship is selected, **S** (line start), **X** (swap ends), **E**
+(line end), **P** (colour), **W** (thickness), **L** (line style), **Y**
+(routing), and **O** (label orientation) open or trigger the matching control.
+Arrow keys move across swatches, shapes, alignment and relationship options.
 
 Open **Settings → Hotkeys** and find the action in its group. Choose **Listen**
 and press a shortcut. Press a second combination within two seconds for a
