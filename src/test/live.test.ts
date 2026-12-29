@@ -19,6 +19,7 @@ function sample() {
 function room(board: Board) {
   let receive!: (data: string) => void;
   const sent: Record<string, unknown>[] = [];
+  const notices: string[] = [];
   const session = new LiveSession(
     (_path, onMessage) => {
       receive = onMessage;
@@ -27,7 +28,9 @@ function room(board: Board) {
     'bob',
     { boardId: randomUUID(), board, revision: 'initial', role: 'editor' },
     {
-      presence: () => {},
+      presence: (_peers, notice) => {
+        if (notice) notices.push(notice);
+      },
       state: () => {},
       revoked: () => {},
     },
@@ -73,7 +76,7 @@ function room(board: Board) {
       id: editId ? 'bob' : 'alice',
       editId,
     });
-  return { sent, session, welcome, message, grant, commit };
+  return { sent, notices, session, welcome, message, grant, commit };
 }
 
 suite('Real-time cloud boards', () => {
@@ -176,6 +179,153 @@ suite('Real-time cloud boards', () => {
       await assert.rejects(batch, /Reread/);
       assert.equal(session.board.name, base.name);
       assert.ok(session.blocked);
+    } finally {
+      session.stop();
+    }
+  });
+  test('concurrent geometry drag while draft lease is active rebases and stays unblocked', () => {
+    const base = sample();
+    const id = base.nodes[0].id;
+    const { session, grant, commit } = room(base);
+    try {
+      session.draft(['geometry:' + id]);
+      const peerBoard = applyOperation(base, {
+        type: 'transform',
+        items: [{ id, x: 100, y: 50 }],
+      });
+      commit(peerBoard, 1);
+      const localDrop = applyOperation(base, {
+        type: 'transform',
+        items: [{ id, x: 240, y: 120 }],
+      });
+      session.edit(localDrop);
+      assert.equal(session.blocked, false);
+      const edit = grant();
+      assert.equal(edit.base, 'r1');
+      assert.deepEqual(session.board.layout.objects[id].x, 240);
+      assert.deepEqual(session.board.layout.objects[id].y, 120);
+      session.draft([]);
+      commit(session.board, 2, edit.editId);
+      assert.equal(session.pending, false);
+      assert.equal(session.blocked, false);
+      // Undo reverts to peer's committed position, not stale initial origin.
+      const undone = session.history.reverse(session.board, true)!;
+      assert.equal(undone.layout.objects[id].x, 100);
+      assert.equal(undone.layout.objects[id].y, 50);
+    } finally {
+      session.stop();
+    }
+  });
+  test('in-flight geometry edit rejected as stale rebases with a new editId and converges', () => {
+    const base = sample();
+    const id = base.nodes[0].id;
+    const { session, grant, commit, message } = room(base);
+    try {
+      const localDrop = applyOperation(base, {
+        type: 'transform',
+        items: [{ id, x: 300, y: 90 }],
+      });
+      session.edit(localDrop);
+      const first = grant();
+      const peerBoard = applyOperation(base, {
+        type: 'transform',
+        items: [{ id, x: 120, y: 40 }],
+      });
+      commit(peerBoard, 1);
+      assert.equal(session.blocked, false);
+      message({
+        type: 'rejected',
+        editId: first.editId,
+        reason: 'Another version was saved. Review your edits.',
+      });
+      assert.equal(session.blocked, false);
+      assert.equal(session.pending, true);
+      const retry = grant();
+      assert.notEqual(retry.editId, first.editId);
+      assert.equal(retry.base, 'r1');
+      commit(localDrop, 2, retry.editId);
+      assert.equal(session.pending, false);
+      assert.equal(session.blocked, false);
+      assert.equal(session.board.layout.objects[id].x, 300);
+      assert.equal(session.board.layout.objects[id].y, 90);
+    } finally {
+      session.stop();
+    }
+  });
+  test('geometry lease rejected because a peer holds the lock reverts cleanly without blocking', () => {
+    const base = sample();
+    const id = base.nodes[0].id;
+    const { session, commit, message, notices, sent } = room(base);
+    try {
+      const localDrop = applyOperation(base, {
+        type: 'transform',
+        items: [{ id, x: 200, y: 200 }],
+      });
+      session.edit(localDrop);
+      const request = sent.at(-1)!;
+      assert.equal(request.type, 'lease');
+      message({
+        type: 'rejected',
+        editId: request.editId,
+        reason: 'Alice is editing this field.',
+      });
+      assert.equal(session.blocked, false);
+      assert.equal(session.pending, false);
+      assert.equal(session.board.layout.objects[id].x, 0);
+      assert.equal(session.board.layout.objects[id].y, 0);
+      assert.match(notices.at(-1) ?? '', /Alice/);
+      assert.equal(session.history.reverse(session.board, true), undefined);
+      const peerMove = applyOperation(base, {
+        type: 'transform',
+        items: [{ id, x: 400, y: 150 }],
+      });
+      commit(peerMove, 1);
+      assert.equal(session.board.layout.objects[id].x, 400);
+      assert.equal(session.board.layout.objects[id].y, 150);
+    } finally {
+      session.stop();
+    }
+  });
+  test('geometry edit dropped after peer deletes target object stays unblocked', () => {
+    const base = sample();
+    const id = base.nodes[0].id;
+    const { session, commit, notices } = room(base);
+    try {
+      session.draft(['geometry:' + id]);
+      const deleted = applyOperation(base, { type: 'delete', ids: [id] });
+      commit(deleted, 1);
+      const localDrop = applyOperation(base, {
+        type: 'transform',
+        items: [{ id, x: 250, y: 250 }],
+      });
+      session.edit(localDrop);
+      assert.equal(session.blocked, false);
+      assert.equal(session.pending, false);
+      assert.equal(session.board.nodes.length, 0);
+      assert.match(notices.at(-1) ?? '', /removed or changed/i);
+    } finally {
+      session.stop();
+    }
+  });
+  test('non-geometry conflict rejections still block for review', () => {
+    const base = sample();
+    const id = base.nodes[0].id;
+    const { session, grant, message } = room(base);
+    try {
+      session.edit(
+        applyOperation(base, {
+          type: 'updateObject',
+          id,
+          changes: { text: 'Updated' },
+        }),
+      );
+      const edit = grant();
+      message({
+        type: 'rejected',
+        editId: edit.editId,
+        reason: 'Another version was saved. Review your edits.',
+      });
+      assert.equal(session.blocked, true);
     } finally {
       session.stop();
     }

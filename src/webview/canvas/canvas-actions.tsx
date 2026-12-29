@@ -26,7 +26,7 @@ export interface Actions {
   labelMenu(id: string, x: number, y: number): void;
   previewText(id: string, text?: string): void;
   operate(operation: Operation, revision?: number): void;
-  startGesture(): void;
+  startGesture(ids?: string[]): void;
   finishResize(
     id: string,
     geometry: { x: number; y: number; width: number; height: number },
@@ -76,7 +76,7 @@ export function CanvasActionsProvider({
       labelMenu: (...args) => latest.current.labelMenu(...args),
       previewText: (...args) => latest.current.previewText(...args),
       operate: (...args) => latest.current.operate(...args),
-      startGesture: () => latest.current.startGesture(),
+      startGesture: (...args) => latest.current.startGesture(...args),
       finishResize: (...args) => latest.current.finishResize(...args),
       resize: (...args) => latest.current.resize(...args),
       open: (...args) => latest.current.open(...args),

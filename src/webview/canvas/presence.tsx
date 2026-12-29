@@ -16,11 +16,15 @@ export function Presence({
   selection,
   editing,
   preview,
+  geometryLocks,
+  onPeerLocks,
   readOnly,
 }: {
   selection: string;
   editing?: string;
   preview: Activity['preview'];
+  geometryLocks: string[];
+  onPeerLocks: (ids: string[]) => void;
   readOnly: boolean;
 }) {
   const flow = useReactFlow();
@@ -30,7 +34,14 @@ export function Presence({
   const active = useRef<string>(undefined);
   const activity = useRef<Activity>({ selection: [], preview: [] });
   const schedule = useRef(() => {});
-  const geometry = preview.map((item) => 'geometry:' + item.id).join(',');
+  const onPeerLocksRef = useRef(onPeerLocks);
+  onPeerLocksRef.current = onPeerLocks;
+  const lastLocks = useRef('');
+  const geometry = [
+    ...new Set([...geometryLocks, ...preview.map((item) => item.id)]),
+  ]
+    .map((id) => 'geometry:' + id)
+    .join(',');
   useEffect(() => {
     let timer: number | undefined;
     let stale: number | undefined;
@@ -44,19 +55,36 @@ export function Presence({
       if (data.type !== 'presence') return;
       setPeers(data.peers);
       setNotice(data.notice ?? '');
-      clearTimeout(stale);
-      stale = window.setTimeout(
-        () =>
-          setPeers((previous) =>
-            previous.map((peer) => ({
-              ...peer,
-              cursor: undefined,
-              preview: [],
-              locks: [],
-            })),
+      const locked = [
+        ...new Set(
+          data.peers.flatMap((peer) =>
+            peer.locks
+              .filter((lock) => lock.startsWith('geometry:'))
+              .map((lock) => lock.slice(9))
+              .filter(Boolean),
           ),
-        10500,
-      );
+        ),
+      ].sort();
+      const lockedKey = locked.join(',');
+      if (lockedKey !== lastLocks.current) {
+        lastLocks.current = lockedKey;
+        onPeerLocksRef.current(locked);
+      }
+      clearTimeout(stale);
+      stale = window.setTimeout(() => {
+        setPeers((previous) =>
+          previous.map((peer) => ({
+            ...peer,
+            cursor: undefined,
+            preview: [],
+            locks: [],
+          })),
+        );
+        if (lastLocks.current) {
+          lastLocks.current = '';
+          onPeerLocksRef.current([]);
+        }
+      }, 10500);
     };
     const move = (event: PointerEvent) => {
       activity.current.cursor = flow.screenToFlowPosition({
@@ -110,6 +138,10 @@ export function Presence({
       window.removeEventListener('pointermove', move);
       window.removeEventListener('focusin', focus);
       window.removeEventListener('focusout', focus);
+      if (lastLocks.current) {
+        lastLocks.current = '';
+        onPeerLocksRef.current([]);
+      }
     };
   }, [flow]);
   useEffect(() => {

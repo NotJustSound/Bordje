@@ -1,6 +1,14 @@
 import { isBoardRole, type BoardRole, type Snapshot } from './cloud';
 import { parseBoard, invariant, type Board } from './model';
-import { changes, applyFields, leases, type Change } from './live-fields';
+import {
+  changes,
+  applyFields,
+  leases,
+  isPureGeometry,
+  isGeometryMove,
+  rebaseGeometry,
+  type Change,
+} from './live-fields';
 
 export interface Activity {
   selection: string[];
@@ -39,6 +47,7 @@ interface Pending {
   strict: boolean;
   base: string;
   submitted?: boolean;
+  retries?: number;
 }
 
 export class AuthorHistory {
@@ -78,6 +87,19 @@ export class AuthorHistory {
     // Move the history cursor only when the host actually applies the reversal.
     this.replay = { expected: changes(board, next), undo };
     return next;
+  }
+  replace(previous: Change[], next: Change[]) {
+    const target = JSON.stringify(previous);
+    for (let i = this.past.length - 1; i >= 0; i--) {
+      if (JSON.stringify(this.past[i]) === target) {
+        if (next.length) this.past[i] = next;
+        else this.past.splice(i, 1);
+        return;
+      }
+    }
+  }
+  drop(previous: Change[]) {
+    this.replace(previous, []);
   }
 }
 
@@ -271,13 +293,59 @@ export class LiveSession {
   private reconcile() {
     if (this.blocked || this.active.length || this.strictResult) return;
     let next = this.committed;
-    try {
-      for (const item of this.queue) next = applyFields(next, item.changes);
-      if (this.queue.length) next = parseBoard(JSON.stringify(next));
-    } catch {
-      return this.fail(invalid);
+    const remaining: Pending[] = [];
+    let notice: string | undefined;
+    for (const item of this.queue) {
+      try {
+        next = applyFields(next, item.changes);
+        remaining.push(item);
+      } catch {
+        if (item.strict || !isGeometryMove(item.changes))
+          return this.fail(invalid);
+        const inFlight = this.flight === item.editId;
+        if (isPureGeometry(item.changes)) {
+          const rebased = rebaseGeometry(next, item.changes);
+          if (rebased) {
+            if (!rebased.length) {
+              if (inFlight) remaining.push(item);
+              else this.history.drop(item.changes);
+              continue;
+            }
+            try {
+              const candidate = parseBoard(
+                JSON.stringify(applyFields(next, rebased)),
+              );
+              next = candidate;
+              if (!inFlight) {
+                this.history.replace(item.changes, rebased);
+                item.changes = rebased;
+                item.base = this.revision;
+                item.submitted = false;
+              }
+              remaining.push(item);
+              continue;
+            } catch {
+              // Fall through to wait/drop handling below.
+            }
+          }
+        }
+        if (inFlight) remaining.push(item);
+        else {
+          this.history.drop(item.changes);
+          notice ??= 'Another collaborator moved this object.';
+        }
+      }
+    }
+    this.queue = remaining;
+    if (this.queue.length) {
+      try {
+        next = parseBoard(JSON.stringify(next));
+      } catch {
+        return this.fail(invalid);
+      }
     }
     this.board = next;
+    if (notice) this.events.presence(this.peers, notice);
     this.events.state();
     this.flush();
   }
@@ -285,6 +353,53 @@ export class LiveSession {
     invariant(this.role !== 'viewer', 'This board is view only.');
     const delta = changes(this.board, board);
     if (!delta.length) return;
+    if (
+      !this.queue.length &&
+      !this.blocked &&
+      this.board !== this.committed &&
+      isPureGeometry(delta)
+    ) {
+      const rebased = rebaseGeometry(this.committed, delta);
+      if (!rebased) {
+        this.board = this.committed;
+        this.events.presence(
+          this.peers,
+          'This object was removed or changed by a collaborator.',
+        );
+        this.events.state();
+        return;
+      }
+      if (!rebased.length) {
+        this.board = this.committed;
+        this.events.state();
+        return;
+      }
+      let nextBoard: Board;
+      try {
+        nextBoard = parseBoard(
+          JSON.stringify(applyFields(this.committed, rebased)),
+        );
+      } catch {
+        this.board = this.committed;
+        this.events.presence(
+          this.peers,
+          'Another collaborator moved this object.',
+        );
+        this.events.state();
+        return;
+      }
+      this.history.record(this.committed, nextBoard);
+      this.board = nextBoard;
+      this.queue.push({
+        editId: this.uuid(),
+        changes: rebased,
+        base: this.revision,
+        strict: false,
+      });
+      this.events.state();
+      this.flush();
+      return;
+    }
     this.history.record(this.board, board);
     this.board = board;
     this.queue.push({
@@ -358,8 +473,69 @@ export class LiveSession {
     const head = this.queue[0];
     if (message.type === 'rejected') {
       const reason = String(message.reason);
-      if (head && message.editId === head.editId) this.fail(reason);
-      else this.events.presence(this.peers, reason);
+      if (head && message.editId === head.editId) {
+        if (!head.strict && isGeometryMove(head.changes)) {
+          const isPeerLock =
+            !head.submitted && /is editing this field/i.test(reason);
+          const isStaleConflict =
+            /Another version was saved|A field or dependency changed|lease expired|missing dependency/i.test(
+              reason,
+            );
+          const canRebase =
+            isPureGeometry(head.changes) &&
+            !!head.submitted &&
+            (head.retries ?? 0) < 3 &&
+            /Another version was saved|A field or dependency changed|lease expired/i.test(
+              reason,
+            );
+          if (canRebase) {
+            this.flight = undefined;
+            clearTimeout(this.responseTimer);
+            const rebased = rebaseGeometry(this.committed, head.changes);
+            if (rebased && rebased.length) {
+              try {
+                parseBoard(
+                  JSON.stringify(applyFields(this.committed, rebased)),
+                );
+                this.history.replace(head.changes, rebased);
+                head.changes = rebased;
+                head.editId = this.uuid();
+                head.base = this.revision;
+                head.submitted = false;
+                head.retries = (head.retries ?? 0) + 1;
+                this.reconcile();
+                if (this.active.length) this.flush();
+                return;
+              } catch {
+                // Fall through to clean drop below.
+              }
+            } else if (rebased && !rebased.length) {
+              this.queue.shift();
+              this.history.drop(head.changes);
+              this.reconcile();
+              if (this.active.length) {
+                this.board = this.committed;
+                this.events.state();
+              }
+              return;
+            }
+          }
+          if (isPeerLock || isStaleConflict || canRebase) {
+            this.flight = undefined;
+            clearTimeout(this.responseTimer);
+            this.queue.shift();
+            this.history.drop(head.changes);
+            this.events.presence(this.peers, reason);
+            this.reconcile();
+            if (this.active.length) {
+              this.board = this.committed;
+              this.events.state();
+            }
+            return;
+          }
+        }
+        this.fail(reason);
+      } else this.events.presence(this.peers, reason);
       return;
     }
     if (message.type === 'leased') {
@@ -399,7 +575,11 @@ export class LiveSession {
         this.board = next;
         if (head) this.fail('View only. Pending changes kept separately.');
       } else if (head && head.base !== message.revision) {
-        this.fail(head.submitted ? review : invalid);
+        if (!head.submitted && !head.strict && isGeometryMove(head.changes)) {
+          // Let reconcile() rebase or drop the unsent geometry edit cleanly.
+        } else {
+          this.fail(head.submitted ? review : invalid);
+        }
       } else if (head) {
         head.submitted = false;
       }

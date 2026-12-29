@@ -109,6 +109,103 @@ export function applyFields<T extends Document>(board: T, edits: Change[]): T {
   return next;
 }
 
+export const objectGeometryFields = new Set([
+  'x',
+  'y',
+  'width',
+  'height',
+  'minWidth',
+  'minHeight',
+  'widthMode',
+  'heightMode',
+  'widthOverride',
+  'heightOverride',
+  'drawing',
+]);
+
+export const connectorGeometryFields = new Set([
+  'bendPoints',
+  'bendOrigin',
+  'sourceSide',
+  'targetSide',
+  'labelPosition',
+  'labelOffset',
+]);
+
+function splitKey(key: string) {
+  const first = key.indexOf(':');
+  const second = key.indexOf(':', first + 1);
+  if (first < 0 || second < 0) return undefined;
+  return {
+    scope: key.slice(0, first),
+    id: key.slice(first + 1, second),
+    field: key.slice(second + 1),
+  };
+}
+
+export function isPureGeometry(edits: Change[]): boolean {
+  if (!edits.length) return false;
+  return edits.every(({ key }) => {
+    if (typeof key !== 'string') return false;
+    const parts = splitKey(key);
+    if (!parts || !parts.id) return false;
+    return (
+      (parts.scope === 'object' && objectGeometryFields.has(parts.field)) ||
+      (parts.scope === 'connector' && connectorGeometryFields.has(parts.field))
+    );
+  });
+}
+
+export function isGeometryMove(edits: Change[]): boolean {
+  if (!edits.length) return false;
+  const required = leases(edits);
+  if (!required.length || !required.every((l) => l.startsWith('geometry:')))
+    return false;
+  return edits.every(({ key }) => {
+    if (typeof key !== 'string') return false;
+    const parts = splitKey(key);
+    if (!parts) return false;
+    if (
+      parts.id &&
+      ((parts.scope === 'object' && objectGeometryFields.has(parts.field)) ||
+        (parts.scope === 'connector' &&
+          connectorGeometryFields.has(parts.field)))
+    )
+      return true;
+    return (
+      (parts.scope === 'board' && parts.id === '' && parts.field === 'nodes') ||
+      (parts.scope === 'node' && parts.id !== '' && parts.field === 'entries')
+    );
+  });
+}
+
+export function rebaseGeometry<T extends Document>(
+  board: T,
+  edits: Change[],
+): Change[] | undefined {
+  if (!isPureGeometry(edits)) return undefined;
+  for (const { key } of edits) {
+    const parts = splitKey(key)!;
+    if (
+      parts.scope === 'object' &&
+      !Object.hasOwn(board.layout.objects, parts.id)
+    )
+      return undefined;
+    if (
+      parts.scope === 'connector' &&
+      !Object.hasOwn(board.layout.connectors, parts.id)
+    )
+      return undefined;
+  }
+  const current = fields(board);
+  const rebased: Change[] = [];
+  for (const { key, after } of edits) {
+    const before = current.get(key);
+    if (!same(before, after)) rebased.push({ key, before, after });
+  }
+  return rebased;
+}
+
 export function leases(edits: Change[]) {
   const result = new Set<string>();
   for (const { key } of edits) {
