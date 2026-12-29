@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { createHash } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import * as path from 'node:path';
 import { hasFileErrorCode, type WorkspaceFiles } from './files';
@@ -10,10 +11,22 @@ import {
   type Operation,
   type Board,
 } from '../board/model';
+import { parseCatalog, type LegendState } from '../board/legend/types';
+
+interface DocumentSnapshot {
+  version: number;
+  text: string;
+  board?: Board;
+  error?: unknown;
+  legend?: { state?: LegendState; error?: unknown };
+}
 
 /** One serialized edit stream per text document, shared by all its visual views. */
 export class BoardDocument {
   private queue: Promise<unknown> = Promise.resolve();
+  private snapshot?: DocumentSnapshot;
+  private pendingWrite?: { text: string; board: Board };
+  readonly stats = { parses: 0, serializations: 0, writes: 0, saves: 0 };
   constructor(
     readonly text: vscode.TextDocument,
     private readonly saveOnEdit: () => boolean = () => false,
@@ -31,11 +44,68 @@ export class BoardDocument {
     this.plannedRevision = this.cloudRevision?.();
   }
 
+  /** Returns the current document text cached by VS Code TextDocument.version. */
+  readText(): string {
+    const version = this.text.version;
+    if (this.snapshot?.version === version) return this.snapshot.text;
+    const text = this.text.getText();
+    if (this.pendingWrite?.text === text) {
+      const board = this.pendingWrite.board;
+      this.pendingWrite = undefined;
+      this.snapshot = { version, text, board };
+    } else {
+      this.pendingWrite = undefined;
+      this.snapshot = { version, text };
+    }
+    return text;
+  }
+
+  /** Returns the validated board for the current document version, parsing at most once per revision. */
+  read(): Board {
+    this.readText();
+    const current = this.snapshot!;
+    if (current.board) return current.board;
+    if ('error' in current) throw current.error;
+    try {
+      this.stats.parses++;
+      const board = parseBoard(current.text);
+      current.board = board;
+      return board;
+    } catch (error) {
+      current.error = error;
+      throw error;
+    }
+  }
+
+  /** Returns the parsed embedded Legend and SHA-256 revision cached per document version, or undefined if absent. */
+  readLegend(): LegendState | undefined {
+    const board = this.read();
+    if (board.legend === undefined) return undefined;
+    const current = this.snapshot!;
+    if (current.legend) {
+      if ('error' in current.legend) throw current.legend.error;
+      return current.legend.state;
+    }
+    try {
+      const text = JSON.stringify(board.legend);
+      const state: LegendState = {
+        catalog: parseCatalog(text),
+        revision: createHash('sha256').update(text).digest('hex'),
+      };
+      current.legend = { state };
+      return state;
+    } catch (error) {
+      current.legend = { error };
+      throw error;
+    }
+  }
+
   /** Native saving retains undo history and VS Code's external-write protection. */
   async save(text = this.text): Promise<void> {
     // Undo content events can arrive before the host receives the dirty flag.
     // Let the native save service decide whether there is anything to write.
     if (!this.saveOnEdit() || text.isClosed) return;
+    this.stats.saves++;
     invariant(
       await text.save(),
       'The board edit is still unsaved. Save or resolve the file conflict before continuing.',
@@ -85,7 +155,7 @@ export class BoardDocument {
       source.scheme === 'file' && source.path.endsWith(suffix),
       'Only local .bordje.json boards can be renamed.',
     );
-    const board = parseBoard(this.text.getText());
+    const board = this.read();
     const from = await files.requireFile(files.relative(source.fsPath));
     invariant((await lstat(from)).isFile(), 'Cannot rename a symbolic link.');
     const target = vscode.Uri.file(
@@ -106,15 +176,17 @@ export class BoardDocument {
       edit.renameFile(source, target, { overwrite: false });
     }
     this.requireRevision(revision);
-    if (board.name !== name)
+    if (board.name !== name) {
+      this.stats.serializations++;
       edit.replace(
         target,
         new vscode.Range(
           this.text.positionAt(0),
-          this.text.positionAt(this.text.getText().length),
+          this.text.positionAt(this.readText().length),
         ),
         serializeBoard({ ...board, name }),
       );
+    }
     invariant(
       await vscode.workspace.applyEdit(edit),
       'VS Code could not rename this board.',
@@ -125,7 +197,7 @@ export class BoardDocument {
   async applyAll(revision: number, operations: Operation[]): Promise<void> {
     this.requireRevision(revision);
     if (!operations.length) return;
-    const next = applyOperations(parseBoard(this.text.getText()), operations);
+    const next = applyOperations(this.read(), operations);
     await this.replace(revision, next);
   }
 
@@ -141,37 +213,61 @@ export class BoardDocument {
     this.requireRevision(revision);
     await verify?.();
     this.requireRevision(revision);
+    this.stats.serializations++;
     const replacement = serializeBoard(board);
-    parseBoard(replacement);
-    if (replacement === this.text.getText()) return;
+    const currentText = this.readText();
+    if (replacement === currentText) {
+      if (!this.snapshot?.board) this.read();
+      return;
+    }
+    this.stats.parses++;
+    const validated = parseBoard(replacement);
     if (this.cloud) {
       if (strict && this.cloudRevision)
         invariant(
           this.plannedRevision && this.plannedRevision === this.cloudRevision(),
           'Cloud revision changed. Reread the board and Legend before applying AI edits.',
         );
-      await this.cloud(parseBoard(this.text.getText()), board, strict);
+      await this.cloud(this.read(), validated, strict);
       this.requireRevision(revision);
     }
-    await this.writeNative(replacement);
+    this.pendingWrite = { text: replacement, board: validated };
+    try {
+      await this.writeNative(replacement);
+    } catch (error) {
+      this.pendingWrite = undefined;
+      throw error;
+    }
   }
 
   // A native Undo may restore an entire older JSON snapshot. Only the
   // validated author reversal (or the unchanged live board) may be saved.
   async reconcileNative(revision: number, board: Board) {
     this.requireRevision(revision);
+    this.stats.serializations++;
     const text = serializeBoard(board);
-    if (text === this.text.getText()) await this.save();
-    else await this.writeNative(text);
+    if (text === this.readText()) await this.save();
+    else {
+      this.stats.parses++;
+      const validated = parseBoard(text);
+      this.pendingWrite = { text, board: validated };
+      try {
+        await this.writeNative(text);
+      } catch (error) {
+        this.pendingWrite = undefined;
+        throw error;
+      }
+    }
   }
 
   private async writeNative(replacement: string) {
+    this.stats.writes++;
     const edit = new vscode.WorkspaceEdit();
     edit.replace(
       this.text.uri,
       new vscode.Range(
         this.text.positionAt(0),
-        this.text.positionAt(this.text.getText().length),
+        this.text.positionAt(this.readText().length),
       ),
       replacement,
     );

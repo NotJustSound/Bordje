@@ -1,5 +1,4 @@
 import { cleanLayout, type LayoutRequest } from '../board/layout/commands';
-import { parseBoard } from '../board/model';
 import { BoardDocument } from './document';
 
 export async function applyLayout(
@@ -8,6 +7,6 @@ export async function applyLayout(
   request: LayoutRequest,
 ): Promise<void> {
   document.requireRevision(revision);
-  const next = await cleanLayout(parseBoard(document.text.getText()), request);
+  const next = await cleanLayout(document.read(), request);
   await document.replace(revision, next);
 }

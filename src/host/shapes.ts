@@ -55,33 +55,79 @@ export function importedShape(svg: string, name: string): CustomShape {
 }
 export class ShapeLibraries {
   private queue: Promise<unknown> = Promise.resolve();
+  private personalCache?: { key: string; shapes: CustomShape[] };
+  private readonly projectCache = new Map<
+    string,
+    { key: string; shapes: CustomShape[] }
+  >();
+  readonly stats = { personalReads: 0, projectReads: 0 };
   constructor(private readonly storage: vscode.Uri) {}
+
+  invalidate(root?: string): void {
+    if (root === undefined) {
+      this.personalCache = undefined;
+      this.projectCache.clear();
+    } else {
+      this.projectCache.delete(root);
+    }
+  }
+
   private async personal(): Promise<CustomShape[]> {
+    const uri = vscode.Uri.joinPath(this.storage, shapesFilename);
     try {
-      return parseShapeCatalog(
-        Buffer.from(
-          await vscode.workspace.fs.readFile(
-            vscode.Uri.joinPath(this.storage, shapesFilename),
-          ),
-        ).toString('utf8'),
+      const stat = await vscode.workspace.fs.stat(uri);
+      const key = `${stat.size}:${stat.mtime}`;
+      if (this.personalCache?.key === key)
+        return [...this.personalCache.shapes];
+      this.stats.personalReads++;
+      const shapes = parseShapeCatalog(
+        Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8'),
       );
+      this.personalCache = { key, shapes };
+      return [...shapes];
     } catch (error) {
       if (
         error instanceof vscode.FileSystemError &&
         error.code === 'FileNotFound'
-      )
+      ) {
+        this.personalCache = { key: 'missing', shapes: [] };
         return [];
+      }
+      this.personalCache = undefined;
       throw error;
     }
   }
   private async project(files: WorkspaceFiles): Promise<CustomShape[]> {
     try {
-      const document = await vscode.workspace.openTextDocument(
-        vscode.Uri.file(await files.requireFile(shapesFilename)),
+      const target = await files.requireFile(shapesFilename);
+      const openDoc = vscode.workspace.textDocuments.find(
+        (doc) => doc.uri.scheme === 'file' && doc.uri.fsPath === target,
       );
-      return parseShapeCatalog(document.getText());
+      let key: string;
+      if (openDoc) {
+        key = `doc:${openDoc.version}:${openDoc.isDirty}`;
+      } else {
+        const stat = await fs.stat(target);
+        key = `fs:${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
+      }
+      const cached = this.projectCache.get(files.root);
+      if (cached?.key === key) return [...cached.shapes];
+      this.stats.projectReads++;
+      const document =
+        openDoc ??
+        (await vscode.workspace.openTextDocument(vscode.Uri.file(target)));
+      const shapes = parseShapeCatalog(document.getText());
+      this.projectCache.set(files.root, {
+        key: `doc:${document.version}:${document.isDirty}`,
+        shapes,
+      });
+      return [...shapes];
     } catch (error) {
-      if (hasFileErrorCode(error, 'ENOENT')) return [];
+      if (hasFileErrorCode(error, 'ENOENT')) {
+        this.projectCache.set(files.root, { key: 'missing', shapes: [] });
+        return [];
+      }
+      this.projectCache.delete(files.root);
       throw error;
     }
   }
@@ -137,6 +183,7 @@ export class ShapeLibraries {
     } catch (error) {
       if (!hasFileErrorCode(error, 'ENOENT')) throw error;
       await files.create(shapesFilename, text);
+      this.invalidate(files.root);
       return;
     }
     const document = await vscode.workspace.openTextDocument(
@@ -163,6 +210,7 @@ export class ShapeLibraries {
       (await vscode.workspace.applyEdit(edit)) && (await document.save()),
       'Could not save the project shape library.',
     );
+    this.invalidate(files.root);
   }
   async ensure(files: WorkspaceFiles, id: Shape): Promise<void> {
     if (!id.startsWith('custom:')) return;
@@ -224,6 +272,7 @@ export class ShapeLibraries {
             `${JSON.stringify({ schemaVersion: 1, shapes: personal }, null, 2)}\n`,
           ),
         );
+        this.personalCache = undefined;
       }
     });
   }

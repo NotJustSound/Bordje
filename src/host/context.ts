@@ -3,7 +3,6 @@ import { boardContext } from '../board/ai/context';
 import {
   allObjects,
   invariant,
-  parseBoard,
   type Board,
   type Position,
 } from '../board/model';
@@ -38,7 +37,7 @@ export async function copyBoardContext(
   intent: Extract<Intent, { type: 'copyContext' }>,
 ): Promise<void> {
   document.requireRevision(revision);
-  const board = parseBoard(document.text.getText());
+  const board = document.read();
   const legend = await legends.state(files, document);
   document.requireRevision(revision);
   const context = boardContext(board, legend.catalog, intent.ids, intent.mode);
@@ -89,7 +88,7 @@ export async function pasteBoardContext(
           y: position.y - center.y + 32 * (count - 1),
         };
   const result = pasteSelection(
-    parseBoard(document.text.getText()),
+    document.read(),
     legend.catalog,
     snapshot.board,
     offset,

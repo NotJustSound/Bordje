@@ -1,12 +1,15 @@
 import {
   allObjects,
   createBoard,
+  equalJson,
   invariant,
   isWebLink,
   parseBoard,
   serializeBoard,
+  validateBoard,
   type Board,
 } from '../../board/model';
+import { resolveGroupTypes } from '../../board/legend/templates';
 import { boardContext } from '../../board/ai/context';
 import { copySelection, pasteSelection } from '../../board/editing/clipboard';
 import {
@@ -26,6 +29,70 @@ import { editBoard, type Edit } from './edits';
 import { importImage } from './image';
 import { hosted, openDraft, writeDraft } from './draft';
 
+const maxHistoryEntries = 50;
+const maxHistoryBytes = 32 * 1024 * 1024;
+const mutationIntents = new Set<Intent['type']>([
+  'operation',
+  'editSelection',
+  'cleanLayout',
+]);
+const settingsIntents = new Set<Intent['type']>([
+  'setGridWidth',
+  'setHotkeys',
+  'setToolbar',
+  'setLegendVisibility',
+  'setUiPreferences',
+]);
+
+function stripUndefined(value: unknown): unknown {
+  if (Array.isArray(value))
+    return value.map((item) =>
+      item === undefined ? null : stripUndefined(item),
+    );
+  if (typeof value === 'number') return Object.is(value, -0) ? 0 : value;
+  if (typeof value === 'object' && value !== null) {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (item !== undefined) out[key] = stripUndefined(item);
+    }
+    return out;
+  }
+  return value;
+}
+
+function normalizeValidatedBoard(candidate: Board): Board {
+  const normalized = stripUndefined(candidate);
+  validateBoard(normalized);
+  return resolveGroupTypes(normalized);
+}
+
+function estimateBoardBytes(value: unknown): number {
+  if (value === null || value === undefined) return 4;
+  switch (typeof value) {
+    case 'string':
+      return value.length * 2 + 16;
+    case 'number':
+    case 'boolean':
+      return 8;
+    case 'object': {
+      if (Array.isArray(value)) {
+        let total = 24;
+        for (let i = 0; i < value.length; i++)
+          total += estimateBoardBytes(value[i]);
+        return total;
+      }
+      let total = 32;
+      for (const [key, item] of Object.entries(value)) {
+        if (item !== undefined)
+          total += key.length * 2 + 16 + estimateBoardBytes(item);
+      }
+      return total;
+    }
+    default:
+      return 8;
+  }
+}
+
 export function blankBoard() {
   return {
     ...createBoard(crypto.randomUUID(), 'Untitled'),
@@ -38,6 +105,10 @@ interface CloudDocument {
   save(text: string): void;
   dirty(): boolean;
   readonly readOnly: boolean;
+}
+interface HistoryEntry {
+  board: Board;
+  bytes: number;
 }
 let cloud: CloudDocument | undefined;
 let guest: { board: Board; saved: Board; dirty: boolean } | undefined;
@@ -62,12 +133,15 @@ export function displayCloud(next?: Board, target?: CloudDocument) {
     if (!guest.dirty) draftRevision = revision;
     guest = cloud = undefined;
   } else return;
-  past.length = future.length = 0;
+  clearHistory();
   copied = undefined;
   changed();
 }
 
 let board: Board = blankBoard();
+let boardText: string | undefined;
+let legendText: string | undefined =
+  board.legend === undefined ? undefined : JSON.stringify(board.legend);
 // Keep replacement confirmation independent of browser autosave.
 let saved = board;
 let draftRevision = -1;
@@ -78,6 +152,30 @@ let creating = false;
 let startCloud:
   ((text: string) => Promise<CloudDocument | 'local' | undefined>) | undefined;
 
+const diag = {
+  serializations: 0,
+  parses: 0,
+  publishes: 0,
+};
+
+function serializeCurrent(): string {
+  if (boardText === undefined) {
+    diag.serializations++;
+    boardText = serializeBoard(board);
+  }
+  return boardText;
+}
+
+export function standaloneDiagnostics() {
+  return {
+    ...diag,
+    pastEntries: past.length,
+    futureEntries: future.length,
+    historyEntries: past.length + future.length,
+    historyBytes,
+  };
+}
+
 export function setCloudAutosave(start: typeof startCloud) {
   startCloud = start;
 }
@@ -87,8 +185,35 @@ let revision = 0;
 let legendRevision = 0;
 let pending = false;
 let copied: { text: string; snapshot: Board; count: number } | undefined;
-const past: Board[] = [];
-const future: Board[] = [];
+const past: HistoryEntry[] = [];
+const future: HistoryEntry[] = [];
+let historyBytes = 0;
+
+function clearFuture() {
+  for (const entry of future) historyBytes -= entry.bytes;
+  future.length = 0;
+  if (historyBytes < 0) historyBytes = 0;
+}
+
+function clearHistory() {
+  past.length = 0;
+  future.length = 0;
+  historyBytes = 0;
+}
+
+function pushHistory(stack: HistoryEntry[], snapshot: Board, bytes: number) {
+  stack.push({ board: snapshot, bytes });
+  historyBytes += bytes;
+  while (
+    stack.length > maxHistoryEntries ||
+    (stack.length > 1 && historyBytes > maxHistoryBytes)
+  ) {
+    const evicted = stack.shift()!;
+    historyBytes -= evicted.bytes;
+  }
+  if (historyBytes < 0) historyBytes = 0;
+}
+
 type State = Extract<HostMessage, { type: 'state' }>;
 const settings: Pick<
   State,
@@ -112,7 +237,9 @@ async function restoreDraft() {
     localOnly = stored.localOnly;
     if (stored.text !== undefined) {
       invariant(typeof stored.text === 'string', 'Invalid draft.');
+      diag.parses++;
       load(parseBoard(stored.text));
+      boardText = stored.text;
       draftRevision = revision;
     }
   } catch {
@@ -137,14 +264,14 @@ async function saveEdit(previous: Board, text?: string) {
     const first = board;
     writing = false;
     creating = true;
-    const target = await startCloud(text ?? serializeBoard(first));
+    const target = await startCloud(text ?? serializeCurrent());
     creating = false;
     if (target === 'local') localOnly = true;
     else if (target) {
       guest = original;
       cloud = target;
       saved = first;
-      if (first !== board) target.save(serializeBoard(board));
+      if (first !== board) target.save(serializeCurrent());
       changed();
       return;
     }
@@ -155,14 +282,14 @@ async function saveEdit(previous: Board, text?: string) {
 
 // Reuse the edit's serialized board where available. New clears the draft.
 async function autosave(text?: string | null) {
-  if (cloud) return cloud.save(text ?? serializeBoard(board));
+  if (cloud) return cloud.save(text ?? serializeCurrent());
   if (!db) return;
   const current = revision;
   writing = true;
   try {
     await writeDraft(
       db,
-      text === undefined ? serializeBoard(board) : text,
+      text === undefined ? serializeCurrent() : text,
       localOnly,
     );
     if (current !== revision) return;
@@ -214,7 +341,7 @@ export function liveUpdate(source: CloudDocument, next: Board) {
     );
     return;
   }
-  if (serializeBoard(next) !== serializeBoard(board)) load(next);
+  if (!equalJson(next, board)) load(next);
   publish();
 }
 export function livePresence(
@@ -224,6 +351,7 @@ export function livePresence(
   send({ type: 'presence', peers, notice });
 }
 function publish() {
+  diag.publishes++;
   send({
     type: 'state',
     revision,
@@ -241,10 +369,15 @@ function publish() {
 }
 
 function load(next: Board) {
-  if (next.legend !== undefined) parseCatalog(JSON.stringify(next.legend));
-  if (JSON.stringify(next.legend) !== JSON.stringify(board.legend))
+  const nextLegendText =
+    next.legend === undefined ? undefined : JSON.stringify(next.legend);
+  if (nextLegendText !== legendText) {
+    if (nextLegendText !== undefined) parseCatalog(nextLegendText);
+    legendText = nextLegendText;
     legendRevision++;
+  }
   board = next;
+  boardText = undefined;
   revision++;
 }
 
@@ -261,7 +394,7 @@ export function replaceDocument(next?: Board, keepLocal = false) {
   load(next ?? blankBoard());
   localOnly = keepLocal;
   saved = board;
-  past.length = future.length = 0;
+  clearHistory();
   copied = undefined;
   void autosave(next ? undefined : null);
   changed();
@@ -277,8 +410,10 @@ function download(blob: Blob, extension: string, name = board.name) {
 }
 
 export function downloadBoard(source = board) {
+  const serialized =
+    source === board ? serializeCurrent() : serializeBoard(source);
   download(
-    new Blob([serializeBoard(source)], { type: 'application/json' }),
+    new Blob([serialized], { type: 'application/json' }),
     '.bordje.json',
     source.name,
   );
@@ -386,20 +521,24 @@ async function handle(message: Extract<ClientMessage, { type: 'intent' }>) {
   }
   pending = true;
   changed();
+  let stateChanged = false;
   try {
     parseClientMessage(message);
     invariant(message.revision === revision, 'The board changed. Try again.');
+    if (settingsIntents.has(message.intent.type)) stateChanged = true;
     const edit = await apply(message.intent);
     if (edit) invariant(!cloud?.readOnly, 'This board is view only.');
     if (edit) {
       const previous = board;
-      const text = serializeBoard(edit.board);
-      if (text !== serializeBoard(previous)) {
-        load(parseBoard(text));
-        if (!cloud?.live) past.push(previous);
-        if (past.length > 50) past.shift();
-        future.length = 0;
-        void saveEdit(previous, text);
+      const next = normalizeValidatedBoard(edit.board);
+      if (!equalJson(previous, next)) {
+        load(next);
+        clearFuture();
+        if (!cloud?.live) {
+          pushHistory(past, previous, estimateBoardBytes(previous));
+        }
+        void saveEdit(previous);
+        stateChanged = true;
       }
       result.focusId = edit.focusId;
       result.selectionIds = edit.selectionIds;
@@ -408,7 +547,13 @@ async function handle(message: Extract<ClientMessage, { type: 'intent' }>) {
     result.error = error instanceof Error ? error.message : String(error);
   } finally {
     pending = false;
-    publish();
+    if (
+      stateChanged ||
+      result.error ||
+      mutationIntents.has(message.intent.type)
+    )
+      publish();
+    else changed();
     send(result);
   }
   return result.error;
@@ -450,7 +595,7 @@ export function acquireVsCodeApi(): typeof import('../vscode-api').vscode {
               const next = cloud.live.history.reverse(board, undo);
               if (next) {
                 load(next);
-                cloud.save(serializeBoard(board));
+                cloud.save(serializeCurrent());
                 publish();
               }
             } catch {
@@ -460,11 +605,15 @@ export function acquireVsCodeApi(): typeof import('../vscode-api').vscode {
             }
             return;
           }
-          const next = (undo ? past : future).pop();
-          if (!next) return;
+          const sourceStack = undo ? past : future;
+          const targetStack = undo ? future : past;
+          const entry = sourceStack.pop();
+          if (!entry) return;
+          historyBytes -= entry.bytes;
+          if (historyBytes < 0) historyBytes = 0;
           const previous = board;
-          (undo ? future : past).push(previous);
-          load(next);
+          pushHistory(targetStack, previous, estimateBoardBytes(previous));
+          load(entry.board);
           void saveEdit(previous);
           publish();
           break;
@@ -479,7 +628,7 @@ export function acquireVsCodeApi(): typeof import('../vscode-api').vscode {
         case 'openLegend':
         case 'openJson':
           document.querySelector('#json-view pre')!.textContent =
-            serializeBoard(board);
+            serializeCurrent();
           document.querySelector<HTMLDialogElement>('#json-view')!.showModal();
           break;
       }

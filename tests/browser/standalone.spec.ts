@@ -277,3 +277,59 @@ test('standalone paste renders HTTPS images and saves only the URL', async ({
     8,
   );
 });
+
+test('standalone tracks dirty state across edits, download and clean document switches', async ({
+  page,
+}) => {
+  await expect(page).toHaveTitle('Untitled · Bordje');
+  await page.locator('.board-name').dblclick();
+  await page.getByLabel('Board name').fill('FirstBoard');
+  await page.getByLabel('Board name').press('Enter');
+  await expect(page).toHaveTitle('* FirstBoard · Bordje');
+
+  const saved = await download(page);
+  expect(saved.name).toBe('FirstBoard');
+  await expect(page).toHaveTitle('FirstBoard · Bordje');
+
+  // Make an unsaved edit, then reject an invalid board file -> state remains intact.
+  await page.locator('.board-name').dblclick();
+  await page.getByLabel('Board name').fill('UnsavedEdit');
+  await page.getByLabel('Board name').press('Enter');
+  await expect(page).toHaveTitle('* UnsavedEdit · Bordje');
+
+  const alertDialog = page.waitForEvent('dialog');
+  await open(page, '{invalid');
+  const dialog = await alertDialog;
+  expect(dialog.message()).toMatch(/Could not open this board/i);
+  await dialog.dismiss();
+  await expect(page.locator('.board-name')).toHaveText('UnsavedEdit');
+  await expect(page).toHaveTitle('* UnsavedEdit · Bordje');
+
+  // Open a valid different board -> clears dirty state and undo history (no stale name on Undo).
+  const other = createBoard(randomUUID(), 'SecondBoard');
+  const confirmDialog = page.waitForEvent('dialog');
+  await open(page, JSON.stringify(other));
+  await (await confirmDialog).accept();
+  await expect(page.locator('.board-name')).toHaveText('SecondBoard');
+  await expect(page).toHaveTitle('SecondBoard · Bordje');
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.locator('.board-name')).toHaveText('SecondBoard');
+  await expect(page).toHaveTitle('SecondBoard · Bordje');
+});
+
+test('standalone bounds undo history across repeated edits', async ({
+  page,
+}) => {
+  for (let i = 1; i <= 55; i++) {
+    await page.locator('.board-name').dblclick();
+    await page.getByLabel('Board name').fill(`Step${i}`);
+    await page.getByLabel('Board name').press('Enter');
+    await expect(page.locator('.board-name')).toHaveText(`Step${i}`);
+  }
+
+  // Undo 55 times via the Undo button; only the most recent 50 steps should be retained (stopping at Step5).
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  for (let i = 0; i < 55; i++) await undo.click();
+  await expect(page.locator('.board-name')).toHaveText('Step5');
+});

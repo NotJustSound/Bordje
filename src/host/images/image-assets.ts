@@ -6,7 +6,6 @@ import * as vscode from 'vscode';
 import {
   allObjects,
   applyOperation,
-  parseBoard,
   defaultVisual,
   invariant,
   type Board,
@@ -108,12 +107,62 @@ export async function imageAssetPath(
   }
   return target;
 }
-export async function imageAssetsState(
+interface CachedImageAsset {
+  statKey: string;
+  bytesLength: number;
+  pixels: number;
+  src: string;
+}
+
+const maxCachedImageAssets = 128;
+
+/** Stat-verified cache of validated managed image data URLs. */
+export class ImageAssetCache {
+  private readonly entries = new Map<string, CachedImageAsset>();
+  readonly stats = { reads: 0, hits: 0 };
+
+  get(key: string, statKey: string): CachedImageAsset | undefined {
+    const entry = this.entries.get(key);
+    if (!entry || entry.statKey !== statKey) return undefined;
+    this.entries.delete(key);
+    this.entries.set(key, entry);
+    this.stats.hits++;
+    return entry;
+  }
+
+  set(key: string, entry: CachedImageAsset): void {
+    this.entries.delete(key);
+    this.entries.set(key, entry);
+    while (this.entries.size > maxCachedImageAssets) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest === undefined) break;
+      this.entries.delete(oldest);
+    }
+  }
+
+  delete(key: string): void {
+    this.entries.delete(key);
+  }
+
+  invalidate(prefix?: string): void {
+    if (!prefix) {
+      this.entries.clear();
+      return;
+    }
+    for (const key of this.entries.keys()) {
+      if (key.startsWith(prefix)) this.entries.delete(key);
+    }
+  }
+}
+
+export async function imageAssetsWithSignature(
   files: WorkspaceFiles,
   board: Board,
   readImage: typeof readImageFile = readImageFile,
-): Promise<ImageAssetsState> {
+  cache?: ImageAssetCache,
+): Promise<{ state: ImageAssetsState; signature: string }> {
   const result: ImageAssetsState = {};
+  const signatureParts: string[] = [];
   let bytes = 0,
     pixels = 0;
   let readBudget = imageAssetLimits.publishedBytes;
@@ -122,6 +171,7 @@ export async function imageAssetsState(
       isImageAssetPath(node.image) ? [node.image] : [],
     ),
   )) {
+    const cacheKey = `${files.root}\0${relative}`;
     try {
       invariant(
         pixels < imageAssetLimits.publishedPixels,
@@ -138,23 +188,56 @@ export async function imageAssetsState(
         'Image preview read budget reached. Use smaller assets to display this image.',
       );
       readBudget -= stat.size; // Reserve work even if decoding/CRC validation fails.
-      const image = await readImage(target, stat.size);
-      invariant(
-        bytes + image.bytes.length <= imageAssetLimits.publishedBytes &&
-          pixels + image.info.width * image.info.height <=
-            imageAssetLimits.publishedPixels,
-        'Image preview budget reached. Remove images or use smaller assets to display this image.',
-      );
-      bytes += image.bytes.length;
-      pixels += image.info.width * image.info.height;
-      result[relative] = {
-        src: `data:${image.info.mime};base64,${image.bytes.toString('base64')}`,
-      };
+      const statKey = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
+      const cached = cache?.get(cacheKey, statKey);
+      if (cached) {
+        invariant(
+          bytes + cached.bytesLength <= imageAssetLimits.publishedBytes &&
+            pixels + cached.pixels <= imageAssetLimits.publishedPixels,
+          'Image preview budget reached. Remove images or use smaller assets to display this image.',
+        );
+        bytes += cached.bytesLength;
+        pixels += cached.pixels;
+        result[relative] = { src: cached.src };
+        signatureParts.push(`${relative}=${statKey}`);
+      } else {
+        if (cache) cache.stats.reads++;
+        const image = await readImage(target, stat.size);
+        const imagePixels = image.info.width * image.info.height;
+        invariant(
+          bytes + image.bytes.length <= imageAssetLimits.publishedBytes &&
+            pixels + imagePixels <= imageAssetLimits.publishedPixels,
+          'Image preview budget reached. Remove images or use smaller assets to display this image.',
+        );
+        bytes += image.bytes.length;
+        pixels += imagePixels;
+        const src = `data:${image.info.mime};base64,${image.bytes.toString('base64')}`;
+        cache?.set(cacheKey, {
+          statKey,
+          bytesLength: image.bytes.length,
+          pixels: imagePixels,
+          src,
+        });
+        result[relative] = { src };
+        signatureParts.push(`${relative}=${statKey}`);
+      }
     } catch (error) {
-      result[relative] = { error: `Image unavailable: ${errorText(error)}` };
+      cache?.delete(cacheKey);
+      const message = `Image unavailable: ${errorText(error)}`;
+      result[relative] = { error: message };
+      signatureParts.push(`${relative}!${message}`);
     }
   }
-  return result;
+  return { state: result, signature: signatureParts.join('\n') };
+}
+
+export async function imageAssetsState(
+  files: WorkspaceFiles,
+  board: Board,
+  readImage: typeof readImageFile = readImageFile,
+  cache?: ImageAssetCache,
+): Promise<ImageAssetsState> {
+  return (await imageAssetsWithSignature(files, board, readImage, cache)).state;
 }
 /** Called only after a revision-bound full codec decode. Assets are immutable;
  * native Undo/Redo and ordinary canvas operations only change board references. */
@@ -183,7 +266,7 @@ export async function addImageAsset(
   const id = randomUUID();
   try {
     requireLive();
-    const next = applyOperation(parseBoard(document.text.getText()), {
+    const next = applyOperation(document.read(), {
       type: 'addObject',
       node: { id, text: '', image: relative },
       visual: {

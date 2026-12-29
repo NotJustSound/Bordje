@@ -2,7 +2,7 @@ import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
 import { compactSelection } from '../board/ai/compact-board';
-import { invariant, parseBoard, serializeBoard } from '../board/model';
+import { invariant, serializeBoard } from '../board/model';
 import type { TypeCatalog } from '../board/legend/types';
 import type { BoardDocument } from './document';
 import type { WorkspaceFiles } from './files';
@@ -29,7 +29,7 @@ export async function compactToBoard(
     'The destination is already open. Choose a new board file.',
   );
   const result = compactSelection(
-    parseBoard(document.text.getText()),
+    document.read(),
     catalog,
     ids,
     relative,
