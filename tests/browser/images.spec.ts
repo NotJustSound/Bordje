@@ -941,11 +941,18 @@ test('pasted web images start at decoded or HTML fallback aspect ratio and can b
   });
 
   // Broken HTML <img> falls back to HTML width/height aspect ratio.
+  const undoButton = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undoButton).toBeEnabled();
   await pasteHtml(`<img src="${brokenHtmlUrl}" width="600" height="900">`);
   await expect.poll(() => host.board().nodes.length).toBe(2);
-  const brokenHtmlFrame = host.board().layout.objects[host.board().nodes[1].id];
+  const brokenHtmlNode = host.board().nodes[1];
+  const brokenHtmlFrame = host.board().layout.objects[brokenHtmlNode.id];
   expect(brokenHtmlFrame.width / brokenHtmlFrame.height).toBeCloseTo(2 / 3, 5);
   expect(brokenHtmlFrame.height).toBe(320);
+  await expect(page.locator(`[data-id="${brokenHtmlNode.id}"]`)).toBeVisible();
+  await expect(undoButton).toBeEnabled();
+  await expect(page.locator(`[data-id="${brokenHtmlNode.id}"]`)).toBeVisible();
+  await expect(undoButton).toBeEnabled();
 
   // Broken plain URL with no dimensions falls back to 320x200 and remains undoable.
   await page.locator('.canvas').focus();
@@ -966,6 +973,12 @@ test('pasted web images start at decoded or HTML fallback aspect ratio and can b
     width: 320,
     height: 200,
   });
+  await expect(page.locator(`[data-id="${brokenPlainNode.id}"]`)).toBeVisible();
+  await expect(undoButton).toBeEnabled();
+  await page.locator('.canvas').focus();
+  await expect(page.locator(`[data-id="${brokenPlainNode.id}"]`)).toBeVisible();
+  await expect(undoButton).toBeEnabled();
+  await page.locator('.canvas').focus();
   await page.keyboard.press('Control+z');
   await expect.poll(() => host.board().nodes.length).toBe(2);
   expect(host.errors).toEqual([]);
