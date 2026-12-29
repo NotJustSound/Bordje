@@ -147,7 +147,15 @@ when zoomed out. Image capture and gallery previews render the complete diagram.
 Display-only connection bundling coordinates opposite branches at each junction
 with one rounding radius. Small through-line corrections continue straight beyond
 the fan-out before adjusting position when the outgoing leg has room; saved routes
-and endpoints remain unchanged.
+and endpoints remain unchanged. Lane alignment, segment clustering, arrow tip
+grouping and label sharing/collision checks use indexed lookups, skipping
+pairwise local-search setup on mega-corridors that would exceed the search
+budget. Per-edge band and label registries notify only changed edges, update
+isolated bundle components incrementally, keep bundling-disabled edges off the
+band registry, and omit empty `<defs>` elements. Transparent label gaps clip
+connector `M`/`L`/`A` paths geometrically via `label-gap.ts` instead of per-edge
+SVG `<mask>` layers (exposing `data-label-gap` for inspection), and bundled
+pointer picking uses a lazy `SpatialIndex` plus tracked hover state.
 
 MCP exposes board discovery/creation, board and section reads, Legend reads and
 replacement, placement inspection, edits and optional `view_board` inspection.

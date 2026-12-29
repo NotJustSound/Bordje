@@ -395,9 +395,9 @@ test('connection text gaps fit every draft character before saving', async ({
   await connect(page);
   const id = host.getBoard().edges[0].id;
   await host.apply({ type: 'updateConnector', id, changes: { label: 'Gap' } });
-  const gap = page
+  const edgePath = page
     .getByTestId(`rf__edge-${id}`)
-    .locator('mask rect[fill="black"]');
+    .locator('.react-flow__edge-path');
   const label = page.locator(
     `[data-connection-id="${id}"] .react-flow__edge-textwrapper`,
   );
@@ -416,14 +416,17 @@ test('connection text gaps fit every draft character before saving', async ({
         width: element.offsetWidth + 12,
         height: element.offsetHeight + 8,
       }));
-      await expect(gap).toHaveAttribute(
-        'width',
-        String(labelOrientation === 'vertical' ? size.height : size.width),
-      );
-      await expect(gap).toHaveAttribute(
-        'height',
-        String(labelOrientation === 'vertical' ? size.width : size.height),
-      );
+      await expect
+        .poll(async () => {
+          const attr = await edgePath.getAttribute('data-label-gap');
+          if (!attr) return undefined;
+          const [, , width, height] = attr.split(' ').map(Number);
+          return { width, height };
+        })
+        .toEqual({
+          width: labelOrientation === 'vertical' ? size.height : size.width,
+          height: labelOrientation === 'vertical' ? size.width : size.height,
+        });
       expect(host.getBoard()).toEqual(before);
     };
     await checkGap();

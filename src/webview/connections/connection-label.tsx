@@ -1,6 +1,7 @@
 import { useVisible, overlaps } from '../canvas/visibility';
 import { EdgeLabelRenderer } from '../canvas/portal-roots';
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -97,10 +98,15 @@ export function ConnectionLabel({
   const flow = useReactFlow();
   const store = useStoreApi();
   const registry = connectionLabelRegistry(store.getState);
-  const display = useSyncExternalStore(
-    registry.subscribe,
-    registry.snapshot,
-  ).get(id);
+  const subscribeDisplay = useCallback(
+    (listener: () => void) => registry.subscribeEdge(id, listener),
+    [registry, id],
+  );
+  const getDisplaySnapshot = useCallback(
+    () => registry.snapshotEdge(id),
+    [registry, id],
+  );
+  const display = useSyncExternalStore(subscribeDisplay, getDisplaySnapshot);
   const element = useRef<SVGGElement>(null);
   const [size, setSize] = useState({
     width: 0,

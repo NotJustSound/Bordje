@@ -43,7 +43,13 @@ function reserve<T extends LaneSegment>(run: Run<T>, width: number) {
     let slot = 0;
     for (let j = 0; j < i; j++) {
       const previous = run.members[j];
-      if (overlappingLanes(member, previous))
+      // All members in a run are already collinear on the same line.
+      if (
+        member.id !== previous.id &&
+        Math.min(member.high, previous.high) -
+          Math.max(member.low, previous.low) >
+          epsilon
+      )
         slot = Math.max(slot, slots.get(previous)! + width);
     }
     slots.set(member, slot);
@@ -89,7 +95,11 @@ function bendPenalty<T>(bend: Bend<T>, width: number) {
   return cost;
 }
 
-function improveOrders<T extends LaneSegment>(runs: Run<T>[], width: number) {
+function improveOrders<T extends LaneSegment>(
+  runs: Run<T>[],
+  width: number,
+  preference: (a: T, b: T) => number,
+) {
   // Bound work during live dragging. Small connected bundles get several sweeps;
   // huge components retain a valid deterministic ordering if the budget runs out.
   let budget = 2_000_000;
@@ -103,6 +113,24 @@ function improveOrders<T extends LaneSegment>(runs: Run<T>[], width: number) {
         bends.add(bend);
         const next = bend.first === component[i] ? bend.second : bend.first;
         if (pending.delete(next)) component.push(next);
+      }
+    }
+    // Skip mega-corridors where pairwise preferences alone exceed the search budget.
+    const pairEstimate = component.reduce(
+      (n, run) => n + (run.members.length * (run.members.length - 1)) / 2,
+      0,
+    );
+    if (pairEstimate > 20_000) continue;
+    for (const run of component) {
+      const { members } = run;
+      for (let i = 0; i < members.length; i++) {
+        for (let j = 0; j < i; j++) {
+          const a = members[i],
+            b = members[j];
+          if (!overlappingLanes(a, b)) continue;
+          const order = preference(a, b);
+          if (order) run.preferences.push({ a, b, order });
+        }
       }
     }
     const effort =
@@ -204,52 +232,94 @@ export function connectionLaneOffsets<T extends LaneSegment>(
 ): Map<T, number> {
   const runs: Run<T>[] = [];
   const owners = new Map<T, Run<T>>();
-  const pending = new Set(segments);
-  for (const seed of segments) {
-    if (!pending.delete(seed)) continue;
-    const members = [seed];
-    for (let i = 0; i < members.length; i++) {
-      for (const candidate of pending) {
-        if (overlappingLanes(members[i], candidate)) {
-          pending.delete(candidate);
-          members.push(candidate);
+  // Partition by direction, collinear line coordinate, and overlapping interval
+  // so connected-component discovery avoids scanning unrelated segments.
+  const angled = segments
+    .map((segment) => ({ segment, angle: Math.atan2(segment.uy, segment.ux) }))
+    .sort(
+      (a, b) =>
+        a.angle - b.angle ||
+        a.segment.line - b.segment.line ||
+        a.segment.low - b.segment.low,
+    );
+  const angleClusters: T[][] = [];
+  for (let i = 0; i < angled.length; i++) {
+    const entry = angled[i];
+    if (i === 0 || entry.angle - angled[i - 1].angle > 1e-4)
+      angleClusters.push([entry.segment]);
+    else angleClusters[angleClusters.length - 1].push(entry.segment);
+  }
+  const intervalClusters: T[][] = [];
+  for (const angleGroup of angleClusters) {
+    if (angleGroup.length < 2) continue;
+    angleGroup.sort((a, b) => a.line - b.line || a.low - b.low);
+    let lineStart = 0;
+    for (let i = 1; i <= angleGroup.length; i++) {
+      if (
+        i < angleGroup.length &&
+        angleGroup[i].line - angleGroup[i - 1].line <= epsilon
+      )
+        continue;
+      if (i - lineStart >= 2) {
+        const lineGroup = angleGroup.slice(lineStart, i);
+        lineGroup.sort((a, b) => a.low - b.low || a.high - b.high);
+        let clusterStart = 0;
+        let maxHigh = lineGroup[0].high;
+        for (let j = 1; j <= lineGroup.length; j++) {
+          if (j < lineGroup.length && lineGroup[j].low < maxHigh - epsilon) {
+            if (lineGroup[j].high > maxHigh) maxHigh = lineGroup[j].high;
+            continue;
+          }
+          if (j - clusterStart >= 2)
+            intervalClusters.push(lineGroup.slice(clusterStart, j));
+          if (j < lineGroup.length) {
+            clusterStart = j;
+            maxHigh = lineGroup[j].high;
+          }
         }
       }
+      lineStart = i;
     }
-    if (members.length === 1) continue;
-    members.sort((a, b) => a.id.localeCompare(b.id)).sort(compare);
-    const anchor = [...members].sort(
-      (a, b) =>
-        b.high - b.low - (a.high - a.low) ||
-        a.low - b.low ||
-        a.id.localeCompare(b.id),
-    )[0];
-    const references = members.filter(
-      (member) =>
-        Math.abs(member.low - anchor.low) < epsilon &&
-        Math.abs(member.high - anchor.high) < epsilon,
-    );
-    const run: Run<T> = {
-      members,
-      references,
-      partial: references.length !== members.length,
-      span: anchor.high - anchor.low,
-      bends: [],
-      preferences: [],
-      offsets: new Map(),
-    };
-    for (let i = 0; i < members.length; i++) {
-      for (let j = 0; j < i; j++) {
-        const a = members[i],
-          b = members[j];
-        if (!overlappingLanes(a, b)) continue;
-        const order = preference(a, b);
-        if (order) run.preferences.push({ a, b, order });
+  }
+  for (const cluster of intervalClusters) {
+    const pending = new Set(cluster);
+    for (const seed of cluster) {
+      if (!pending.delete(seed)) continue;
+      const members = [seed];
+      for (let i = 0; i < members.length; i++) {
+        for (const candidate of pending) {
+          if (overlappingLanes(members[i], candidate)) {
+            pending.delete(candidate);
+            members.push(candidate);
+          }
+        }
       }
+      if (members.length === 1) continue;
+      members.sort((a, b) => a.id.localeCompare(b.id)).sort(compare);
+      const anchor = [...members].sort(
+        (a, b) =>
+          b.high - b.low - (a.high - a.low) ||
+          a.low - b.low ||
+          a.id.localeCompare(b.id),
+      )[0];
+      const references = members.filter(
+        (member) =>
+          Math.abs(member.low - anchor.low) < epsilon &&
+          Math.abs(member.high - anchor.high) < epsilon,
+      );
+      const run: Run<T> = {
+        members,
+        references,
+        partial: references.length !== members.length,
+        span: anchor.high - anchor.low,
+        bends: [],
+        preferences: [],
+        offsets: new Map(),
+      };
+      run.offsets = reserve(run, width);
+      runs.push(run);
+      for (const member of members) owners.set(member, run);
     }
-    run.offsets = reserve(run, width);
-    runs.push(run);
-    for (const member of members) owners.set(member, run);
   }
   // Stable geometric root order preserves through references and makes the
   // result independent of document insertion order and connection direction.
@@ -317,7 +387,7 @@ export function connectionLaneOffsets<T extends LaneSegment>(
   }
   for (const run of runs)
     run.bends.sort((a, b) => b.members.length - a.members.length);
-  improveOrders(runs, width);
+  improveOrders(runs, width, preference);
   for (const root of runs) {
     if (root.shift !== undefined) continue;
     root.shift = 0;

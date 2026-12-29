@@ -62,9 +62,10 @@ const geometry = (page: Page) =>
       paths: Array.from(element.querySelectorAll('path')).map((path) =>
         path.getAttribute('d'),
       ),
-      masks: Array.from(element.querySelectorAll('mask rect')).map((rect) =>
-        ['x', 'y', 'width', 'height'].map((key) => rect.getAttribute(key)),
-      ),
+      labelGap: element
+        .querySelector('.react-flow__edge-path')
+        ?.getAttribute('data-label-gap'),
+      masks: element.querySelectorAll('mask').length,
       markers: Array.from(element.querySelectorAll('marker')).map((marker) =>
         marker.getAttribute('viewBox'),
       ),

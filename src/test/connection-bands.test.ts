@@ -384,4 +384,23 @@ suite('Through connection trajectories', () => {
       ),
     );
   });
+
+  test('dense parallel corridors produce deterministic non-overlapping lanes regardless of input order', () => {
+    const routes = new Map<string, { x: number; y: number }[]>();
+    for (let i = 0; i < 60; i++) {
+      const y = (i % 3) * 40;
+      routes.set(`e-${String(i).padStart(2, '0')}`, [
+        { x: 0, y },
+        { x: 40 + (i % 4) * 20, y },
+        { x: 40 + (i % 4) * 20, y: 200 },
+        { x: 300, y: 200 },
+      ]);
+    }
+    const forward = connectionBands(routes);
+    const reversed = connectionBands(new Map([...routes].reverse()));
+    for (const [id, band] of forward) {
+      assert.equal(band.bundled, true);
+      assert.deepEqual(reversed.get(id), band);
+    }
+  });
 });

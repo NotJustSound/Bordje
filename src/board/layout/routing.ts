@@ -279,19 +279,43 @@ export function alignParallelRoutes(
       );
     });
   const assigned = new Map<(typeof lanes)[number], number>();
+  const bucketSize = tolerance > 0 ? tolerance : 1;
+  const buckets = new Map<string, Set<(typeof lanes)[number]>>();
+  for (const lane of lanes) {
+    const key = `${lane.axis}:${Math.floor(lane.coordinate / bucketSize)}`;
+    let set = buckets.get(key);
+    if (!set) {
+      set = new Set();
+      buckets.set(key, set);
+    }
+    set.add(lane);
+  }
+  const removeFromBucket = (lane: (typeof lanes)[number]) => {
+    const key = `${lane.axis}:${Math.floor(lane.coordinate / bucketSize)}`;
+    const set = buckets.get(key);
+    if (!set) return;
+    set.delete(lane);
+    if (set.size === 0) buckets.delete(key);
+  };
   for (const anchor of lanes) {
     if (assigned.has(anchor)) continue;
     assigned.set(anchor, anchor.coordinate);
-    for (const lane of lanes) {
-      if (
-        assigned.has(lane) ||
-        lane.id === anchor.id ||
-        lane.axis !== anchor.axis ||
-        Math.abs(lane.coordinate - anchor.coordinate) > tolerance ||
-        Math.min(lane.to, anchor.to) <= Math.max(lane.from, anchor.from)
-      )
-        continue;
-      assigned.set(lane, anchor.coordinate);
+    removeFromBucket(anchor);
+    const center = Math.floor(anchor.coordinate / bucketSize);
+    for (let offset = -1; offset <= 1; offset++) {
+      const set = buckets.get(`${anchor.axis}:${center + offset}`);
+      if (!set) continue;
+      for (const lane of set) {
+        if (
+          lane.id === anchor.id ||
+          Math.abs(lane.coordinate - anchor.coordinate) > tolerance ||
+          Math.min(lane.to, anchor.to) <= Math.max(lane.from, anchor.from)
+        )
+          continue;
+        assigned.set(lane, anchor.coordinate);
+        set.delete(lane);
+      }
+      if (set.size === 0) buckets.delete(`${anchor.axis}:${center + offset}`);
     }
   }
   const lanesById = new Map<string, typeof lanes>();
