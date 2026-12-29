@@ -1301,11 +1301,17 @@ test('context shortcuts and buttons copy selection modes without changing the bo
   expect(requests()[0]).toMatchObject({
     intent: { ids: [host.data], mode: 'connections' },
   });
+  await expect(
+    page.getByRole('button', { name: 'Copy context', exact: true }),
+  ).toBeEnabled();
   await page.keyboard.press('Control+Shift+C');
   await expect.poll(() => requests().length).toBe(2);
   expect(requests()[1]).toMatchObject({
     intent: { ids: [host.data], mode: 'selection' },
   });
+  await expect(
+    page.getByRole('button', { name: 'Copy context', exact: true }),
+  ).toBeEnabled();
   await expect(
     page.getByRole('button', { name: 'Copy selection only', exact: true }),
   ).toBeHidden();
