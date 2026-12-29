@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.37
+
+### Performance
+
+- Board edits now cache validated document snapshots, stat- and version-verified image assets, shape libraries, and legacy Legends, and share in-flight state preparation across split views while omitting unchanged asset payloads and duplicate publications. Standalone editing now validates in memory without JSON round-trips, serializes lazily, skips redundant read-only publishes, and bounds undo history by both step count (50) and estimated memory (32 MiB).
+
+## 1.0.36
+
+### Performance
+
+- Large boards now use lazy local ID, connection adjacency, spatial, and axis-aligned snap indexes derived from the live canvas state, speeding up drag snapping, resize snapping, box selection, hit-testing, and moving-route updates without changing board files or snapping behavior.
+
+## 1.0.35
+
+### Features
+
+- Local boards in VS Code can now be converted into static `*.bordje.url` cloud link files with cloud-badged icons and Explorer decorations, keeping Bordje Cloud as the single source of truth without noisy Git diffs. Clicking a link file or using **Open in VS Code** (`vscode://NotJustSound.bordje/board/<boardId>`) opens the live cloud board directly in VS Code, and new commands let you link existing cloud boards into a workspace or convert a linked board back to local JSON.
+
 ## 1.0.34
 
 ### Features
