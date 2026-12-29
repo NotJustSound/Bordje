@@ -123,9 +123,21 @@
         >Sign in with Microsoft</a
       >
       <section id="usage" hidden>
-        <strong role="status">Loading usage…</strong>
-        <progress aria-label="Cloud boards used" hidden></progress>
-        <small>Each board can be up to 1 MiB per upload.</small>
+        <strong role="status" id="usage-boards">Loading usage…</strong>
+        <progress
+          id="usage-boards-meter"
+          aria-label="Cloud boards used"
+          hidden
+        ></progress>
+        <strong id="usage-storage" hidden></strong>
+        <progress
+          id="usage-storage-meter"
+          aria-label="Cloud storage used"
+          hidden
+        ></progress>
+        <small id="usage-note"
+          >Up to 100 MiB across owned boards (up to 10 MiB per board).</small
+        >
       </section>
       <section id="sign-in-methods" hidden></section>
       <button id="logout" hidden>Sign out</button>

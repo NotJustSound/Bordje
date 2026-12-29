@@ -177,9 +177,11 @@ export class Sync {
         },
         state: () => {
           if (this.stopped) return;
+          const revisionChanged = this.revision !== session.revision;
           this.role = session.role;
           this.revision = session.revision;
           this.blocked = session.blocked;
+          if (revisionChanged) this.client.usageChanged();
           this.message =
             session.error ||
             (session.pending
