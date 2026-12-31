@@ -287,7 +287,6 @@
         <p id="share-board-name"></p>
         <div class="share-link-row">
           <input id="share-link" type="text" readonly aria-label="Board link" />
-          <button type="button" id="copy-share-link">Copy link</button>
         </div>
         <small class="share-hint">
           People opening this link must sign in and request permission before
@@ -296,27 +295,20 @@
         <section id="share-links">
           <h3>Share links</h3>
           <div class="share-create-row">
-            <select id="share-link-role" aria-label="Share link permission">
-              <option value="viewer">Can view</option>
-              <option value="editor">Can edit</option>
-            </select>
-            <button type="button" id="create-share-link" class="button-primary">
-              Create share link
-            </button>
-          </div>
-          <div id="share-created-link" hidden>
-            <small id="share-created-note"></small>
-            <div class="share-link-row">
+            <div id="share-created-link" hidden>
               <input
                 id="share-created-url"
                 type="text"
                 readonly
                 aria-label="Created share link"
               />
-              <button type="button" id="copy-created-link">
-                Copy share link
-              </button>
             </div>
+            <small id="share-created-note" hidden>
+              Copy now. Closing Share or creating another link hides this URL.
+            </small>
+            <button type="button" id="create-share-link" class="button-primary">
+              Create share link
+            </button>
           </div>
           <div id="share-links-list"></div>
           <small class="share-hint">
@@ -325,13 +317,13 @@
             already listed below.
           </small>
         </section>
-        <label class="share-toggle">
-          <input type="checkbox" id="share-block-requests" />
-          Block new access requests
-        </label>
         <p id="share-status" role="status" hidden></p>
         <section id="share-requests">
           <h3>Access requests</h3>
+          <label class="share-toggle">
+            <input type="checkbox" id="share-block-requests" />
+            Block new access requests
+          </label>
           <div id="share-requests-list"></div>
         </section>
         <section id="share-members">

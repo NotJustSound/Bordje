@@ -3,17 +3,22 @@ import type {
   BoardMember,
   BoardRequest,
   BoardShareLink,
+  CreatedShareLink,
 } from '../../board/cloud';
+import {
+  attachCopyButton,
+  icon,
+  iconButton,
+  permission,
+  permissionSelect,
+  type ShareIcon,
+} from './share-controls';
 import { ApiError, type Client } from './sync';
 
-function formatIdentity(entry: {
-  userId: string;
-  displayName?: string;
-  provider?: string;
-  login?: string;
-}) {
+function formatIdentity(entry: BoardMember | BoardRequest) {
   const login = entry.login?.trim() ?? '';
   const name = entry.displayName?.trim() ?? '';
+  if ('role' in entry) return name || login || entry.userId;
   const handle = login
     ? entry.provider === 'google'
       ? 'Google · ' + login
@@ -29,10 +34,7 @@ export function connectShare(getClient: () => Client | undefined) {
   const dialog = document.querySelector<HTMLDialogElement>('#share-dialog')!;
   const boardTitle = dialog.querySelector<HTMLElement>('#share-board-name')!;
   const linkInput = dialog.querySelector<HTMLInputElement>('#share-link')!;
-  const copyButton =
-    dialog.querySelector<HTMLButtonElement>('#copy-share-link')!;
-  const roleSelect =
-    dialog.querySelector<HTMLSelectElement>('#share-link-role')!;
+  const resetCopy = attachCopyButton(linkInput, 'copy-share-link', 'Copy link');
   const createButton =
     dialog.querySelector<HTMLButtonElement>('#create-share-link')!;
   const createdPanel = dialog.querySelector<HTMLElement>(
@@ -41,8 +43,20 @@ export function connectShare(getClient: () => Client | undefined) {
   const createdNote = dialog.querySelector<HTMLElement>('#share-created-note')!;
   const createdUrlInput =
     dialog.querySelector<HTMLInputElement>('#share-created-url')!;
-  const copyCreatedButton =
-    dialog.querySelector<HTMLButtonElement>('#copy-created-link')!;
+  const resetCreatedCopy = attachCopyButton(
+    createdUrlInput,
+    'copy-created-link',
+    'Copy share link',
+  );
+  const revokeCreated = iconButton('trash', 'Revoke share link', () => {
+    if (createdLinkId) revokeLink(createdLinkId);
+  });
+  createdPanel.append(revokeCreated);
+  const roleSelect = permissionSelect('Share link permission', 'viewer', () => {
+    if (confirmed) renderLinks(confirmed.links);
+  });
+  roleSelect.id = 'share-link-role';
+  createdPanel.before(roleSelect);
   const linksList = dialog.querySelector<HTMLElement>('#share-links-list')!;
   const blockToggle = dialog.querySelector<HTMLInputElement>(
     '#share-block-requests',
@@ -63,18 +77,17 @@ export function connectShare(getClient: () => Client | undefined) {
 
   function hideCreated() {
     createdLinkId = '';
-    createdNote.textContent = '';
     createdUrlInput.value = '';
     createdPanel.hidden = true;
-    copyCreatedButton.textContent = 'Copy share link';
+    createdNote.hidden = true;
+    resetCreatedCopy();
   }
 
   function setBusy(next: boolean) {
-    blockToggle.disabled = next;
-    roleSelect.disabled = next;
-    createButton.disabled = next;
-    for (const control of dialog.querySelectorAll<HTMLButtonElement>(
-      '#share-links-list button, #share-requests-list button, #share-members-list button, #share-blocked-list button',
+    for (const control of dialog.querySelectorAll<
+      HTMLButtonElement | HTMLSelectElement | HTMLInputElement
+    >(
+      'section button:not(select > button), section select, #share-block-requests',
     ))
       control.disabled = next;
   }
@@ -84,7 +97,10 @@ export function connectShare(getClient: () => Client | undefined) {
     statusText.hidden = !message;
   }
 
-  type Change = (api: Client, boardId: string) => Promise<BoardAccess>;
+  type Change = (
+    api: Client,
+    boardId: string,
+  ) => Promise<BoardAccess | { link: CreatedShareLink; access: BoardAccess }>;
 
   async function update(change?: Change) {
     const api = getClient();
@@ -100,8 +116,19 @@ export function connectShare(getClient: () => Client | undefined) {
       showStatus(confirmed ? '' : 'Loading…');
     }
     try {
-      const next = await (change ? change(api, boardId) : api.access(boardId));
+      const result = await (change
+        ? change(api, boardId)
+        : api.access(boardId));
       if (!current()) return;
+      let next: BoardAccess;
+      if ('link' in result) {
+        next = result.access;
+        const url = new URL(linkInput.value);
+        url.hash = 'share=' + encodeURIComponent(result.link.token);
+        createdLinkId = result.link.id;
+        createdUrlInput.value = url.href;
+        resetCreatedCopy();
+      } else next = result;
       // Preserve keyboard focus when a refresh returns the same people.
       if (change || JSON.stringify(next) !== JSON.stringify(confirmed))
         render(next);
@@ -135,68 +162,72 @@ export function connectShare(getClient: () => Client | undefined) {
     const label = formatIdentity(entry);
     const name = document.createElement('span');
     name.textContent = label;
-    const controls = document.createElement('div');
-    controls.className = 'share-controls';
-    row.append(name, controls);
+    row.append(name);
 
-    function action(text: string, work: Change) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = text;
-      button.setAttribute('aria-label', text + ' ' + label);
-      button.onclick = () => void update(work);
-      controls.append(button);
-      return button;
+    function action(symbol: ShareIcon, text: string, work: Change) {
+      row.append(
+        iconButton(symbol, text + ' ' + label, () => void update(work)),
+      );
     }
     const { userId } = entry;
     if ('role' in entry) {
-      const editing = entry.role === 'editor';
-      emptyNote(controls, editing ? 'Can edit' : 'Can view');
-      action(editing ? 'Make viewer' : 'Make editor', (api, id) =>
-        api.approveRequest(id, userId, editing ? 'viewer' : 'editor'),
+      row.prepend(
+        permissionSelect(
+          'Permission for ' + label,
+          entry.role,
+          (role) =>
+            void update((api, id) => api.approveRequest(id, userId, role)),
+        ),
       );
-      action('Revoke', (api, id) => api.removeMember(id, userId));
+      action('close', 'Revoke', (api, id) => api.removeMember(id, userId));
     } else if (entry.status === 'blocked') {
-      action('Unblock', (api, id) => api.removeRequest(id, userId));
+      action('undo', 'Unblock', (api, id) => api.removeRequest(id, userId));
       return row;
     } else {
-      action('Approve', (api, id) => api.approveRequest(id, userId)).className =
-        'button-primary';
-      action('Deny', (api, id) => api.removeRequest(id, userId));
+      action('check', 'Approve', (api, id) => api.approveRequest(id, userId));
+      action('close', 'Deny', (api, id) => api.removeRequest(id, userId));
     }
-    action('Block', (api, id) => api.blockRequester(id, userId));
+    action('block', 'Block', (api, id) => api.blockRequester(id, userId));
     return row;
+  }
+
+  function revokeLink(linkId: string) {
+    void update((api, id) => api.deleteShareLink(id, linkId));
   }
 
   function linkRow(link: BoardShareLink) {
     const row = document.createElement('div');
     row.className = 'share-row';
-    const roleLabel =
-      link.role === 'editor' ? 'Can edit link' : 'Can view link';
+    const roleLabel = permission[link.role] + ' link';
     const name = document.createElement('span');
     name.textContent = `${roleLabel} · Created ${new Date(link.created).toLocaleDateString()}`;
-    const controls = document.createElement('div');
-    controls.className = 'share-controls';
-    const revoke = document.createElement('button');
-    revoke.type = 'button';
-    revoke.textContent = 'Revoke';
-    revoke.setAttribute('aria-label', 'Revoke ' + roleLabel);
-    revoke.onclick = () =>
-      void update(async (api, id) => {
-        const next = await api.deleteShareLink(id, link.id);
-        if (link.id === createdLinkId) hideCreated();
-        return next;
-      });
-    controls.append(revoke);
-    row.append(name, controls);
+    row.append(
+      icon(link.role),
+      name,
+      iconButton('trash', 'Revoke ' + roleLabel, () => revokeLink(link.id)),
+    );
     return row;
+  }
+
+  function renderLinks(links: BoardShareLink[]) {
+    // The permission picker configures the next link. Never show a URL
+    // beside a permission it doesn't grant, or list the same link twice.
+    const created = links.find((link) => link.id === createdLinkId);
+    if (createdLinkId && !created) hideCreated();
+    const showUrl = created?.role === roleSelect.value;
+    createdPanel.hidden = !showUrl;
+    createdNote.hidden = !showUrl;
+    linksList.replaceChildren();
+    if (!links.length) emptyNote(linksList, 'No active share links.');
+    for (const link of links) {
+      if (showUrl && link === created) continue;
+      linksList.append(linkRow(link));
+    }
   }
 
   function render(state: BoardAccess) {
     blockToggle.checked = state.blockRequests;
-    linksList.replaceChildren();
-    if (!state.links.length) emptyNote(linksList, 'No active share links.');
-    else for (const link of state.links) linksList.append(linkRow(link));
+    renderLinks(state.links);
 
     requestsList.replaceChildren();
     const pending = state.requests.filter((item) => item.status === 'pending');
@@ -224,19 +255,7 @@ export function connectShare(getClient: () => Client | undefined) {
     const role = roleSelect.value === 'editor' ? 'editor' : 'viewer';
     void update(async (api, id) => {
       try {
-        const created = await api.createShareLink(id, role);
-        const url = new URL(location.origin + location.pathname);
-        url.searchParams.set('board', id);
-        url.hash = 'share=' + encodeURIComponent(created.link.token);
-        createdLinkId = created.link.id;
-        createdNote.textContent =
-          role === 'editor'
-            ? 'Can edit link — copy now; it won’t be shown again.'
-            : 'Can view link — copy now; it won’t be shown again.';
-        createdUrlInput.value = url.href;
-        createdPanel.hidden = false;
-        copyCreatedButton.textContent = 'Copy share link';
-        return created.access;
+        return await api.createShareLink(id, role);
       } catch (error) {
         if (error instanceof ApiError && error.status === 409)
           throw new Error(
@@ -248,33 +267,9 @@ export function connectShare(getClient: () => Client | undefined) {
     });
   };
 
-  copyCreatedButton.onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(createdUrlInput.value);
-      copyCreatedButton.textContent = 'Copied';
-      setTimeout(() => {
-        copyCreatedButton.textContent = 'Copy share link';
-      }, 1500);
-    } catch {
-      createdUrlInput.select();
-    }
-  };
-
   blockToggle.onchange = () => {
     const checked = blockToggle.checked;
     void update((api, id) => api.setBlockRequests(id, checked));
-  };
-
-  copyButton.onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(linkInput.value);
-      copyButton.textContent = 'Copied';
-      setTimeout(() => {
-        copyButton.textContent = 'Copy link';
-      }, 1500);
-    } catch {
-      linkInput.select();
-    }
   };
 
   dialog.addEventListener('close', () => {
@@ -303,7 +298,7 @@ export function connectShare(getClient: () => Client | undefined) {
       const url = new URL(location.origin + location.pathname);
       url.searchParams.set('board', boardId);
       linkInput.value = url.href;
-      copyButton.textContent = 'Copy link';
+      resetCopy();
       hideCreated();
       linksList.replaceChildren();
       requestsList.replaceChildren();

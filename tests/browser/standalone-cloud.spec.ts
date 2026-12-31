@@ -118,6 +118,7 @@ function service() {
         blockRequests: entry.blockRequests,
         members: [...entry.members].map(([userId, role]) => ({
           ...describeUser(userId),
+          displayName: userId === 'google:carol' ? 'Carol Wong' : undefined,
           role,
         })),
         requests: [...entry.requests].map(([userId, info]) => ({
@@ -1018,9 +1019,16 @@ test('an open Share dialog receives requests on return and while visible', async
   await page.clock.fastForward(30_000);
   await expect(requests).toContainText('Google · carol');
   await control(page, 'Approve Google · carol').click();
-  await expect(page.locator('#share-members-list')).toContainText(
-    'Google · carol',
-  );
+  const members = page.locator('#share-members-list');
+  await expect(members.locator('.share-row span')).toHaveText([
+    'You',
+    'Carol Wong',
+  ]);
+  await expect(members).not.toContainText('Google');
+  await control(page, 'Block Carol Wong').click();
+  await expect(members).not.toContainText('Carol Wong');
+  await control(page, 'Unblock Google · carol').click();
+  await expect(page.locator('#share-blocked')).toBeHidden();
   await visitor.close();
 });
 
@@ -1152,18 +1160,27 @@ test('share a private board with signed-in viewers, block requests and revoke an
     '@bob',
   );
   await control(page, 'Approve @bob').click();
-  await expect(shareDialog.locator('#share-members-list')).toContainText(
-    '@bob',
-  );
+  const permission = shareDialog.getByRole('combobox', {
+    name: 'Permission for bob',
+  });
+  await expect(permission).toHaveAttribute('title', 'Can view');
+  await permission.selectOption('editor');
+  await expect(permission).toBeEnabled();
+  await expect(permission).toHaveAttribute('title', 'Can edit');
 
-  await control(page, 'Make editor @bob').click();
-  await expect(shareDialog.locator('#share-members-list')).toContainText(
-    'Can edit',
+  // A failed change must restore the confirmed permission, including its tooltip.
+  await page.route(
+    '**/v1/boards/*/members/*',
+    (route) => route.fulfill({ status: 503 }),
+    { times: 1 },
   );
-  await control(page, 'Make viewer @bob').click();
-  await expect(shareDialog.locator('#share-members-list')).toContainText(
-    'Can view',
-  );
+  await permission.selectOption('viewer');
+  await expect(shareDialog.locator('#share-status')).toBeVisible();
+  await expect(permission).toHaveValue('editor');
+  await expect(permission).toHaveAttribute('title', 'Can edit');
+  await permission.selectOption('viewer');
+  await expect(permission).toBeEnabled();
+  await expect(permission).toHaveAttribute('title', 'Can view');
 
   // Bob focuses tab: board opens in View only mode with private image, 0 quota usage, no Share/Delete/edit.
   await bob.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -1202,10 +1219,8 @@ test('share a private board with signed-in viewers, block requests and revoke an
   await expect(title(bob)).toHaveText('Team Plan');
 
   // Losing access clears an open viewer, including its private image.
-  await shareDialog.getByRole('button', { name: 'Revoke @bob' }).click();
-  await expect(shareDialog.locator('#share-members-list')).not.toContainText(
-    '@bob',
-  );
+  await shareDialog.getByRole('button', { name: 'Revoke bob' }).click();
+  await expect(permission).toHaveCount(0);
   await bob.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(bobGate).toBeVisible();
   await expect(bob).toHaveTitle('Permission required · Bordje');
@@ -1218,18 +1233,89 @@ test('share a private board with signed-in viewers, block requests and revoke an
   await shareDialog.locator('.settings-close').click();
   await control(page, 'Share').click();
   await control(page, 'Approve @bob').click();
-  await expect(shareDialog.locator('#share-members-list')).toContainText(
-    '@bob',
-  );
+  await expect(permission).toHaveValue('viewer');
   await bob.reload();
   await expect(bob.locator('#sync')).toHaveText('View only');
 
   await expect(title(bob)).toBeDisabled();
-  await expect(shareDialog.locator('#share-members-list')).toContainText(
-    'Can view',
-  );
+  await expect(permission).toHaveAttribute('title', 'Can view');
   await bob.close();
   await carol.close();
+});
+
+test('Share keeps the one-time URL, permission and icon actions together', async ({
+  page,
+}) => {
+  await service()(page);
+  await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+  await page.goto(site);
+  await control(page, 'Boards').click();
+  await control(page, 'New board').click();
+  await saved(page);
+  await control(page, 'Share').click();
+  await page.setViewportSize({ width: 351, height: 760 });
+  const dialog = page.getByRole('dialog', { name: 'Share board' });
+  await expect(
+    dialog.locator('#share-requests').getByLabel('Block new access requests'),
+  ).toBeVisible();
+  const copy = control(page, 'Copy link');
+  await expect(copy.locator('svg')).toBeVisible();
+  await copy.click();
+  await expect(copy).toHaveAttribute('title', 'Copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    page.url(),
+  );
+
+  const role = dialog.getByRole('combobox', { name: 'Share link permission' });
+  await expect(role).toHaveAttribute('title', 'Can view');
+  await role.click();
+  for (const name of ['Can view', 'Can edit']) {
+    await expect(
+      role.getByRole('option', { name }).locator('svg'),
+    ).toBeVisible();
+  }
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(role).toHaveAttribute('title', 'Can edit');
+  await control(page, 'Create share link').click();
+  const url = dialog.getByLabel('Created share link');
+  await expect(url).toHaveValue(/#share=/);
+  const created = await url.inputValue();
+  const copyShare = control(page, 'Copy share link');
+  const revoke = control(page, 'Revoke share link');
+  await expect(copyShare.locator('svg')).toBeVisible();
+  await expect(revoke.locator('svg')).toBeVisible();
+  const centers = await Promise.all(
+    [role, url, copyShare, revoke].map((item) =>
+      item.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return Math.round(box.top + box.height / 2);
+      }),
+    ),
+  );
+  expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1);
+  await copyShare.click();
+  await expect(copyShare).toHaveAttribute('title', 'Copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    created,
+  );
+
+  // Selecting a different permission prepares a new link without altering the first.
+  await role.selectOption('viewer');
+  await expect(url).toBeHidden();
+  await expect(dialog.locator('#share-links-list')).toContainText(
+    'Can edit link',
+  );
+  await role.selectOption('editor');
+  await expect(url).toBeVisible();
+  await expect(url).toHaveValue(created);
+  await expect(dialog.locator('#share-links-list .share-row')).toHaveCount(0);
+  await revoke.click();
+  await expect(url).toBeHidden();
+  await expect(url).toHaveValue('');
+  await expect(dialog.locator('#share-links-list')).toHaveText(
+    'No active share links.',
+  );
 });
 
 test('share links grant immediate viewer or editor access, scrub tokens, respect blocks and revoke cleanly', async ({
@@ -1277,14 +1363,21 @@ test('share links grant immediate viewer or editor access, scrub tokens, respect
   await expect(shareDialog.locator('#share-links-list')).toContainText(
     'Can view link',
   );
-  await expect(shareDialog.locator('#share-links-list')).toContainText(
-    'Can edit link',
+  await expect(shareDialog.locator('#share-links-list .share-row')).toHaveCount(
+    1,
   );
 
   // Closing and reopening Share hides the one-time token input.
   await shareDialog.locator('.settings-close').click();
   await control(page, 'Share').click();
   await expect(shareDialog.locator('#share-created-link')).toBeHidden();
+  await expect(shareDialog.locator('#share-created-url')).toHaveValue('');
+  await expect(shareDialog.locator('#share-links-list')).toContainText(
+    'Can edit link',
+  );
+  await expect(
+    shareDialog.locator('#share-links-list .share-row > svg'),
+  ).toHaveCount(2);
 
   // Guest opens the view link, sees sign-in gate without title leak, signs in as Bob, and opens directly as View only.
   const bob = await browser.newPage();
