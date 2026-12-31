@@ -328,6 +328,176 @@ function service() {
   };
 }
 
+test('a visit resumes the last board, respecting explicit links and local files', async ({
+  page,
+}) => {
+  await service()(page);
+  await page.goto(site);
+  await expect(page.locator('#sync')).toHaveText('Edits save to cloud');
+  await rename(page, 'First');
+  await saved(page);
+  const first = page.url();
+  await page.goto(site);
+  await expect(page).toHaveURL(first);
+  await expect(title(page)).toHaveText('First');
+
+  await control(page, 'Boards').click();
+  await control(page, 'New board').click();
+  await saved(page);
+  await rename(page, 'Second');
+  await saved(page);
+  const second = page.url();
+  await page.goto(site);
+  await expect(page).toHaveURL(second);
+  await expect(title(page)).toHaveText('Second');
+  await page.goto(first);
+  await expect(title(page)).toHaveText('First');
+  await page.goto(site);
+  await expect(page).toHaveURL(first);
+  await expect(title(page)).toHaveText('First');
+
+  await open(page, serializeBoard(createBoard(randomUUID(), 'Sketch')));
+  await expect(page).toHaveTitle('Sketch · Bordje');
+  await page.goto(site);
+  await expect(page.locator('#sync')).toHaveText('Edits save to cloud');
+  await expect(title(page)).toHaveText('Sketch');
+  await expect(page).toHaveURL(site);
+});
+
+test('another account and an unavailable last board fall back to the browser draft', async ({
+  page,
+}) => {
+  const session = await service()(page);
+  await page.goto(site);
+  await expect(page.locator('#sync')).toHaveText('Edits save to cloud');
+  await open(page, serializeBoard(createBoard(randomUUID(), 'Sketch')));
+  await expect(page).toHaveTitle('Sketch · Bordje');
+  await rename(page, 'Private');
+  await saved(page);
+  const privateUrl = page.url();
+  let requests = 0;
+  await page.route('**/v1/boards/*', (route) => {
+    requests++;
+    return route.fulfill({ status: 404 });
+  });
+  session.login = 'github:bob';
+  await page.goto(site);
+  await expect(page.locator('#profile')).toHaveText('bob');
+  await expect(title(page)).toHaveText('Sketch');
+  expect(requests).toBe(0);
+  session.login = 'github:alice';
+  await page.goto(site);
+  await expect.poll(() => requests).toBe(1);
+  await expect(title(page)).toBeVisible();
+  await expect(title(page)).toHaveText('Sketch');
+  await expect(page).toHaveURL(site);
+  await page.reload();
+  await expect(page.locator('#sync')).toHaveText('Edits save to cloud');
+  expect(requests).toBe(1);
+  await page.goto(privateUrl);
+  await expect(page.locator('#access-gate')).toBeVisible();
+});
+
+async function leaveSavePending(page: Page) {
+  const session = await service()(page);
+  await page.goto(site);
+  await expect(page.locator('#sync')).toHaveText('Edits save to cloud');
+  await rename(page, 'Online');
+  await saved(page);
+  session.fail = true;
+  await rename(page, 'Unsent');
+  await expect(page.locator('#sync')).toHaveText('Cloud request failed.');
+}
+
+test('dismiss removes only the confirmed recovery and leaves the online board intact', async ({
+  page,
+}) => {
+  await leaveSavePending(page);
+  await open(page, serializeBoard(createBoard(randomUUID(), 'Sketch')));
+  await expect(page).toHaveTitle('Sketch · Bordje');
+  const key = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((key) =>
+      key.startsWith('bordje:pending:'),
+    )!;
+    const copy = JSON.parse(localStorage.getItem(key)!);
+    copy.text = copy.text.replace('Unsent', 'Other session');
+    localStorage.setItem(key + '-other', JSON.stringify(copy));
+    return key;
+  });
+  await control(page, 'Boards').click();
+  const dismiss = control(page, 'Dismiss recovery for Unsent');
+  await expect(dismiss.locator('svg')).toBeVisible();
+  page.removeAllListeners('dialog');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await dismiss.click();
+  await expect(dismiss).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await dismiss.click();
+  await expect(dismiss).toHaveCount(0);
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), key),
+  ).toBeNull();
+  await page.reload();
+  await expect(title(page)).toHaveText('Sketch');
+  await control(page, 'Boards').click();
+  await expect(control(page, 'Open Online')).toBeVisible();
+  await expect(dismiss).toHaveCount(0);
+  await expect(
+    control(page, 'Dismiss recovery for Other session'),
+  ).toBeVisible();
+  await expect(control(page, 'Recover')).toHaveCount(1);
+});
+
+test('resuming keeps pending edits separate and a stale dismissal preserves newer edits', async ({
+  page,
+}) => {
+  await leaveSavePending(page);
+  await control(page, 'Boards').click();
+  await expect(control(page, 'Open Online')).toBeVisible();
+  await expect(control(page, 'Recover')).toHaveCount(0);
+  await page.goto(site);
+  await expect(title(page)).toHaveText('Online');
+  await control(page, 'Boards').click();
+  const dismiss = control(page, 'Dismiss recovery for Unsent');
+  await expect(dismiss).toBeVisible();
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((key) =>
+      key.startsWith('bordje:pending:'),
+    )!;
+    const before = localStorage.getItem(key)!;
+    localStorage.setItem(key, before.replace('Unsent', 'Newer'));
+  });
+  await dismiss.click();
+  await expect(page.locator('#library')).toContainText('Could not dismiss');
+  await page.locator('#library .settings-close').click();
+  await control(page, 'Boards').click();
+  await expect(control(page, 'Dismiss recovery for Newer')).toBeVisible();
+  await control(page, 'Recover').click();
+  await expect(title(page)).toHaveText('Newer');
+});
+
+test('blocked local storage still allows cloud links and local drafts', async ({
+  page,
+}) => {
+  await service()(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Denied', 'SecurityError');
+      },
+    });
+  });
+  await page.goto(site);
+  await expect(page.locator('#sync')).toHaveText('Edits save to cloud');
+  await rename(page, 'Online');
+  await saved(page);
+  await page.reload();
+  await expect(title(page)).toHaveText('Online');
+  await page.goto(site);
+  await expect(page.locator('#sync')).toHaveText('Edits save to cloud');
+  await expect(title(page)).toHaveText('Untitled');
+});
+
 test('import, resume in a second profile, resolve conflict and isolate accounts', async ({
   page,
   browser,

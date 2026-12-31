@@ -42,6 +42,7 @@ interface Pending {
 export interface Recovery extends Pending {
   key: string;
   id: string;
+  stored?: string;
 }
 const memory = new Map<string, Pending>();
 const volatileInputs = new Map<string, string>();
@@ -78,12 +79,17 @@ export function discardInput(key: string, text: string) {
 }
 export function recoveries(client: Client) {
   const start = prefix(client);
-  const items = new Map(memory);
+  const items = new Map<string, Pending & { stored?: string }>(memory);
   try {
     for (const key of Object.keys(localStorage)) {
-      if (key.startsWith(start) && !items.has(key)) {
+      if (key.startsWith(start)) {
         try {
-          items.set(key, JSON.parse(localStorage.getItem(key)!));
+          const stored = localStorage.getItem(key);
+          if (stored)
+            items.set(key, {
+              ...(memory.get(key) ?? JSON.parse(stored)),
+              stored,
+            });
         } catch {
           continue;
         }
@@ -106,25 +112,31 @@ export function recoveries(client: Client) {
   return results;
 }
 
-function remove(key: string, expected?: Pending) {
+export function dismissRecovery(recovery: Recovery) {
+  return remove(recovery.key, recovery);
+}
+
+function remove(key: string, expected?: Recovery) {
+  // A quota failure can leave an older stored copy behind the in-memory edit.
+  const cached = memory.get(key);
+  if (
+    expected &&
+    cached &&
+    (cached.text !== expected.text ||
+      cached.revision !== expected.revision ||
+      cached.review !== expected.review)
+  )
+    return false;
   try {
-    const current = localStorage.getItem(key);
-    if (
-      expected &&
-      (current ?? JSON.stringify(memory.get(key))) !==
-        JSON.stringify({
-          text: expected.text,
-          revision: expected.revision,
-          review: expected.review,
-        })
-    )
-      return;
+    if (expected && localStorage.getItem(key) !== (expected.stored ?? null))
+      return false;
     localStorage.removeItem(key);
   } catch {
-    /* A stale record can be reviewed on the next visit. */
+    if (expected?.stored) return false;
   }
   memory.delete(key);
   volatileInputs.delete(key);
+  return true;
 }
 
 // A distinct key per editing session keeps simultaneous tabs from replacing
@@ -155,7 +167,7 @@ export class Sync {
         this.message = 'Review pending changes before reapplying.';
       }
       this.save(recovery.text);
-      if (this.durable) remove(recovery.key, recovery);
+      if (this.durable && dismissRecovery(recovery)) this.recovery = undefined;
     }
   }
   join(
@@ -234,6 +246,9 @@ export class Sync {
   hasRecovery() {
     return this.durable;
   }
+  ownsRecovery(key: string) {
+    return this.key === key || this.recovery?.key === key;
+  }
   private persist() {
     const value = {
       text: this.text!,
@@ -304,7 +319,7 @@ export class Sync {
   }
   private clearRecovery() {
     remove(this.key);
-    if (this.recovery) remove(this.recovery.key, this.recovery);
+    if (this.recovery) dismissRecovery(this.recovery);
     this.recovery = undefined;
   }
   async flush() {

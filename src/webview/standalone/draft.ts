@@ -4,6 +4,36 @@ export const hosted =
 
 const store = 'drafts';
 const key = 'current';
+const lastBoardKey = 'bordje:last-board';
+
+interface LastBoard {
+  owner: string;
+  id: string;
+}
+
+export function lastCloudBoard(): LastBoard | undefined {
+  try {
+    const value = JSON.parse(localStorage.getItem(lastBoardKey) ?? 'null');
+    if (
+      typeof value?.owner === 'string' &&
+      typeof value.id === 'string' &&
+      /^[\w-]+$/.test(value.id)
+    )
+      return value;
+  } catch {
+    // Missing or inaccessible storage leaves the browser draft in place.
+  }
+  return undefined;
+}
+
+export function rememberCloudBoard(board?: LastBoard) {
+  try {
+    if (board) localStorage.setItem(lastBoardKey, JSON.stringify(board));
+    else localStorage.removeItem(lastBoardKey);
+  } catch {
+    // Opening a board still works without browser storage.
+  }
+}
 
 export function openDraft(): Promise<{
   db: IDBDatabase;

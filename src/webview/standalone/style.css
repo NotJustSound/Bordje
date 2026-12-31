@@ -163,6 +163,21 @@ dialog pre {
 #board-list .toolbar-button:hover {
   background: var(--vscode-button-secondaryHoverBackground, #45494e);
 }
+.board-recovery {
+  align-self: start;
+  padding: 12px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 9px;
+  background: var(--vscode-sideBar-background);
+}
+.board-recovery > div {
+  margin: 0 var(--bordje-action-size) 12px 0;
+  font-weight: 600;
+}
+.board-grid .board-recovery small {
+  margin: 0;
+  font-weight: normal;
+}
 .board-card {
   display: block;
   width: 100%;

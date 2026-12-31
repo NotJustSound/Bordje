@@ -18,15 +18,18 @@ import {
   Client,
   Sync,
   recoveries,
+  dismissRecovery,
   sharedInputs,
   discardInput,
   type Recovery,
   type Snapshot,
 } from './sync';
 
+import { lastCloudBoard, rememberCloudBoard } from './draft';
 import { gallery, type Summary } from './gallery';
 import { editBoard } from './edits';
 import { connectShare } from './share';
+import { iconButton } from './share-controls';
 
 function readShareToken(href: string) {
   const url = new URL(href);
@@ -65,7 +68,8 @@ export function connectLibrary(
   let listing = 0;
   let notice = '';
   let lastOwner: string | undefined;
-  let direct = new URL(location.href).searchParams.get('board');
+  const params = new URL(location.href).searchParams;
+  let direct = params.get('board');
   let directShare = readShareToken(location.href);
   let gateBoardId: string | undefined;
   let requestedAccess = false;
@@ -73,7 +77,11 @@ export function connectLibrary(
   let requestFailed = false;
   let gateMessage = '';
 
-  if (direct && /^[\w-]+$/.test(direct)) root.hidden = true;
+  let previous =
+    direct === null && directShare === null && !params.has('privacy')
+      ? lastCloudBoard()
+      : undefined;
+  if (previous || (direct && /^[\w-]+$/.test(direct))) root.hidden = true;
 
   void ready.then(refresh);
 
@@ -161,7 +169,7 @@ export function connectLibrary(
       continueLocal.disabled = busy || requestingAccess;
       gateStatus.textContent = gateMessage;
       gateStatus.hidden = !gateMessage;
-    } else if (!checking) {
+    } else if (!checking && !busy) {
       gate.hidden = true;
       root.hidden = false;
     }
@@ -172,6 +180,7 @@ export function connectLibrary(
         : '';
     label.textContent =
       notice ||
+      (previous && root.hidden && !gateBoardId && 'Opening last board…') ||
       (gateBoardId
         ? client
           ? 'Permission required'
@@ -256,6 +265,10 @@ export function connectLibrary(
     }
     history.replaceState(null, '', url);
     direct = id ?? null;
+    previous = undefined;
+    if (!id) rememberCloudBoard();
+    else if (sync?.id === id)
+      rememberCloudBoard({ owner: sync.client.owner, id });
   }
   function guest(keepLink = false) {
     if (status().pending && sync) {
@@ -382,6 +395,20 @@ export function connectLibrary(
     } else show(api, await api.snapshot('GET', id), undefined, discard);
   }
 
+  async function resume(api: Client, id: string) {
+    try {
+      // Check current access before opening. Leave pending copies for explicit recovery.
+      show(api, await api.snapshot('GET', id));
+    } catch (error) {
+      if (!api.active) return;
+      if (error instanceof ApiError && error.status === 404) {
+        const last = lastCloudBoard();
+        if (last?.owner === api.owner && last.id === id) rememberCloudBoard();
+      }
+      notice = 'Could not reopen the last board. Showing the browser draft.';
+    }
+  }
+
   async function openDirect(api: Client, id: string, discard = false) {
     let shareInvalid = false;
     if (directShare !== null) {
@@ -495,6 +522,7 @@ export function connectLibrary(
       section.append(control);
     }
     list.append(section);
+    return section;
   }
   async function library(api: Client) {
     boards.clear();
@@ -524,18 +552,35 @@ export function connectLibrary(
       );
     }
     for (const recovery of recoveries(api)) {
-      if (recovery.id === sync?.id) continue;
+      if (sync?.ownsRecovery(recovery.key)) continue;
       let name: string;
       try {
         name = parseBoard(recovery.text).name;
       } catch {
         continue;
       }
-      row(name, 'Unsaved in this browser', {
+      const section = row(name, 'Unsaved in this browser', {
         Recover: () => {
           if (canLeave()) void run((a) => open(a, recovery.id, recovery));
         },
       });
+      section.className = 'board-recovery';
+      section.append(
+        iconButton('close', 'Dismiss recovery for ' + name, () => {
+          if (
+            !confirm(
+              'Permanently remove the recovery for “' +
+                name +
+                '” from this browser? The cloud board will be kept.',
+            )
+          )
+            return;
+          if (dismissRecovery(recovery)) section.remove();
+          else
+            info.textContent =
+              'Could not dismiss this recovery. Reopen Boards to check the latest copy.';
+        }),
+      );
     }
     let items: Summary[];
     try {
@@ -751,6 +796,8 @@ export function connectLibrary(
     }
   });
   function identify(id?: string) {
+    const resumeId =
+      checking && previous?.owner === id ? previous?.id : undefined;
     checking = false;
     if (client && id === client.owner) {
       share.refresh();
@@ -804,6 +851,7 @@ export function connectLibrary(
       const target = direct;
       if (target && /^[\w-]+$/.test(target))
         void run((a) => openDirect(a, target));
+      else if (resumeId) void run((a) => resume(a, resumeId));
       else hideGate();
     } else if (direct && /^[\w-]+$/.test(direct)) {
       showGate(direct);
@@ -828,7 +876,7 @@ export function connectLibrary(
       else {
         dialog.close();
         hideGate();
-        if (direct) address();
+        address();
         if (replaceDocument()) mountCanvas();
       }
     },
@@ -841,7 +889,7 @@ export function connectLibrary(
       directShare = null;
       hideGate();
       if (sync) guest();
-      else if (direct) address();
+      else address();
       return true;
     },
   };

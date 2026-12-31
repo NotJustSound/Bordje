@@ -51,6 +51,13 @@ identity starts a new library.
    **Duplicate** copies the last online version into your own account. **Save local copy** downloads
    the current document, including pending edits. Signing out restores the browser draft.
 
+When you return to [bordje.dev](https://bordje.dev), Bordje reopens the last
+cloud board you opened in this browser if you’re still signed in to the same
+account and have access. This loads the saved version. You can review unsaved
+copies in **Boards**. If you switched back to a local board or the cloud board
+is unavailable, Bordje opens your browser draft. An explicit board or share
+link takes priority.
+
 ## Sharing private boards
 
 New cloud boards are private. Opening another user's `/?board={boardId}` link
@@ -260,6 +267,10 @@ sign back into the same account. Reopen the URL or choose **Recover** in
 **Boards** on the original device. If another save won, **Save as copy**
 keeps both versions. **Reload remote** discards your pending edits after
 confirmation. Download first if unsure. For a deleted board, save a copy.
+
+To remove one recovery copy, choose **×** beside **Recover** in **Boards** and
+confirm. This permanently removes that copy from this browser. The saved
+cloud board, browser draft and other recovery copies stay intact.
 
 Browser storage is local to the profile and can be inspected by people with
 access to that profile. Use separate profiles on shared devices. Clearing
