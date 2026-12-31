@@ -60,9 +60,14 @@ can choose **Request permission** to ask the owner for view access.
 
 Choose **Share** in the top bar or **Share…** on a board card to copy
 the link, create direct share links and review requests. Under **Share links**,
-choose **Can view** or **Can edit** and click **Create share link** to generate
-a link (`/?board={boardId}#share={token}`). The token is shown once and stored
-only as a digest on the service. Signed-in visitors opening a valid share link
+open the eye or pencil dropdown and choose **Can view** or **Can edit**.
+Click **Create share link**, then use the copy icon beside the URL
+(`/?board={boardId}#share={token}`). Copy it before closing Share or creating
+another link. The service stores only a digest of the token. The dropdown sets
+the permission for a new link. Existing links keep their permissions until
+you revoke them with the trash icon.
+
+Signed-in visitors opening a valid share link
 get immediate access with that permission without sending a request (even while
 **Block new access requests** is enabled), and the link fragment is removed from
 the browser address bar. Redeeming a view link never downgrades an existing
@@ -72,18 +77,22 @@ Boards support up to 20 active share links.
 
 Leave Share open to see new requests when you
 return to the tab and every 30 seconds while the tab is visible.
-**Approve** gives that account view-only access. Choose **Make editor**
-beside an approved member to enable editing. **Make viewer** returns them
-to view-only access.
-**Deny** lets the person request again. **Block** stops further requests from
-that account until you unblock it. **Block new access requests** pauses new
-requests for the board and keeps current requests and viewers in place.
+Under **Access requests**, the checkmark approves a request for view-only
+access. The cross denies it and lets the person request again. The circle
+with a slash blocks the account until you use the undo arrow to unblock it.
+**Block new access requests** pauses new requests for the board and keeps
+current requests and viewers in place.
+
+Under **People with access**, open the dropdown beside a member’s name and
+choose **Can edit** (pencil) or **Can view** (eye). Hover over the icon to
+check their current permission. The cross revokes access. Blocking a member
+also removes their access and prevents new requests.
 
 Viewers can read the board and its embedded images, download a local copy or
 duplicate it into their own library. Editors can also change the shared board.
 Only the owner can manage access or delete the original. Only the owner's quota counts the original board.
 
-**Revoke** removes a member's access and closes their live view. The browser checks open shared boards
+Revoking access closes the member’s live view. The browser checks open shared boards
 on focus and every 30 seconds while visible. Once it detects a revocation,
 it clears the board and shows the permission screen. Copies people have
 already saved remain on their devices.

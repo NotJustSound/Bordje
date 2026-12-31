@@ -422,11 +422,13 @@ dialog pre {
   gap: 8px;
 }
 .access-gate-actions button,
-#share-dialog .settings-content button {
+#create-share-link {
   padding: 6px 12px;
   border-radius: 5px;
 }
 #share-dialog {
+  --bordje-action-size: 30px;
+  --bordje-icon-size: 18px;
   --vscode-sideBar-background: #272727;
   width: min(560px, 94vw);
   max-height: 85vh;
@@ -445,6 +447,7 @@ dialog pre {
 #share-dialog .settings-content {
   padding-top: 16px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 #share-board-name,
@@ -455,33 +458,88 @@ dialog pre {
   margin: 0;
   font-weight: 600;
 }
-.share-link-row {
+.share-link-row,
+#share-created-link {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 #share-link,
-#share-created-url,
-#share-link-role {
+#share-created-url {
   min-width: 0;
   padding: 6px 10px;
   border-radius: 5px;
   border: 1px solid var(--vscode-panel-border);
   background: var(--vscode-sideBar-background);
   color: inherit;
-}
-#share-link,
-#share-created-url {
   flex: 1;
 }
 .share-create-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+#create-share-link {
+  justify-self: start;
 }
 #share-created-link {
-  display: grid;
-  gap: 6px;
-  margin: 8px 0;
+  grid-column: 2 / -1;
+}
+#share-created-note {
+  grid-column: 1 / 3;
+}
+#share-dialog svg {
+  flex: none;
+  width: var(--bordje-icon-size);
+  height: var(--bordje-icon-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+.share-permission {
+  flex: none;
+  cursor: pointer;
+  min-height: var(--bordje-action-size);
+  color: inherit;
+  background: var(--vscode-sideBar-background);
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 4px;
+}
+.share-permission,
+.share-permission::picker(select) {
+  appearance: base-select;
+}
+.share-permission::picker(select) {
+  width: max-content;
+  padding: 4px;
+  background: var(--vscode-menu-background, #252526);
+  color: inherit;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px var(--bordje-widget-shadow);
+}
+.share-permission::picker-icon {
+  align-self: center;
+  font-size: 10px;
+}
+.share-permission option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.share-permission option:is(:hover, :focus-visible) {
+  color: var(--vscode-menu-selectionForeground, #fff);
+  background: var(--vscode-menu-selectionBackground, #094771);
+}
+.share-permission option::checkmark {
+  order: 1;
+  margin-left: auto;
 }
 .share-hint,
 #share-dialog small,
@@ -495,6 +553,7 @@ dialog pre {
   align-items: center;
   gap: 8px;
   cursor: pointer;
+  margin-bottom: 8px;
 }
 #share-dialog section h3 {
   margin: 0 0 8px;
@@ -503,15 +562,10 @@ dialog pre {
 .share-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 6px 0;
-  border-top: 1px solid var(--vscode-panel-border);
-  flex-wrap: wrap;
-}
-.share-controls {
-  display: flex;
-  align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  padding: 4px 0;
+  border-top: 1px solid var(--vscode-panel-border);
+}
+.share-row span {
+  flex: 1;
 }
