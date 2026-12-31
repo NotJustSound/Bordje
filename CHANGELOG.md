@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.43
+
+### Improvements
+
+- Manage access in the Share dialog with compact icon buttons and view or edit dropdowns. Newly created links now show the URL, copy and revoke controls in one row, and members appear by name without their sign-in provider.
+
+## 1.0.42
+
+### Features
+
+- Expanded keyboard-only workflow with connector-first and group-aware navigation (`Alt+Arrows` or `n` + arrows/`JIKL`), connection cycling (`r` + arrows/`JIKL`), `F2` enter/exit text editing, toolbar item creation (`a 1`–`a 0`), modifier creation shortcuts, toolbar button hotkeys, and smart auto-focus across popovers (including `a` to toggle Auto in Width/Height).
+
 ## 1.0.41
 
 ### Features
