@@ -80,9 +80,11 @@ to help fund improvements and bug fixes.
 ## Standalone browser version
 
 Open [bordje.dev](https://bordje.dev) in a desktop Chromium browser to edit
-boards without VS Code. Bordje saves one draft in this browser profile and
-restores it when you return. As a guest, **New board** and **Open local board** replace
-the draft. Clearing site data can remove it.
+boards without VS Code. When you return, Bordje reopens your last board in
+this browser. A cloud board reopens only if you’re signed in to the same
+account and still have access. Otherwise you’ll see your browser draft.
+As a guest, **New board** and **Open local board** replace the draft.
+Clearing site data can remove it.
 
 In **Account**, choose GitHub, Google or Microsoft (including Outlook.com).
 Use **Sign-in methods** to link another provider to the same boards. Authorize

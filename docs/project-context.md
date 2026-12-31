@@ -264,8 +264,11 @@ shared snapshots. AI submission checks the cloud revision captured at read
 time before applying a single confirmed native edit.
 Cloud edits bypass the guest draft. The browser keeps pending work in localStorage
 keyed by account, board and editing session. The standalone host swaps back to
-the guest document when leaving a cloud board. A conflict requires an explicit
-copy or reload.
+the guest document when leaving a cloud board. On a homepage visit the hosted
+editor checks the last cloud board and account IDs in localStorage against
+the session and requests a fresh snapshot. Explicit links take priority.
+Pending copies can be recovered or individually dismissed in Boards.
+A conflict requires an explicit copy or reload.
 Browser image imports embed a bounded base64 PNG on the object. Private
 snapshots, local downloads, recovery and duplicates carry their own bytes
 within the existing upload limit. HTTPS image links remain text.
